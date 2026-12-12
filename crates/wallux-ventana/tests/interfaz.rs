@@ -417,6 +417,26 @@ fn recorrido_por_la_ventana() {
     assert!(ui.get_mensaje_error());
     ui.invoke_quitar_atajo();
     assert_eq!(ui.get_atajo(), "");
+
+    // Transparencia: se guarda con tope para la ventana y el selector. Con el renderizador de
+    // pruebas (sin alfa) no se pinta hasta volver a abrir, y lo dice.
+    assert_eq!(ui.get_transparencia(), 0);
+    ui.invoke_cambiar_transparencia(95);
+    assert_eq!(ui.get_transparencia(), 80);
+    assert!(
+        ui.get_mensaje().contains("Vuelve a abrir"),
+        "{}",
+        ui.get_mensaje()
+    );
+    assert!((ui.get_opacidad() - 1.0).abs() < f32::EPSILON);
+    let guardadas = nucleo::selector::Preferencias::leer(&e.rutas.selector()).unwrap();
+    assert_eq!(guardadas.transparencia, 80);
+    wallux_ventana::transparencia_viva(true);
+    ui.invoke_cambiar_transparencia(30);
+    assert!((ui.get_opacidad() - 0.7).abs() < 1e-6);
+    assert_eq!(ui.get_mensaje(), "");
+    ui.invoke_cambiar_transparencia(0);
+    wallux_ventana::transparencia_viva(false);
     let lista: Vec<_> = ui.get_lista_pantallas().iter().collect();
     assert_eq!(lista.len(), 2);
     assert_eq!(lista[1].detalle, "1080 × 1920 · vertical");

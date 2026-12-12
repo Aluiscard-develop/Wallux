@@ -637,6 +637,9 @@ pub fn montar_selector(opciones: OpcionesSelector) -> Result<Selector, slint::Pl
     } = opciones;
     let ui = Selector::new()?;
     idioma::aplicar_a_slint();
+    ui.set_opacidad(crate::opacidad_visible(
+        &Preferencias::leer(&rutas.selector()).unwrap_or_default(),
+    ));
     let plasma = plasma(&rutas, &shell);
     let pantalla = pantalla.or_else(|| plasma.pantalla_activa());
     let biblioteca = nucleo::desinstalar::biblioteca_visible(&rutas);

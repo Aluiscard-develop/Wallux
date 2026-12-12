@@ -276,7 +276,14 @@ pub struct Preferencias {
     pub entrada: Entrada,
     #[serde(default)]
     pub al_poner: AlPoner,
+    /// Cuánto deja ver el escritorio la ventana y el selector, en % (0 = opacos). La comparten las
+    /// dos: también se lee de aquí al abrir la ventana.
+    #[serde(default)]
+    pub transparencia: u8,
 }
+
+/// Tope de [`Preferencias::transparencia`]: más allá el texto deja de leerse sobre el fondo.
+pub const MAX_TRANSPARENCIA: u8 = 80;
 
 impl Preferencias {
     /// Lee el archivo; si no existe, valores por defecto.
@@ -296,6 +303,12 @@ impl Preferencias {
             ))
         })?;
         escribir_atomico(ruta, texto.as_bytes())
+    }
+
+    /// La opacidad del fondo de la ventana y del selector (1 = opaco), con el tope aplicado.
+    #[must_use]
+    pub fn opacidad(&self) -> f32 {
+        1.0 - f32::from(self.transparencia.min(MAX_TRANSPARENCIA)) / 100.0
     }
 
     /// Marca o desmarca un favorito. Devuelve si quedó marcado.
@@ -502,6 +515,20 @@ mod pruebas {
         assert_eq!(p.al_poner, AlPoner::Ninguna);
         let p: Preferencias = toml::from_str("modo = \"panal\"\nentrada = \"espiral\"").unwrap();
         assert_eq!((p.modo, p.entrada), (Modo::Panal, Entrada::Espiral));
+    }
+
+    #[test]
+    fn transparencia_con_tope_y_opaca_por_defecto() {
+        let p: Preferencias = toml::from_str("modo = \"rejilla\"").unwrap();
+        assert_eq!(p.transparencia, 0);
+        assert!((p.opacidad() - 1.0).abs() < f32::EPSILON);
+        let p: Preferencias = toml::from_str("transparencia = 30").unwrap();
+        assert!((p.opacidad() - 0.7).abs() < 1e-6);
+        let p = Preferencias {
+            transparencia: 100,
+            ..Preferencias::default()
+        };
+        assert!((p.opacidad() - 0.2).abs() < 1e-6);
     }
 
     #[test]

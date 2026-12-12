@@ -40,6 +40,27 @@ mod interfaz {
 }
 pub use interfaz::{Carta, ItemPantalla, ItemPlaylist, ItemPropiedad, Selector, Tarjeta, Ventana};
 
+/// Si la ventana se abrió con un renderizador que deja ver lo de detrás. El de software (el de
+/// siempre, el que menos memoria usa) pinta en un búfer sin alfa en Wayland, así que con él la
+/// transparencia se guarda pero no se ve hasta volver a abrir Wallux. Lo fija `main` al elegirlo.
+static TRANSPARENCIA_VIVA: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Anota que el renderizador elegido deja ver lo de detrás (lo llama `main`).
+pub fn transparencia_viva(si: bool) {
+    TRANSPARENCIA_VIVA.store(si, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// La opacidad que hay que dar al fondo de la ventana o del selector: la guardada si el
+/// renderizador la puede mostrar; si no, opaca.
+pub(crate) fn opacidad_visible(preferencias: &nucleo::selector::Preferencias) -> f32 {
+    if TRANSPARENCIA_VIVA.load(std::sync::atomic::Ordering::Relaxed) {
+        preferencias.opacidad()
+    } else {
+        1.0
+    }
+}
+
 /// Crea el acceso a plasmashell. En la ventana real, D-Bus; en las pruebas, un doble.
 pub type Fabrica = Rc<dyn Fn() -> Box<dyn Shell>>;
 
@@ -563,6 +584,26 @@ impl App {
     }
 }
 
+/// Guarda la transparencia (en %) para la ventana y el selector y la aplica si se puede ver ya.
+fn cambiar_transparencia(ui: &Ventana, rutas: &Rutas, valor: i32) -> Resultado<String> {
+    let ruta = rutas.selector();
+    let mut preferencias = nucleo::selector::Preferencias::leer(&ruta)?;
+    let tope = nucleo::selector::MAX_TRANSPARENCIA;
+    preferencias.transparencia = u8::try_from(valor.clamp(0, i32::from(tope))).unwrap_or(tope);
+    preferencias.guardar(&ruta)?;
+    ui.set_transparencia(i32::from(preferencias.transparencia));
+    ui.set_opacidad(opacidad_visible(&preferencias));
+    Ok(
+        if preferencias.transparencia == 0
+            || TRANSPARENCIA_VIVA.load(std::sync::atomic::Ordering::Relaxed)
+        {
+            String::new()
+        } else {
+            tr("Vuelve a abrir Wallux para ver la transparencia.").to_owned()
+        },
+    )
+}
+
 fn conectar_pantallas(ui: &Ventana) {
     let c = con_ui(ui);
     ui.on_abrir_pantallas(move || {
@@ -586,6 +627,10 @@ fn conectar_pantallas(ui: &Ventana) {
             app.pintar_atajo(ui);
             mostrar(ui, r);
         });
+    });
+    let c = con_ui(ui);
+    ui.on_cambiar_transparencia(move |valor| {
+        c(&|ui, app| mostrar(ui, cambiar_transparencia(ui, &app.rutas, valor)));
     });
     let c = con_ui(ui);
     ui.on_quitar_atajo(move || {
@@ -1044,6 +1089,13 @@ pub fn montar(opciones: Opciones) -> Result<(Ventana, slint::Timer), slint::Plat
     );
     ui.set_etiquetas(ModelRc::new(VecModel::from(etiquetas)));
     ui.set_tarjetas(ModelRc::from(app.tarjetas.clone()));
+    let apariencia = nucleo::selector::Preferencias::leer(&rutas.selector()).unwrap_or_default();
+    ui.set_transparencia(i32::from(
+        apariencia
+            .transparencia
+            .min(nucleo::selector::MAX_TRANSPARENCIA),
+    ));
+    ui.set_opacidad(opacidad_visible(&apariencia));
     app.pintar(&ui);
     if let Some(aviso) = aviso {
         mostrar(&ui, Err(Error::usuario(aviso)));

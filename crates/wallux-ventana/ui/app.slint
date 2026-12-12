@@ -379,6 +379,8 @@ component EntradaLateral inherits Rectangle {
 
 export component Ventana inherits Window {
     title: "Wallux";
+    // Con transparencia, el fondo deja ver el escritorio; los textos y controles quedan opacos.
+    background: Palette.background.with-alpha(root.opacidad);
     preferred-width: 1180px;
     preferred-height: 760px;
     min-width: 760px;
@@ -416,6 +418,11 @@ export component Ventana inherits Window {
     // Lo que hay escrito en el campo del atajo; Rust lo iguala a `atajo` al leerlo de KDE.
     in-out property <string> atajo-escrito;
     in property <string> seleccion-titulo;
+    // Transparencia guardada (0–80 %) y la opacidad que de verdad se pinta (1 si el renderizador
+    // no puede mostrarla todavía).
+    in property <int> transparencia;
+    in property <float> opacidad: 1.0;
+    callback cambiar-transparencia(int);
 
     callback buscar(string);
     callback filtrar-tipo(int);
@@ -462,7 +469,7 @@ export component Ventana inherits Window {
         // --- Barra lateral --------------------------------------------------------------
         Rectangle {
             width: 250px;
-            background: Palette.alternate-background;
+            background: Palette.alternate-background.with-alpha(root.opacidad);
             VerticalLayout {
                 padding: 10px;
                 spacing: 6px;
@@ -535,7 +542,7 @@ export component Ventana inherits Window {
                 // Estado del rotador
                 Rectangle {
                     border-radius: 8px;
-                    background: Palette.background;
+                    background: Palette.background.with-alpha(root.opacidad);
                     VerticalLayout {
                         padding: 10px;
                         spacing: 6px;
@@ -618,6 +625,33 @@ export component Ventana inherits Window {
                 if root.atajo != "": Button {
                     text: @tr("Quitar");
                     clicked => { root.quitar-atajo(); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: @tr("Transparencia");
+                    vertical-alignment: center;
+                    color: Palette.foreground;
+                }
+                transparencia := Slider {
+                    width: 220px;
+                    minimum: 0;
+                    maximum: 80;
+                    step: 5;
+                    value: root.transparencia;
+                    released(valor) => { root.cambiar-transparencia(Math.round(valor)); }
+                }
+                Text {
+                    text: Math.round(transparencia.value) + " %";
+                    vertical-alignment: center;
+                    color: Palette.foreground;
+                }
+                Text {
+                    text: @tr("La ventana y el selector dejan ver el escritorio.");
+                    vertical-alignment: center;
+                    color: Palette.foreground.transparentize(0.35);
                 }
                 Rectangle { horizontal-stretch: 1; }
             }

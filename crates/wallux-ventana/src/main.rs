@@ -88,12 +88,27 @@ fn ejecutar() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     // El renderizador por software no crea un contexto OpenGL: con el driver de NVIDIA la ventana
-    // ocupa ~50 MB en vez de ~256 MB más VRAM (medido en R4). SLINT_BACKEND sigue mandando.
+    // ocupa ~50 MB en vez de ~256 MB más VRAM (medido en R4). Pero en Wayland pinta sin alfa, así
+    // que con la transparencia puesta (Pantallas → Transparencia) se usa femtovg (OpenGL), que sí
+    // deja ver el escritorio: se paga esa memoria solo si la pides. SLINT_BACKEND sigue mandando.
     if std::env::var_os("SLINT_BACKEND").is_none() {
-        let _ = slint::BackendSelector::new()
+        let transparente = nucleo::selector::Preferencias::leer(&rutas.selector())
+            .is_ok_and(|p| p.transparencia > 0);
+        let elegido = slint::BackendSelector::new()
             .backend_name("winit".into())
-            .renderer_name("software".into())
+            .renderer_name(if transparente { "femtovg" } else { "software" }.into())
             .select();
+        // Sin OpenGL, el de software de siempre (opaco).
+        let elegido = if transparente && elegido.is_err() {
+            slint::BackendSelector::new()
+                .backend_name("winit".into())
+                .renderer_name("software".into())
+                .select()
+                .map(|()| false)
+        } else {
+            elegido.map(|()| transparente)
+        };
+        wallux_ventana::transparencia_viva(elegido.unwrap_or(false));
     }
     let shell: wallux_ventana::Fabrica = Rc::new(|| Box::new(PlasmaDbus));
 

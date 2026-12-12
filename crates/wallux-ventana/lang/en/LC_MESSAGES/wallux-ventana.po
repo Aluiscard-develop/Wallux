@@ -192,3 +192,11 @@ msgstr "← → ↑ ↓ choose   ·   Ctrl+↑ ↓ list   ·   Enter: this scree
 
 msgid "Buscar:"
 msgstr "Search:"
+
+# --- Transparencia -----------------------------------------------------------------------
+
+msgid "Transparencia"
+msgstr "Transparency"
+
+msgid "La ventana y el selector dejan ver el escritorio."
+msgstr "The window and the picker let the desktop show through."

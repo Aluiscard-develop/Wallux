@@ -202,7 +202,9 @@ component Tarjeta inherits Rectangle {
 export component Selector inherits Window {
     title: "wallux — selector";
     no-frame: true;
-    background: #0b0d12;
+    // Con transparencia (Pantallas → Transparencia en la ventana) se ve el escritorio detrás.
+    background: #0b0d12.with-alpha(root.opacidad);
+    in property <float> opacidad: 1.0;
     preferred-width: 1920px;
     preferred-height: 1080px;
 
@@ -333,15 +335,18 @@ export component Selector inherits Window {
         : root.modo == 3 ? root.height * 0.66
         : self.centro-y + self.alto-grande / 2 + 28px;
 
-    // Fondo: la vista previa elegida (animada si hay), oscurecida.
+    // Fondo: la vista previa elegida (animada si hay), oscurecida. Con transparencia se aclara
+    // igual que el fondo de la ventana y deja ver el escritorio.
     Image {
         width: 100%;
         height: 100%;
         source: root.elegida-imagen;
         image-fit: cover;
+        opacity: root.opacidad;
     }
     Rectangle {
         background: root.cuadricula ? #000000d0 : #000000b0;
+        opacity: root.opacidad;
     }
 
     TouchArea {
