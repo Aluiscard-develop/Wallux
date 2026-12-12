@@ -84,16 +84,36 @@ pub struct Paleta {
     pub texto_tenue: Rgb,
 }
 
-/// Saca la paleta de los píxeles de un fondo (basta una miniatura de unos 64×64).
-///
-/// El acento es el tono (en 24 sectores) con más peso entre los píxeles con color, pesando más
-/// los más saturados; si el fondo es casi gris, un azul neutro. Los fondos de ventana llevan ese
-/// mismo tono muy apagado.
-pub fn paleta(pixeles: impl IntoIterator<Item = [u8; 3]>, oscuro: bool) -> Paleta {
+/// Clave para ordenar fondos por color (basta una miniatura de unos 32×32): el tono dominante en
+/// grados (0..360) si el fondo tiene color, y si es casi gris 400 más su oscuridad (0..=100), para
+/// que los grises vayan después del arcoíris, de claro a oscuro.
+pub fn clave_color(pixeles: impl IntoIterator<Item = [u8; 3]>) -> u16 {
+    let mut luz = 0.0f32;
+    let mut cuantos = 0.0f32;
+    let pixeles = pixeles.into_iter().inspect(|&[r, g, b]| {
+        luz += Rgb(r, g, b).a_hsl().2;
+        cuantos += 1.0;
+    });
+    let dominante = tono_dominante(pixeles);
+    // h en 0..360 y la oscuridad en 0..=100: caben en u16.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    match dominante {
+        Some((h, _, w)) if w / cuantos.max(1.0) > 0.02 => h.round().rem_euclid(360.0) as u16,
+        _ => {
+            400 + ((1.0 - luz / cuantos.max(1.0)) * 100.0)
+                .round()
+                .clamp(0.0, 100.0) as u16
+        }
+    }
+}
+
+/// El tono (en 24 sectores) con más peso entre los píxeles con color, pesando más los más
+/// saturados: su tono y saturación medios y su peso. `None` si ningún píxel tiene color.
+fn tono_dominante(pixeles: impl IntoIterator<Item = [u8; 3]>) -> Option<(f32, f32, f32)> {
     const SECTORES: usize = 24;
     const GRADOS_POR_SECTOR: f32 = 15.0;
     let mut peso = [0.0f32; SECTORES];
-    let mut suma = [(0.0f32, 0.0f32, 0.0f32); SECTORES];
+    let mut suma = [(0.0f32, 0.0f32); SECTORES];
     for [r, g, b] in pixeles {
         let (h, s, l) = Rgb(r, g, b).a_hsl();
         if s < 0.2 || !(0.12..=0.88).contains(&l) {
@@ -106,18 +126,18 @@ pub fn paleta(pixeles: impl IntoIterator<Item = [u8; 3]>, oscuro: bool) -> Palet
         peso[i] += w;
         suma[i].0 += h * w;
         suma[i].1 += s * w;
-        suma[i].2 += l * w;
     }
-    let (mejor, &w) = peso
-        .iter()
-        .enumerate()
-        .max_by(|a, b| a.1.total_cmp(b.1))
-        .unwrap_or((0, &0.0));
-    let (h, s) = if w > 0.0 {
-        (suma[mejor].0 / w, suma[mejor].1 / w)
-    } else {
-        (215.0, 0.5)
-    };
+    let (mejor, &w) = peso.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1))?;
+    (w > 0.0).then(|| (suma[mejor].0 / w, suma[mejor].1 / w, w))
+}
+
+/// Saca la paleta de los píxeles de un fondo (basta una miniatura de unos 64×64).
+///
+/// El acento es el tono (en 24 sectores) con más peso entre los píxeles con color, pesando más
+/// los más saturados; si el fondo es casi gris, un azul neutro. Los fondos de ventana llevan ese
+/// mismo tono muy apagado.
+pub fn paleta(pixeles: impl IntoIterator<Item = [u8; 3]>, oscuro: bool) -> Paleta {
+    let (h, s) = tono_dominante(pixeles).map_or((215.0, 0.5), |(h, s, _)| (h, s));
     let s = s.clamp(0.45, 0.85);
     let gris = |l: f32, sat: f32| Rgb::de_hsl(h, sat, l);
     if oscuro {
@@ -247,6 +267,19 @@ impl RespaldoTema {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn clave_de_color_como_arcoiris_y_grises_al_final() {
+        let liso = |c: [u8; 3]| clave_color(std::iter::repeat_n(c, 64));
+        let rojo = liso([210, 30, 30]);
+        let verde = liso([30, 180, 40]);
+        let azul = liso([30, 60, 210]);
+        assert!(rojo < verde && verde < azul, "{rojo} {verde} {azul}");
+        let claro = liso([230, 230, 230]);
+        let oscuro = liso([20, 20, 20]);
+        assert!(azul < claro && claro < oscuro, "{azul} {claro} {oscuro}");
+        assert_eq!(clave_color(std::iter::empty()), 500);
+    }
 
     #[test]
     fn el_acento_es_el_color_dominante() {

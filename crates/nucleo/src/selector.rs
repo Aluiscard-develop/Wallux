@@ -220,14 +220,18 @@ pub enum Orden {
     Instalados,
     /// Los puestos desde el selector más recientemente primero; luego el resto, por la lista.
     Recientes,
+    /// Por el tono que domina la vista previa, como un arcoíris; los casi grises al final, de
+    /// claro a oscuro (`tema::clave_color`).
+    Color,
 }
 
 impl Orden {
-    pub const TODOS: [Orden; 4] = [
+    pub const TODOS: [Orden; 5] = [
         Orden::Lista,
         Orden::Nombre,
         Orden::Instalados,
         Orden::Recientes,
+        Orden::Color,
     ];
 
     pub fn nombre(self) -> &'static str {
@@ -236,6 +240,7 @@ impl Orden {
             Orden::Nombre => "nombre",
             Orden::Instalados => "recién instalados",
             Orden::Recientes => "usados hace poco",
+            Orden::Color => "color",
         }
     }
 
@@ -353,6 +358,19 @@ impl Vista {
         preferencias: &Preferencias,
         instalado: impl Fn(&Fondo) -> Option<SystemTime>,
     ) -> Vec<String> {
+        self.aplicar_con_color(ids, biblioteca, preferencias, instalado, |_| None)
+    }
+
+    /// Como `aplicar`, con la clave de color de cada fondo para `Orden::Color`
+    /// (`tema::clave_color`); los que no la tienen van al final.
+    pub fn aplicar_con_color(
+        &self,
+        ids: &[String],
+        biblioteca: &Biblioteca,
+        preferencias: &Preferencias,
+        instalado: impl Fn(&Fondo) -> Option<SystemTime>,
+        color: impl Fn(&Fondo) -> Option<u16>,
+    ) -> Vec<String> {
         let filtro = Filtro {
             texto: self.texto.clone(),
             tipos: self.tipo.into_iter().collect(),
@@ -378,6 +396,7 @@ impl Vista {
                     .position(|r| *r == f.id)
                     .unwrap_or(usize::MAX)
             }),
+            Orden::Color => fondos.sort_by_cached_key(|f| color(f).unwrap_or(u16::MAX)),
         }
         fondos.into_iter().map(|f| f.id.clone()).collect()
     }
@@ -492,6 +511,23 @@ mod pruebas {
             ..Vista::default()
         };
         assert_eq!(sin_anime.aplicar(&lista, &b, &p, fecha), ids(&["1", "3"]));
+
+        let color = Vista {
+            orden: Orden::Color,
+            ..Vista::default()
+        };
+        // «3» no tiene clave: va al final; sin claves queda el orden de la lista.
+        let clave = |f: &Fondo| match f.id.as_str() {
+            "1" => Some(200),
+            "2" => Some(10),
+            "4" => Some(410),
+            _ => None,
+        };
+        assert_eq!(
+            color.aplicar_con_color(&lista, &b, &p, fecha, clave),
+            ids(&["2", "1", "4", "3"])
+        );
+        assert_eq!(color.aplicar(&lista, &b, &p, fecha), lista);
     }
 
     #[test]
@@ -549,8 +585,9 @@ mod pruebas {
         assert!(Modo::Panal.es_cuadricula() && !Modo::Rueda.es_cuadricula());
         assert_eq!(Entrada::Acercar.mover(1), Entrada::Azar);
         assert_eq!(AlPoner::Ninguna.mover(-1), AlPoner::Persiana);
-        assert_eq!(Orden::Lista.mover(-1), Orden::Recientes);
-        assert_eq!(Orden::Recientes.mover(1), Orden::Lista);
+        assert_eq!(Orden::Lista.mover(-1), Orden::Color);
+        assert_eq!(Orden::Recientes.mover(1), Orden::Color);
+        assert_eq!(Orden::Color.mover(1), Orden::Lista);
         assert_eq!(mover_tipo(None, 1), Some(Tipo::Scene));
         assert_eq!(mover_tipo(None, -1), Some(Tipo::Web));
         assert_eq!(mover_tipo(Some(Tipo::Web), 1), None);

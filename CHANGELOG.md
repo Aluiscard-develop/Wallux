@@ -3,6 +3,27 @@
 Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones con
 [SemVer](https://semver.org/lang/es/). Cada versión va en español y en inglés.
 
+## Sin publicar / Unreleased
+
+### Español
+
+- **28 transiciones** en el plugin de Plasma (antes 9): persianas, panal, píxeles, remolino, cubo,
+  página que se dobla, tinta, fuego, glitch, diafragma, lluvia, caleidoscopio, cartas y más. Tres
+  siguen la imagen nueva: entra primero por sus zonas claras, por sus bordes o por su tono.
+- **Transparencia**: la ventana y el selector pueden dejar ver el escritorio (de 0 a 80 %, en
+  Pantallas). Con transparencia la ventana usa OpenGL y ocupa más memoria; sin ella, nada cambia.
+- **Orden por color** en el selector (Alt+← →): los fondos como un arcoíris, los grises al final.
+
+### English
+
+- **28 transitions** in the Plasma plugin (up from 9): blinds, honeycomb, pixels, swirl, cube, page
+  curl, ink, fire, glitch, iris, rain, kaleidoscope, cards and more. Three follow the new image: it
+  comes in first through its bright areas, its edges or its hue.
+- **Transparency**: the window and the picker can let the desktop show through (0 to 80 %, in
+  Screens). With transparency the window uses OpenGL and takes more memory; without it, nothing
+  changes.
+- **Sort by color** in the picker (Alt+← →): wallpapers as a rainbow, greys last.
+
 ## [0.3.0] — sin publicar / unreleased
 
 Primera versión publicada de Wallux en Rust. / First published release of Wallux in Rust.

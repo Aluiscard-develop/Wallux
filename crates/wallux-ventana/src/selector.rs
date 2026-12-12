@@ -12,7 +12,7 @@ use image::RgbaImage;
 use nucleo::propias::{self, Propias};
 use nucleo::protocolo::Peticion;
 use nucleo::rutas::Rutas;
-use nucleo::selector::{self as preferencias, Modo, Preferencias, Vista};
+use nucleo::selector::{self as preferencias, Modo, Orden, Preferencias, Vista};
 use nucleo::we::{self, Biblioteca, Fondo};
 use nucleo::{Error, Resultado};
 use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
@@ -107,6 +107,8 @@ struct Estado {
     pedidas: HashSet<String>,
     generador: Option<mpsc::Sender<Pedido>>,
     grandes: HashMap<String, Grande>,
+    /// Para el orden por color; se leen y calculan la primera vez que hace falta.
+    claves_color: Option<crate::color::ClavesColor>,
     /// Animación de entrada de la última vez (para que «al azar» no la repita).
     entrada: Option<usize>,
     /// Vista previa animada de la elegida, si hay; la espera antes de arrancarla, y un número
@@ -429,11 +431,13 @@ impl Estado {
     /// Vuelve a calcular qué fondos se ven, quedándose en el elegido si sigue a la vista.
     fn recalcular(&mut self, ui: &Selector) {
         let elegido = self.ids().get(self.actual).cloned();
-        self.visibles = self.vista.aplicar(
+        self.visibles = visibles(
+            &self.vista,
             &self.listas[self.lista].ids,
             &self.biblioteca,
             &self.preferencias,
-            instalado,
+            &mut self.claves_color,
+            &self.rutas,
         );
         self.actual = elegido
             .and_then(|id| self.visibles.iter().position(|v| *v == id))
@@ -592,6 +596,52 @@ impl Estado {
 }
 
 /// Hilo que genera las imágenes de tarjeta que faltan en caché, en el orden en que se piden.
+/// La biblioteca y luego cada playlist (de Wallpaper Engine y propias) con los fondos que hay.
+fn listas(rutas: &Rutas, biblioteca: &Biblioteca) -> Vec<Lista> {
+    let mut listas = vec![Lista {
+        nombre: tr("Biblioteca").into(),
+        ids: biblioteca.fondos().iter().map(|f| f.id.clone()).collect(),
+    }];
+    let de_we = we::leer_playlists(&rutas.config_we()).unwrap_or_default();
+    let mias = Propias::leer(&rutas.playlists_propias()).unwrap_or_default();
+    for p in propias::todas(&de_we, &mias) {
+        let ids = biblioteca
+            .resolver(&p.ids)
+            .0
+            .iter()
+            .map(|f| f.id.clone())
+            .collect();
+        listas.push(Lista {
+            nombre: format!("{} ({})", p.nombre, tr(p.origen.nombre())),
+            ids,
+        });
+    }
+    listas
+}
+
+/// Los ids de `ids` que pasan la vista, en su orden. Para el orden por color lee (o calcula y
+/// guarda) antes las claves de los que se van a ordenar.
+fn visibles(
+    vista: &Vista,
+    ids: &[String],
+    biblioteca: &Biblioteca,
+    preferencias: &Preferencias,
+    claves: &mut Option<crate::color::ClavesColor>,
+    rutas: &Rutas,
+) -> Vec<String> {
+    if vista.orden != Orden::Color {
+        return vista.aplicar(ids, biblioteca, preferencias, instalado);
+    }
+    let claves = claves.get_or_insert_with(|| {
+        crate::color::ClavesColor::leer(rutas.miniaturas().join("colores.tsv"))
+    });
+    claves.completar(ids.iter().filter_map(|id| biblioteca.por_id(id)));
+    let claves = &*claves;
+    vista.aplicar_con_color(ids, biblioteca, preferencias, instalado, |f| {
+        claves.clave(&f.id)
+    })
+}
+
 fn generador(cache: PathBuf) -> Option<mpsc::Sender<Pedido>> {
     let (enviar, recibir) = mpsc::channel::<Pedido>();
     std::thread::Builder::new()
@@ -637,31 +687,11 @@ pub fn montar_selector(opciones: OpcionesSelector) -> Result<Selector, slint::Pl
     } = opciones;
     let ui = Selector::new()?;
     idioma::aplicar_a_slint();
-    ui.set_opacidad(crate::opacidad_visible(
-        &Preferencias::leer(&rutas.selector()).unwrap_or_default(),
-    ));
     let plasma = plasma(&rutas, &shell);
     let pantalla = pantalla.or_else(|| plasma.pantalla_activa());
     let biblioteca = nucleo::desinstalar::biblioteca_visible(&rutas);
 
-    let mut listas = vec![Lista {
-        nombre: tr("Biblioteca").into(),
-        ids: biblioteca.fondos().iter().map(|f| f.id.clone()).collect(),
-    }];
-    let de_we = we::leer_playlists(&rutas.config_we()).unwrap_or_default();
-    let mias = Propias::leer(&rutas.playlists_propias()).unwrap_or_default();
-    for p in propias::todas(&de_we, &mias) {
-        let ids = biblioteca
-            .resolver(&p.ids)
-            .0
-            .iter()
-            .map(|f| f.id.clone())
-            .collect();
-        listas.push(Lista {
-            nombre: format!("{} ({})", p.nombre, tr(p.origen.nombre())),
-            ids,
-        });
-    }
+    let listas = listas(&rutas, &biblioteca);
 
     // Se empieza en el fondo que ya tiene la pantalla.
     let puesto = plasma.escritorios().ok().and_then(|lista| {
@@ -671,11 +701,20 @@ pub fn montar_selector(opciones: OpcionesSelector) -> Result<Selector, slint::Pl
             .find_map(kde::id_de)
     });
     let preferencias = Preferencias::leer(&rutas.selector()).unwrap_or_default();
+    ui.set_opacidad(crate::opacidad_visible(&preferencias));
     let vista = Vista {
         orden: preferencias.orden,
         ..Vista::default()
     };
-    let visibles = vista.aplicar(&listas[0].ids, &biblioteca, &preferencias, instalado);
+    let mut claves_color = None;
+    let visibles = visibles(
+        &vista,
+        &listas[0].ids,
+        &biblioteca,
+        &preferencias,
+        &mut claves_color,
+        &rutas,
+    );
     let actual = puesto
         .and_then(|id| visibles.iter().position(|i| *i == id))
         .unwrap_or(0);
@@ -711,6 +750,7 @@ pub fn montar_selector(opciones: OpcionesSelector) -> Result<Selector, slint::Pl
             None
         },
         grandes: HashMap::new(),
+        claves_color,
         entrada: None,
         vivo: None,
         espera: slint::Timer::default(),

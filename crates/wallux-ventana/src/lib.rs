@@ -2,6 +2,7 @@
 //! rotador es otro proceso.
 
 mod ajustes;
+mod color;
 pub mod idioma;
 mod miniaturas;
 mod selector;
