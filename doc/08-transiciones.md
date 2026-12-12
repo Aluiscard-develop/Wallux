@@ -22,8 +22,30 @@ cero en GLSL para Qt Quick, no se copia código ni arte.
 | `carta` | El nuevo nace como una carta en el centro y crece hasta llenar la pantalla |
 | `estrellas` | Estrellas que crecen y giran desde el centro |
 | `onda` | Un anillo de agua sale del centro |
+| `persianas` | Lamas verticales que giran sobre su eje, de izquierda a derecha |
+| `panal` | Celdas hexagonales que se voltean en ola desde un punto al azar |
+| `pixeles` | El viejo se pixela en bloques grandes y el nuevo se afina |
+| `remolino` | El viejo se retuerce hacia el centro y el nuevo sale desenroscándose |
+| `cubo` | La pantalla gira como la cara de un cubo |
+| `pagina` | El viejo se dobla como una hoja desde la esquina y deja ver su reverso |
+| `tinta` | Manchas de tinta que se extienden |
+| `fuego` | El viejo se quema con un borde de brasas |
+| `glitch` | Bloques corridos y canales de color separados |
+| `diafragma` | Un diafragma de cámara de seis láminas se cierra y se abre |
+| `lluvia` | Gotas que caen y dejan ver el nuevo a través del agua |
+| `cuadros` | El viejo se parte en cuadros que giran y se van |
+| `caleidoscopio` | La imagen se pliega en un caleidoscopio que gira |
+| `luz` | **Sigue la imagen:** el nuevo aparece primero por sus partes más claras |
+| `neon` | **Sigue la imagen:** los contornos del nuevo se encienden como neón y luego se rellena |
+| `arcoiris` | **Sigue la imagen:** el nuevo llega color por color, por el círculo de matices |
+| `zoom` | El viejo se acerca borroso y el nuevo llega desde lejos |
+| `deslizar` | El nuevo entra por la derecha con un rebote |
+| `cartas` | Una rejilla de cartas que se voltean en diagonal, como las del selector |
 | `azar` | Uno distinto cada vez, sin repetir el anterior (por defecto) |
 | `ninguna` | Cambio directo |
+
+Los tres que **siguen la imagen** (`luz`, `neon`, `arcoiris`) miran el fondo nuevo para decidir
+por dónde entra: claridad, contornos o color. Cada cambio se ve distinto según el fondo.
 
 Se eligen en Plasma: clic derecho en el escritorio → «Configurar escritorio y fondo…» → fondo
 «Wallux» → «Transición» y «Duración» (por defecto 1100 ms). Quedan en las claves `Transicion` y
@@ -55,6 +77,13 @@ Se eligen en Plasma: clic derecho en el escritorio → «Configurar escritorio y
 QSG_RHI_BACKEND=opengl xvfb-run -a python3 empaquetado/plasma/prueba/probar-transiciones.py a.png b.png /tmp/sal
 ```
 
-Probado así (Mesa llvmpipe, Qt 6.12) los nueve efectos, y el flujo completo de `main.qml` con
+Probado así (Mesa llvmpipe, Qt 6.12) los 28 efectos, y el flujo completo de `main.qml` con
 dobles de `org.kde.plasma.plasmoid` y `org.kde.pipewire`: vídeo → vídeo, y escena → escena con el
 mismo número de nodo. Falta verlo en Plasma real (RTX 2060 Super).
+
+Para comparar efectos cuadro a cuadro sin depender del reloj, `cuadros-fijos.py` pinta el shader con
+el avance fijo (10 %, 25 % … 85 %):
+
+```
+QSG_RHI_BACKEND=opengl xvfb-run -a python3 empaquetado/plasma/prueba/cuadros-fijos.py a.png b.png /tmp/sal 9,10,11
+```

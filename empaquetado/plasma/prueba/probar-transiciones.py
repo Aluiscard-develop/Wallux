@@ -12,7 +12,12 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow
 
-EFECTOS = ["fundido", "prisma", "polvo", "boceto", "grieta", "barrido", "carta", "estrellas", "onda"]
+EFECTOS = [
+    "fundido", "prisma", "polvo", "boceto", "grieta", "barrido", "carta", "estrellas", "onda",
+    "persianas", "panal", "pixeles", "remolino", "cubo", "pagina", "tinta", "fuego", "glitch",
+    "diafragma", "lluvia", "cuadros", "caleidoscopio", "luz", "neon", "arcoiris", "zoom", "deslizar",
+    "cartas",
+]
 CUADROS = 10
 
 

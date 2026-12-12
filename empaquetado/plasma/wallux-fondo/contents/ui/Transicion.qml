@@ -12,8 +12,12 @@ Item {
     property string efecto: "azar"
     property int duracion: 1100
 
+    // En el orden de los efectos de transicion.frag (el índice es el uniforme `efecto`).
     readonly property var nombres: ["fundido", "prisma", "polvo", "boceto", "grieta", "barrido",
-                                    "carta", "estrellas", "onda"]
+                                    "carta", "estrellas", "onda", "persianas", "panal", "pixeles",
+                                    "remolino", "cubo", "pagina", "tinta", "fuego", "glitch",
+                                    "diafragma", "lluvia", "cuadros", "caleidoscopio", "luz",
+                                    "neon", "arcoiris", "zoom", "deslizar", "cartas"]
     // 0 quieta, 1 congelada (se ve la foto), 2 animando.
     property int fase: 0
     readonly property bool activa: fase !== 0
