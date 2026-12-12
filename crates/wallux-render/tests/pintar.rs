@@ -1,13 +1,47 @@
 //! Pinta una escena sintética con la GPU real (lavapipe en CI si lo hay). Si no hay ningún
 //! dispositivo Vulkan, la prueba lo dice y no falla: la lógica sin GPU tiene sus propias pruebas.
 
+use std::ops::Deref;
 use std::path::Path;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use escena::archivos::Fuente;
 use escena::pkg::{Paquete, construir};
 use escena::tex;
 use nucleo::estado::Encaje;
 use wallux_render::gpu::{EscenaGpu, Gpu, Lienzo};
+
+/// Turno para usar la GPU. Cada prueba abre su propia instancia de Vulkan, y con varias a la vez en
+/// hilos distintos el cargador de Vulkan se cae con SIGSEGV: en la CI (lavapipe) le pasaba a 4 de
+/// cada 10 vueltas, al poner nombres de depuración mientras otro hilo abría su instancia. Una
+/// prueba a la vez solo suma un segundo, y el programa no tiene el problema porque abre una sola.
+static TURNO: Mutex<()> = Mutex::new(());
+
+/// La GPU de una prueba; el turno se suelta después de cerrarla (los campos se sueltan en orden).
+struct GpuDePrueba {
+    gpu: Gpu,
+    _turno: MutexGuard<'static, ()>,
+}
+
+impl Deref for GpuDePrueba {
+    type Target = Gpu;
+    fn deref(&self) -> &Gpu {
+        &self.gpu
+    }
+}
+
+/// Abre la GPU con su turno. Sin ningún dispositivo Vulkan lo dice y la prueba se omite.
+fn gpu() -> Option<GpuDePrueba> {
+    // Si otra prueba falló con el turno tomado, el cerrojo sigue sirviendo: no guarda datos.
+    let turno = TURNO.lock().unwrap_or_else(PoisonError::into_inner);
+    match Gpu::nueva() {
+        Ok(gpu) => Some(GpuDePrueba { gpu, _turno: turno }),
+        Err(e) => {
+            eprintln!("se omite: {e}");
+            None
+        }
+    }
+}
 
 fn escena_de_prueba() -> escena::escena::Escena {
     let rojo: Vec<u8> = [255u8, 0, 0, 255].repeat(4);
@@ -44,13 +78,7 @@ fn escena_de_prueba() -> escena::escena::Escena {
 
 #[test]
 fn pinta_capas_con_mezcla_por_alfa() {
-    let gpu = match Gpu::nueva() {
-        Ok(g) => g,
-        Err(e) => {
-            eprintln!("se omite: {e}");
-            return;
-        }
-    };
+    let Some(gpu) = gpu() else { return };
     let mut escena = EscenaGpu::subir(&gpu, escena_de_prueba());
     let lienzo = Lienzo::nuevo(&gpu, [100, 100]);
     assert!(escena.pintar(&gpu, &lienzo.vista, [100, 100], Encaje::Estirar, 0.0));
@@ -74,13 +102,7 @@ fn pinta_capas_con_mezcla_por_alfa() {
 
 #[test]
 fn el_resplandor_derrama_lo_brillante_sobre_lo_vecino() {
-    let gpu = match Gpu::nueva() {
-        Ok(g) => g,
-        Err(e) => {
-            eprintln!("se omite: {e}");
-            return;
-        }
-    };
+    let Some(gpu) = gpu() else { return };
     let rojo_en = |bloom| {
         let mut e = escena_de_prueba();
         e.bloom = bloom;
@@ -113,13 +135,7 @@ void main() {
 
 #[test]
 fn pinta_efectos_con_shaders_al_estilo_de_wallpaper_engine() {
-    let gpu = match Gpu::nueva() {
-        Ok(g) => g,
-        Err(e) => {
-            eprintln!("se omite: {e}");
-            return;
-        }
-    };
+    let Some(gpu) = gpu() else { return };
     let rojo: Vec<u8> = [255u8, 0, 0, 255].repeat(4);
     let girar = "\
 #include \"common.h\"
@@ -209,13 +225,7 @@ void main() {
 #[test]
 #[allow(clippy::too_many_lines)] // la escena de prueba ocupa casi todo
 fn los_efectos_con_mascara_no_se_acumulan() {
-    let gpu = match Gpu::nueva() {
-        Ok(g) => g,
-        Err(e) => {
-            eprintln!("se omite: {e}");
-            return;
-        }
-    };
+    let Some(gpu) = gpu() else { return };
     let gris: Vec<u8> = [64u8, 64, 64, 255].repeat(64 * 64);
     let mascara: Vec<u8> = (0..64 * 64)
         .flat_map(|i| {
@@ -318,13 +328,7 @@ void main() {
 
 #[test]
 fn pinta_particulas() {
-    let gpu = match Gpu::nueva() {
-        Ok(g) => g,
-        Err(e) => {
-            eprintln!("se omite: {e}");
-            return;
-        }
-    };
+    let Some(gpu) = gpu() else { return };
     let blanco: Vec<u8> = [255u8; 4].repeat(4);
     let datos = construir(&[
         (
@@ -364,13 +368,7 @@ fn pinta_particulas() {
 
 #[test]
 fn los_efectos_reciben_el_espectro_de_audio() {
-    let gpu = match Gpu::nueva() {
-        Ok(g) => g,
-        Err(e) => {
-            eprintln!("se omite: {e}");
-            return;
-        }
-    };
+    let Some(gpu) = gpu() else { return };
     let negro: Vec<u8> = [0u8, 0, 0, 255].repeat(4);
     let sonido = "\
 varying vec2 v_TexCoord;
@@ -427,13 +425,7 @@ void main() {
 
 #[test]
 fn al_reducir_usa_mipmaps_y_no_parpadea() {
-    let gpu = match Gpu::nueva() {
-        Ok(g) => g,
-        Err(e) => {
-            eprintln!("se omite: {e}");
-            return;
-        }
-    };
+    let Some(gpu) = gpu() else { return };
     // Tablero de 1 píxel: reducido 16 veces debe verse gris, no blanco o negro.
     let mut tablero = Vec::with_capacity(128 * 128 * 4);
     for y in 0..128 {
@@ -471,13 +463,7 @@ fn al_reducir_usa_mipmaps_y_no_parpadea() {
 
 #[test]
 fn sube_las_texturas_dxt_comprimidas() {
-    let gpu = match Gpu::nueva() {
-        Ok(g) => g,
-        Err(e) => {
-            eprintln!("se omite: {e}");
-            return;
-        }
-    };
+    let Some(gpu) = gpu() else { return };
     eprintln!("BC en la GPU: {}", gpu.bc);
     // 8×8 en DXT1: cuatro bloques con los dos colores a rojo puro (RGB565 0xF800).
     let bloques = [0x00u8, 0xF8, 0x00, 0xF8, 0, 0, 0, 0].repeat(4);
@@ -511,13 +497,7 @@ fn sube_las_texturas_dxt_comprimidas() {
 
 #[test]
 fn el_parallax_mueve_las_capas_contra_el_raton() {
-    let gpu = match Gpu::nueva() {
-        Ok(g) => g,
-        Err(e) => {
-            eprintln!("se omite: {e}");
-            return;
-        }
-    };
+    let Some(gpu) = gpu() else { return };
     let mut e = escena_de_prueba();
     e.parallax = Some(escena::escena::Parallax {
         cantidad: 1.0,
@@ -545,13 +525,7 @@ fn el_parallax_mueve_las_capas_contra_el_raton() {
 fn pinta_marionetas_movidas_por_sus_huesos() {
     use escena::glam::{Mat4, Vec2, Vec3};
     use escena::marioneta::{Pose, Vertice, construir as construir_mdl};
-    let gpu = match Gpu::nueva() {
-        Ok(g) => g,
-        Err(e) => {
-            eprintln!("se omite: {e}");
-            return;
-        }
-    };
+    let Some(gpu) = gpu() else { return };
     // Cuadrado de 40×40 centrado en el origen del objeto, todo en el hueso 0.
     let vertices = [
         ([-20.0, 20.0], [0.0, 0.0]),
@@ -632,13 +606,7 @@ fn pinta_marionetas_movidas_por_sus_huesos() {
 fn exporta_el_cuadro_como_dmabuf() {
     use std::os::fd::AsRawFd as _;
     use wallux_render::dmabuf;
-    let gpu = match Gpu::nueva() {
-        Ok(g) => g,
-        Err(e) => {
-            eprintln!("se omite: {e}");
-            return;
-        }
-    };
+    let Some(gpu) = gpu() else { return };
     if !dmabuf::disponible(&gpu) {
         eprintln!("se omite: la GPU no exporta dmabuf");
         return;
