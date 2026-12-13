@@ -903,7 +903,31 @@ fn conectar_fijar(ui: &Ventana) {
     });
 }
 
+/// Mezclador de Pantallas: solo silencio y volumen.
+fn conectar_mezclador(ui: &Ventana) {
+    let c = con_ui(ui);
+    ui.on_mezclar(move |pantalla, silencio, volumen| {
+        c(&|ui, app| {
+            let cambio = CambioPantalla {
+                silencio: Some(silencio),
+                // -1: el volumen no cambia.
+                volumen: u32::try_from(volumen).ok(),
+                ..CambioPantalla::default()
+            };
+            let r = app.pedir(Peticion::Ajustar {
+                pantalla: (pantalla >= 0).then_some(pantalla),
+                cambio,
+            });
+            let r = r.and_then(|()| app.pintar_pantallas(ui));
+            app.pintar_estado(ui);
+            // Sin mensaje si salió bien: el mezclador ya lo muestra.
+            mostrar(ui, r.map(|()| String::new()));
+        });
+    });
+}
+
 fn conectar_pantallas(ui: &Ventana) {
+    conectar_mezclador(ui);
     conectar_bloqueo(ui);
     let c = con_ui(ui);
     ui.on_abrir_pantallas(move || {
@@ -950,25 +974,6 @@ fn conectar_pantallas(ui: &Ventana) {
                 .map(|()| tr("El selector ya no tiene atajo.").to_owned());
             app.pintar_atajo(ui);
             mostrar(ui, r);
-        });
-    });
-    let c = con_ui(ui);
-    ui.on_mezclar(move |pantalla, silencio, volumen| {
-        c(&|ui, app| {
-            let cambio = CambioPantalla {
-                silencio: Some(silencio),
-                // -1: el volumen no cambia.
-                volumen: u32::try_from(volumen).ok(),
-                ..CambioPantalla::default()
-            };
-            let r = app.pedir(Peticion::Ajustar {
-                pantalla: (pantalla >= 0).then_some(pantalla),
-                cambio,
-            });
-            let r = r.and_then(|()| app.pintar_pantallas(ui));
-            app.pintar_estado(ui);
-            // Sin mensaje si salió bien: el mezclador ya lo muestra.
-            mostrar(ui, r.map(|()| String::new()));
         });
     });
     let c = con_ui(ui);
