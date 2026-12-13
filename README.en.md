@@ -15,7 +15,7 @@ them with its own Vulkan renderer and manages them, with no other plugin to inst
 
 - **A window** to browse your installed wallpapers with thumbnails, search them by name, type and
   tag, and set them on one screen or on all of them.
-- **A full-screen picker** on **Ctrl+Alt+Shift+W** (or the shortcut you choose under "Screens" or
+- **A full-screen picker** on **Ctrl+Alt+Shift+W** (or the shortcut you choose under "Settings" or
   with `wallux atajo Meta+F9`): ← → to choose, ↑ ↓ to switch lists, Enter sets it on the screen
   you're on, Shift+Enter on all of them, Esc closes. M switches mode (carousel, grid, depth, fan, wheel, honeycomb, stack and triangles), A the opening animation (random unless you pick one) and Shift+A an extra animation when applying (none by default: only the desktop transition plays); the chosen card plays a few seconds of its video (or animated GIF) when you stay on it. `/`
   searches (title or tag; `-word` excludes), Tab filters by type, Alt+← → changes the sort order,
@@ -34,7 +34,7 @@ them with its own Vulkan renderer and manages them, with no other plugin to inst
   with GameMode it stops or just mutes. It waits a moment before resuming and can blur the
   wallpaper while paused.
 - **Lock screen** with your wallpaper: right-click a card → «Put on the lock screen», or «Same as
-  the main screen» in «Screens»; also `wallux bloqueo <id>`, or `wallux bloqueo --igual` so it
+  the main screen» in «Settings»; also `wallux bloqueo <id>`, or `wallux bloqueo --igual` so it
   follows the main screen (playlists too). Videos play as they are; scenes and web show their
   preview. `wallux bloqueo --quitar` (or `restaurar`) puts it back as it was.
 - **Screens like in Wallpaper Engine:** each monitor with its resolution and orientation, and how
@@ -119,7 +119,7 @@ wallux pantallas --json                        # fondos, playlists, pantallas an
 | The desktop wallpaper doesn't change | Check that the renderer is running: `systemctl --user status wallux-render`. With the Wallpaper Engine plugin, its "global mode" must be off. |
 | A web wallpaper shows up blank | Wallux needs `qt6-webengine`. If you use the Wallpaper Engine plugin, it's a bug of its own with Qt 6.14: apply `sudo parches/plugin-web.sh` (`sudo parches/plugin-web.sh deshacer` reverts it) and restart Plasma. |
 | The playlist doesn't advance on its own | The rotator isn't running: `systemctl --user enable --now wallux`; `wallux estado` confirms it. |
-| The shortcut doesn't open the picker | Another action uses it: choose another one with `wallux atajo Meta+F9` or under "Screens". |
+| The shortcut doesn't open the picker | Another action uses it: choose another one with `wallux atajo Meta+F9` or under "Settings". |
 | I want everything back as it was | `wallux restaurar` (or "Restore desktop" in the window). |
 
 Command-line errors exit with code 2 when it's something you can fix (a name or an option) and 3

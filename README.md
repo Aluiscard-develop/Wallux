@@ -17,7 +17,7 @@ pinta con su propio renderizador (Vulkan) y los gestiona, sin instalar ningún o
 - **Ventana** para ver los fondos instalados con miniatura, buscarlos por nombre, tipo y etiqueta,
   y ponerlos en una pantalla o en todas.
 - **Selector a pantalla completa** con **Ctrl+Alt+Mayús+W** (o el atajo que elijas en
-  «Pantallas» o con `wallux atajo Meta+F9`): ← → para elegir, ↑ ↓ para cambiar de
+  «Ajustes» o con `wallux atajo Meta+F9`): ← → para elegir, ↑ ↓ para cambiar de
   lista, Enter lo pone en la pantalla donde estás, Mayús+Enter en todas, Esc cierra. M cambia
   de modo (carrusel, rejilla, profundidad, abanico, rueda, panal, pila y triángulos), A la animación con que
   llegan las tarjetas (al azar si no eliges) y Mayús+A una
@@ -41,7 +41,7 @@ pinta con su propio renderizador (Vulkan) y los gestiona, sin instalar ningún o
   bloqueada, y con batería o GameMode se para o solo se calla. Espera un momento antes de seguir y,
   si quieres, desenfoca el fondo mientras está en pausa.
 - **Pantalla de bloqueo** con tu fondo: clic derecho en una tarjeta → «Poner en la pantalla de
-  bloqueo», o «Igual que la pantalla principal» en «Pantallas»; también `wallux bloqueo <id>`, o `wallux bloqueo --igual` para que
+  bloqueo», o «Igual que la pantalla principal» en «Ajustes»; también `wallux bloqueo <id>`, o `wallux bloqueo --igual` para que
   cambie con la pantalla principal (también con la playlist). Los vídeos se ven tal cual; escenas y
   web, con su vista previa. `wallux bloqueo --quitar` (o `restaurar`) la deja como estaba.
 - **Desinstalar fondos** desde la ventana (menú de la tarjeta o botón, con confirmación) o con
@@ -132,7 +132,7 @@ prueban con parámetros, por ejemplo `index.html?paleta=rojo`.
 | El fondo no cambia en el escritorio | Comprueba que el renderizador está en marcha: `systemctl --user status wallux-render`. Con el plugin de Wallpaper Engine, su «modo global» debe estar apagado. |
 | Un fondo web se ve en blanco | Con Wallux hace falta `qt6-webengine`. Si usas el plugin de Wallpaper Engine, es un fallo suyo con Qt 6.14: aplica `sudo parches/plugin-web.sh` (`sudo parches/plugin-web.sh deshacer` lo revierte) y reinicia Plasma. |
 | La playlist no avanza sola | El rotador no está en marcha: `systemctl --user enable --now wallux`; `wallux estado` lo confirma. |
-| El atajo no abre el selector | Otra acción lo usa: elige otro con `wallux atajo Meta+F9` o en «Pantallas». |
+| El atajo no abre el selector | Otra acción lo usa: elige otro con `wallux atajo Meta+F9` o en «Ajustes». |
 | Quiero dejarlo todo como antes | `wallux restaurar` (o «Restaurar escritorio» en la ventana). |
 
 Los mensajes de error de la CLI terminan con código 2 si es algo que puedes corregir (un nombre o

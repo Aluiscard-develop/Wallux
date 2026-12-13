@@ -240,13 +240,13 @@ fn en_ingles() {
     assert_eq!(ui.get_vista_titulo(), "Library");
     assert_eq!(ui.get_pantallas().row_data(0).unwrap(), "All screens");
     assert!(
-        ElementHandle::find_by_accessible_label(&ui, "Create")
+        ElementHandle::find_by_accessible_label(&ui, "New playlist")
             .next()
             .is_some(),
-        "el botón «Crear» no sale traducido"
+        "el botón «Nueva playlist» no sale traducido"
     );
     assert!(
-        ElementHandle::find_by_accessible_label(&ui, "Crear")
+        ElementHandle::find_by_accessible_label(&ui, "Nueva playlist")
             .next()
             .is_none()
     );
@@ -281,7 +281,7 @@ fn ajustes_de_un_fondo() {
     ui.window().set_size(slint::LogicalSize::new(1180.0, 760.0));
     ui.show().unwrap();
     ui.set_seleccion("333".into());
-    ElementHandle::find_by_accessible_label(&ui, "Ajustes del fondo")
+    ElementHandle::find_by_accessible_label(&ui, "Propiedades del fondo")
         .next()
         .unwrap()
         .invoke_accessible_default_action();
@@ -436,6 +436,10 @@ fn recorrido_por_la_ventana() {
     ui.invoke_abrir_pantallas();
     assert_eq!(ui.get_vista(), -2);
 
+    // Ajustes de Wallux (atajo, transparencia, bloqueo): sección propia, aparte de Pantallas.
+    ui.invoke_abrir_preferencias();
+    assert_eq!(ui.get_vista(), -4);
+
     // Atajo del selector: se lee de KDE, se cambia y, si otra acción lo usa, se queda el de antes.
     assert_eq!(ui.get_atajo(), "Ctrl+Alt+Mayús+W");
     ui.invoke_cambiar_atajo("meta+f9".into());
@@ -526,23 +530,25 @@ fn recorrido_por_la_ventana() {
     assert_eq!(escritorios.lock().unwrap()[1]["extender"], "false");
     assert_eq!(bloqueo.valor("Greeter/WallpaperPlugin"), None);
 
-    // Desinstalar pide un segundo clic; el del Workshop se oculta y se abre su página de Steam.
+    // Desinstalar: el menú («Desinstalar…») pide confirmar en la barra, apartado de «Poner»;
+    // elegir otro fondo lo anula. El del Workshop se oculta y se abre su página de Steam.
     ElementHandle::find_by_accessible_label(&ui, "Reloj web")
         .next()
         .unwrap()
         .invoke_accessible_default_action();
-    let boton = || {
-        ElementHandle::find_by_accessible_label(&ui, "Desinstalar")
-            .next()
-            .unwrap()
-    };
-    boton().invoke_accessible_default_action();
-    assert_eq!(
-        titulos(&ui).len(),
-        3,
-        "el primer clic solo pide confirmación"
-    );
-    boton().invoke_accessible_default_action();
+    let boton = |texto: &str| ElementHandle::find_by_accessible_label(&ui, texto).next();
+    assert!(boton("Desinstalar").is_none(), "sin confirmar no hay botón");
+    ui.set_confirmar_desinstalar(true);
+    assert!(boton("Poner").is_none(), "al confirmar, «Poner» se aparta");
+    boton("Cancelar")
+        .unwrap()
+        .invoke_accessible_default_action();
+    assert!(!ui.get_confirmar_desinstalar());
+    assert_eq!(titulos(&ui).len(), 3);
+    ui.set_confirmar_desinstalar(true);
+    boton("Desinstalar")
+        .unwrap()
+        .invoke_accessible_default_action();
     assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
     assert!(ui.get_mensaje().contains("Desuscribirse"));
     assert_eq!(titulos(&ui), ["Bosque", "Ciudad de noche"]);

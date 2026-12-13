@@ -258,6 +258,8 @@ component Insignia inherits Rectangle {
 component TarjetaFondo inherits Rectangle {
     in property <Tarjeta> datos;
     in property <bool> seleccionada;
+    // La rejilla tiene el foco del teclado y esta es la tarjeta elegida: se marca con un anillo.
+    in property <bool> enfocada;
     in property <bool> se-puede-quitar;
     callback elegir();
     callback poner();
@@ -268,8 +270,8 @@ component TarjetaFondo inherits Rectangle {
     border-radius: 8px;
     background: seleccionada ? Palette.accent-background.transparentize(0.7)
         : area.has-hover ? Palette.alternate-background : transparent;
-    border-width: datos.actual ? 2px : 0px;
-    border-color: Palette.accent-background;
+    border-width: enfocada || datos.actual ? 2px : 0px;
+    border-color: enfocada ? Palette.foreground : Palette.accent-background;
     accessible-role: button;
     accessible-label: datos.titulo;
     accessible-action-default => { root.elegir(); }
@@ -348,9 +350,22 @@ component EntradaLateral inherits Rectangle {
     border-radius: 6px;
     background: activa ? Palette.accent-background.transparentize(0.7)
         : t.has-hover ? Palette.alternate-background : transparent;
+    border-width: foco.has-focus ? 2px : 0px;
+    border-color: Palette.foreground;
     accessible-role: button;
     accessible-label: titulo;
     accessible-action-default => { root.pulsada(); }
+    // Con Tab se llega aquí; Intro o Espacio la abren. El clic no deja el anillo puesto.
+    foco := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if e.text == Key.Return || e.text == " " {
+                root.pulsada();
+                return accept;
+            }
+            reject
+        }
+    }
     HorizontalLayout {
         padding-left: 10px;
         padding-right: 10px;
@@ -367,18 +382,67 @@ component EntradaLateral inherits Rectangle {
                 text: root.detalle;
                 overflow: elide;
                 font-size: 11px;
-                color: Palette.foreground.transparentize(0.35);
+                // Sobre el fondo de acento hace falta más opacidad para llegar a 4,5:1.
+                color: Palette.foreground.transparentize(root.activa ? 0.1 : 0.35);
             }
         }
         if root.sonando: Text {
             text: "▶";
             vertical-alignment: center;
-            color: Palette.accent-background;
+            color: root.activa ? Palette.foreground : Palette.accent-background;
+            accessible-label: @tr("Sonando");
         }
     }
     t := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.pulsada(); }
+    }
+}
+
+// Título de un grupo de ajustes.
+component TituloGrupo inherits Text {
+    // Aire encima para separar un grupo del anterior.
+    height: 30px;
+    vertical-alignment: bottom;
+    font-size: 13px;
+    font-weight: 700;
+    color: Palette.foreground.transparentize(0.35);
+}
+
+// Texto de apoyo bajo un ajuste.
+component Apoyo inherits Text {
+    wrap: word-wrap;
+    font-size: 12px;
+    color: Palette.foreground.transparentize(0.35);
+}
+
+// Estado vacío: un aviso centrado con, opcionalmente, una acción.
+component Vacio inherits VerticalLayout {
+    in property <string> titulo;
+    in property <string> detalle;
+    in property <string> accion;
+    callback pulsada();
+    alignment: center;
+    spacing: 8px;
+    Text {
+        text: root.titulo;
+        font-size: 16px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        color: Palette.foreground;
+    }
+    Text {
+        text: root.detalle;
+        wrap: word-wrap;
+        horizontal-alignment: center;
+        color: Palette.foreground.transparentize(0.35);
+    }
+    if root.accion != "": HorizontalLayout {
+        alignment: center;
+        Button {
+            text: root.accion;
+            clicked => { root.pulsada(); }
+        }
     }
 }
 
@@ -392,8 +456,9 @@ export component Ventana inherits Window {
     background: Palette.background.with-alpha(root.opacidad);
     preferred-width: 1180px;
     preferred-height: 760px;
-    min-width: 760px;
-    min-height: 480px;
+    // Por debajo de esto la barra de acciones y los filtros no caben.
+    min-width: 980px;
+    min-height: 560px;
     icon: @image-url("../../../media/icono.svg");
 
     // Datos que pone Rust.
@@ -454,6 +519,7 @@ export component Ventana inherits Window {
     callback ajustar-playlist(int, int);
     callback intervalo-original();
     callback abrir-pantallas();
+    callback abrir-preferencias();
     callback ajustar-pantalla(int /* pantalla */, int /* encaje */, int /* fps */, bool /* silencio */, int /* volumen */);
     callback extender(bool);
     // Pantalla de bloqueo: qué tiene, si sigue a la principal y si es de Wallux.
@@ -477,23 +543,58 @@ export component Ventana inherits Window {
     property <length> ancho-minimo: 170px;
     property <length> separacion: 10px;
     property <bool> confirmar-borrado;
-    // Desinstalar pide un segundo clic; se anula al elegir otro fondo.
-    property <bool> confirmar-desinstalar;
-    property <int> destino-anadir;
+    // «Desinstalar…» (menú de la tarjeta o «Más») pide confirmar en la barra; se anula al elegir
+    // otro fondo. in-out para poder probarlo: el menú no se abre en las pruebas.
+    in-out property <bool> confirmar-desinstalar;
+    // Destino de «Poner» (0 = todas las pantallas); vive aquí porque la barra se rehace.
+    property <int> pantalla-destino;
+    // Filtros: viven aquí para no perderse al ir a otra sección y volver.
+    property <string> filtro-texto;
+    property <int> filtro-tipo;
+    property <int> filtro-etiqueta;
+    property <bool> hay-filtro: root.filtro-texto != "" || root.filtro-tipo != 0 || root.filtro-etiqueta != 0;
+    // Campo de nueva playlist abierto con el «+» de la barra lateral.
+    property <bool> creando;
+    property <bool> renombrando;
+    // Rejilla con teclado: índice de la tarjeta elegida y si el anillo de foco se ve.
+    property <int> indice-foco;
+    property <bool> con-teclado;
+    property <color> rojo: #ff6369;
+    property <length> etiqueta-ajuste: 170px;
+
+    function quitar-filtros() {
+        root.filtro-texto = "";
+        root.filtro-tipo = 0;
+        root.filtro-etiqueta = 0;
+        root.buscar("");
+        root.filtrar-tipo(0);
+        root.filtrar-etiqueta(0);
+    }
 
     HorizontalLayout {
-        // --- Barra lateral --------------------------------------------------------------
+        // --- Barra lateral: navegación arriba, playlists en medio, estado abajo ----------------
         Rectangle {
             width: 250px;
             background: Palette.alternate-background.with-alpha(root.opacidad);
             VerticalLayout {
                 padding: 10px;
-                spacing: 6px;
-                Text {
-                    text: "Wallux";
-                    font-size: 18px;
-                    font-weight: 700;
-                    color: Palette.foreground;
+                spacing: 4px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    padding-bottom: 6px;
+                    Image {
+                        source: @image-url("../../../media/icono.svg");
+                        width: 22px;
+                        height: 22px;
+                        y: (parent.height - self.height) / 2;
+                    }
+                    Text {
+                        text: "Wallux";
+                        font-size: 18px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                        color: Palette.foreground;
+                    }
                 }
                 EntradaLateral {
                     titulo: @tr("Biblioteca");
@@ -507,25 +608,46 @@ export component Ventana inherits Window {
                     activa: root.vista == -2;
                     pulsada => { root.abrir-pantallas(); }
                 }
+                EntradaLateral {
+                    titulo: @tr("Ajustes");
+                    detalle: @tr("Atajo, transparencia, bloqueo");
+                    activa: root.vista == -4;
+                    pulsada => { root.abrir-preferencias(); }
+                }
                 HorizontalLayout {
-                    spacing: 6px;
-                    Button {
-                        text: @tr("Agregar fondo…");
-                        accessible-label: @tr("Agregar fondo");
+                    padding-top: 12px;
+                    Text {
+                        text: "Playlists";
+                        font-size: 12px;
+                        font-weight: 600;
+                        vertical-alignment: center;
                         horizontal-stretch: 1;
-                        clicked => { root.agregar-fondo(); }
+                        color: Palette.foreground.transparentize(0.35);
                     }
                     Button {
-                        text: "Workshop";
-                        accessible-label: @tr("Abrir el Workshop");
-                        clicked => { root.abrir-workshop(); }
+                        text: root.creando ? "×" : "+";
+                        accessible-label: root.creando ? @tr("Cancelar") : @tr("Nueva playlist");
+                        clicked => { root.creando = !root.creando; }
                     }
                 }
-                Text {
-                    text: "Playlists";
-                    font-size: 12px;
-                    font-weight: 600;
-                    color: Palette.foreground.transparentize(0.35);
+                if root.creando: HorizontalLayout {
+                    spacing: 6px;
+                    nueva := LineEdit {
+                        placeholder-text: @tr("Nombre de la playlist");
+                        init => { self.focus(); }
+                        accepted(texto) => {
+                            root.crear-playlist(texto);
+                            root.creando = false;
+                        }
+                    }
+                    Button {
+                        text: @tr("Crear");
+                        enabled: nueva.text != "";
+                        clicked => {
+                            root.crear-playlist(nueva.text);
+                            root.creando = false;
+                        }
+                    }
                 }
                 ListView {
                     vertical-stretch: 1;
@@ -537,25 +659,7 @@ export component Ventana inherits Window {
                         pulsada => { root.abrir-vista(i); }
                     }
                 }
-                HorizontalLayout {
-                    spacing: 6px;
-                    nueva := LineEdit {
-                        placeholder-text: @tr("Nueva playlist");
-                        accepted(texto) => {
-                            root.crear-playlist(texto);
-                            self.text = "";
-                        }
-                    }
-                    Button {
-                        text: @tr("Crear");
-                        enabled: nueva.text != "";
-                        clicked => {
-                            root.crear-playlist(nueva.text);
-                            nueva.text = "";
-                        }
-                    }
-                }
-                // Estado del rotador
+                // Qué suena y los controles del rotador; «Restaurar» siempre a mano.
                 Rectangle {
                     border-radius: 8px;
                     background: Palette.background.with-alpha(root.opacidad);
@@ -588,6 +692,7 @@ export component Ventana inherits Window {
                             }
                             Button {
                                 text: @tr("Detener");
+                                horizontal-stretch: 1;
                                 clicked => { root.detener(); }
                             }
                         }
@@ -604,9 +709,9 @@ export component Ventana inherits Window {
             }
         }
 
-        // --- Pantallas -------------------------------------------------------------------
+        // --- Pantallas: solo lo que es de cada monitor ----------------------------------------
         if root.vista == -2: VerticalLayout {
-            padding: 12px;
+            padding: 16px;
             spacing: 10px;
             horizontal-stretch: 1;
             Text {
@@ -615,99 +720,22 @@ export component Ventana inherits Window {
                 font-weight: 700;
                 color: Palette.foreground;
             }
-            Text {
+            Apoyo {
                 text: @tr("Cómo se ve el fondo en cada monitor. Los cambios se aplican al momento y «Restaurar escritorio» los deshace.");
-                wrap: word-wrap;
-                color: Palette.foreground.transparentize(0.35);
             }
-            HorizontalLayout {
-                spacing: 8px;
-                Text {
-                    text: @tr("Atajo del selector");
-                    vertical-alignment: center;
-                    color: Palette.foreground;
-                }
-                teclas := LineEdit {
-                    width: 220px;
-                    text <=> root.atajo-escrito;
-                    placeholder-text: @tr("Sin atajo (p. ej. Meta+F9)");
-                    accepted(texto) => { root.cambiar-atajo(texto); }
-                }
-                Button {
-                    text: @tr("Guardar atajo");
-                    enabled: root.atajo-escrito != "" && root.atajo-escrito != root.atajo;
-                    clicked => { root.cambiar-atajo(root.atajo-escrito); }
-                }
-                if root.atajo != "": Button {
-                    text: @tr("Quitar");
-                    clicked => { root.quitar-atajo(); }
-                }
-                Rectangle { horizontal-stretch: 1; }
+            Switch {
+                text: @tr("Extender un mismo fondo por todas las pantallas");
+                checked: root.extendido;
+                toggled => { root.extender(self.checked); }
             }
-            HorizontalLayout {
-                spacing: 8px;
-                Text {
-                    text: @tr("Transparencia");
-                    vertical-alignment: center;
-                    color: Palette.foreground;
-                }
-                transparencia := Slider {
-                    width: 220px;
-                    minimum: 0;
-                    maximum: 80;
-                    step: 5;
-                    value: root.transparencia;
-                    released(valor) => { root.cambiar-transparencia(Math.round(valor)); }
-                }
-                Text {
-                    text: Math.round(transparencia.value) + " %";
-                    vertical-alignment: center;
-                    color: Palette.foreground;
-                }
-                Text {
-                    text: @tr("La ventana y el selector dejan ver el escritorio.");
-                    vertical-alignment: center;
-                    color: Palette.foreground.transparentize(0.35);
-                }
-                Rectangle { horizontal-stretch: 1; }
+            if root.lista-pantallas.length == 0: Vacio {
+                vertical-stretch: 1;
+                titulo: @tr("No se pudieron leer las pantallas");
+                detalle: @tr("Wallux las lee de KDE Plasma. Abre Wallux dentro de tu sesión de Plasma y vuelve a intentarlo.");
+                accion: @tr("Reintentar");
+                pulsada => { root.abrir-pantallas(); }
             }
-            HorizontalLayout {
-                spacing: 8px;
-                Text {
-                    text: @tr("Pantalla de bloqueo");
-                    vertical-alignment: center;
-                    color: Palette.foreground;
-                }
-                Text {
-                    text: root.bloqueo-estado;
-                    vertical-alignment: center;
-                    color: Palette.foreground.transparentize(0.35);
-                }
-                Switch {
-                    text: @tr("Igual que la pantalla principal");
-                    checked: root.bloqueo-igual;
-                    toggled => { root.bloqueo-seguir(self.checked); }
-                }
-                if root.bloqueo-nuestra: Button {
-                    text: @tr("Volver a la de antes");
-                    clicked => { root.quitar-bloqueo(); }
-                }
-                Rectangle { horizontal-stretch: 1; }
-            }
-            Text {
-                text: @tr("Para un fondo concreto: clic derecho en su tarjeta → «Poner en la pantalla de bloqueo». Los vídeos se ven tal cual; escenas y web, con su vista previa.");
-                wrap: word-wrap;
-                color: Palette.foreground.transparentize(0.35);
-            }
-            HorizontalLayout {
-                spacing: 10px;
-                Switch {
-                    text: @tr("Extender un mismo fondo por todas las pantallas");
-                    checked: root.extendido;
-                    toggled => { root.extender(self.checked); }
-                }
-            }
-            ScrollView {
+            if root.lista-pantallas.length > 0: ScrollView {
                 vertical-stretch: 1;
                 VerticalLayout {
                     spacing: 10px;
@@ -722,14 +750,133 @@ export component Ventana inherits Window {
             }
             Text {
                 text: root.mensaje;
-                color: root.mensaje-error ? #e5484d : Palette.foreground;
+                color: root.mensaje-error ? root.rojo : Palette.foreground;
+                wrap: word-wrap;
+            }
+        }
+
+        // --- Ajustes de Wallux: lo general, agrupado ------------------------------------------
+        if root.vista == -4: VerticalLayout {
+            padding: 16px;
+            spacing: 10px;
+            horizontal-stretch: 1;
+            Text {
+                text: @tr("Ajustes");
+                font-size: 20px;
+                font-weight: 700;
+                color: Palette.foreground;
+            }
+            ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    spacing: 8px;
+                    padding-right: 14px;
+                    alignment: start;
+
+                    TituloGrupo { text: @tr("Selector"); }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: @tr("Atajo de teclado");
+                            width: root.etiqueta-ajuste;
+                            vertical-alignment: center;
+                            color: Palette.foreground;
+                        }
+                        LineEdit {
+                            width: 220px;
+                            text <=> root.atajo-escrito;
+                            placeholder-text: @tr("Sin atajo (p. ej. Meta+F9)");
+                            accessible-label: @tr("Atajo del selector");
+                            accepted(texto) => { root.cambiar-atajo(texto); }
+                        }
+                        Button {
+                            text: @tr("Guardar");
+                            accessible-label: @tr("Guardar atajo");
+                            enabled: root.atajo-escrito != "" && root.atajo-escrito != root.atajo;
+                            clicked => { root.cambiar-atajo(root.atajo-escrito); }
+                        }
+                        if root.atajo != "": Button {
+                            text: @tr("Quitar");
+                            accessible-label: @tr("Quitar atajo");
+                            clicked => { root.quitar-atajo(); }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                    Apoyo {
+                        text: @tr("Abre el selector de fondos a pantalla completa desde cualquier sitio.");
+                    }
+
+                    TituloGrupo {
+                        text: @tr("Apariencia");
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: @tr("Transparencia");
+                            width: root.etiqueta-ajuste;
+                            vertical-alignment: center;
+                            color: Palette.foreground;
+                        }
+                        transparencia := Slider {
+                            width: 220px;
+                            minimum: 0;
+                            maximum: 80;
+                            step: 5;
+                            value: root.transparencia;
+                            accessible-label: @tr("Transparencia");
+                            released(valor) => { root.cambiar-transparencia(Math.round(valor)); }
+                        }
+                        Text {
+                            text: Math.round(transparencia.value) + " %";
+                            vertical-alignment: center;
+                            color: Palette.foreground;
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                    Apoyo {
+                        text: @tr("La ventana y el selector dejan ver el escritorio.");
+                    }
+
+                    TituloGrupo {
+                        text: @tr("Pantalla de bloqueo");
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: @tr("Fondo");
+                            width: root.etiqueta-ajuste;
+                            vertical-alignment: center;
+                            color: Palette.foreground;
+                        }
+                        Switch {
+                            text: @tr("Igual que la pantalla principal");
+                            checked: root.bloqueo-igual;
+                            toggled => { root.bloqueo-seguir(self.checked); }
+                        }
+                        if root.bloqueo-nuestra: Button {
+                            text: @tr("Volver a la de antes");
+                            clicked => { root.quitar-bloqueo(); }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                    if root.bloqueo-estado != "": Apoyo {
+                        text: root.bloqueo-estado;
+                    }
+                    Apoyo {
+                        text: @tr("Para un fondo concreto: clic derecho en su tarjeta → «Poner en la pantalla de bloqueo». Los vídeos se ven tal cual; escenas y web, con su vista previa.");
+                    }
+                }
+            }
+            Text {
+                text: root.mensaje;
+                color: root.mensaje-error ? root.rojo : Palette.foreground;
                 wrap: word-wrap;
             }
         }
 
         // --- Ajustes de un fondo -----------------------------------------------------------
         if root.vista == -3: VerticalLayout {
-            padding: 12px;
+            padding: 16px;
             spacing: 10px;
             horizontal-stretch: 1;
             HorizontalLayout {
@@ -747,18 +894,20 @@ export component Ventana inherits Window {
                     horizontal-stretch: 1;
                     color: Palette.foreground;
                 }
-                Button {
+                if root.lista-propiedades.length > 0: Button {
                     text: @tr("Todo como venía");
                     clicked => { root.propiedad-original(""); }
                 }
             }
-            Text {
-                text: root.lista-propiedades.length == 0 ? @tr("Este fondo no tiene ajustes.")
-                    : @tr("Se aplican al momento si el fondo está puesto. Se guardan en Wallux: los archivos de Wallpaper Engine no se tocan.");
-                wrap: word-wrap;
-                color: Palette.foreground.transparentize(0.35);
+            if root.lista-propiedades.length == 0: Vacio {
+                vertical-stretch: 1;
+                titulo: @tr("Este fondo no tiene ajustes");
+                detalle: @tr("Su autor no le puso opciones en Wallpaper Engine.");
             }
-            ScrollView {
+            if root.lista-propiedades.length > 0: Apoyo {
+                text: @tr("Se aplican al momento si el fondo está puesto. Se guardan en Wallux: los archivos de Wallpaper Engine no se tocan.");
+            }
+            if root.lista-propiedades.length > 0: ScrollView {
                 vertical-stretch: 1;
                 VerticalLayout {
                     spacing: 4px;
@@ -773,19 +922,20 @@ export component Ventana inherits Window {
             }
             Text {
                 text: root.mensaje;
-                color: root.mensaje-error ? #e5484d : Palette.foreground;
+                color: root.mensaje-error ? root.rojo : Palette.foreground;
                 wrap: word-wrap;
             }
         }
 
-        // --- Contenido --------------------------------------------------------------------
+        // --- Biblioteca o playlist ------------------------------------------------------------
         if root.vista >= -1: VerticalLayout {
-            padding: 12px;
+            padding: 16px;
             spacing: 10px;
             horizontal-stretch: 1;
 
+            // Cabecera: título y las acciones de esta vista.
             HorizontalLayout {
-                spacing: 10px;
+                spacing: 8px;
                 VerticalLayout {
                     alignment: center;
                     horizontal-stretch: 1;
@@ -802,14 +952,25 @@ export component Ventana inherits Window {
                         color: Palette.foreground.transparentize(0.35);
                     }
                 }
+                if root.vista == -1: Button {
+                    text: @tr("Agregar fondo…");
+                    accessible-label: @tr("Agregar fondo");
+                    clicked => { root.agregar-fondo(); }
+                }
+                if root.vista == -1: Button {
+                    text: "Workshop";
+                    accessible-label: @tr("Abrir el Workshop");
+                    clicked => { root.abrir-workshop(); }
+                }
                 if root.vista >= 0: Button {
                     text: root.vista-sonando ? @tr("Reproduciendo") : @tr("Reproducir");
-                    primary: true;
+                    primary: !root.vista-sonando;
                     enabled: !root.vista-sonando;
                     clicked => { root.reproducir(); }
                 }
             }
 
+            // Cómo rota la playlist; renombrar y borrar, solo en las propias.
             if root.vista >= 0: HorizontalLayout {
                 spacing: 8px;
                 Text {
@@ -822,6 +983,7 @@ export component Ventana inherits Window {
                     minimum: 1;
                     maximum: 1440;
                     value <=> root.vista-intervalo;
+                    accessible-label: @tr("Minutos por fondo");
                     edited(v) => { root.ajustar-playlist(v, root.vista-orden); }
                 }
                 Text {
@@ -833,6 +995,7 @@ export component Ventana inherits Window {
                     width: 140px;
                     model: [@tr("Aleatorio"), @tr("Secuencial")];
                     current-index <=> root.vista-orden;
+                    accessible-label: @tr("Orden");
                     selected => { root.ajustar-playlist(root.vista-intervalo, self.current-index); }
                 }
                 if root.vista-ajustada: Button {
@@ -840,21 +1003,14 @@ export component Ventana inherits Window {
                     clicked => { root.intervalo-original(); }
                 }
                 Rectangle { horizontal-stretch: 1; }
-            }
-
-            if root.vista-propia: HorizontalLayout {
-                spacing: 8px;
-                nombre := LineEdit {
-                    placeholder-text: @tr("Nuevo nombre");
-                    horizontal-stretch: 1;
-                    accepted(texto) => { root.renombrar-playlist(texto); }
+                if root.vista-propia && !root.renombrando: Button {
+                    text: @tr("Renombrar…");
+                    clicked => {
+                        root.renombrando = true;
+                        root.confirmar-borrado = false;
+                    }
                 }
-                Button {
-                    text: @tr("Renombrar");
-                    enabled: nombre.text != "";
-                    clicked => { root.renombrar-playlist(nombre.text); }
-                }
-                Button {
+                if root.vista-propia && !root.renombrando: Button {
                     text: root.confirmar-borrado ? @tr("¿Seguro? Borrar") : @tr("Borrar playlist");
                     clicked => {
                         if root.confirmar-borrado {
@@ -867,115 +1023,251 @@ export component Ventana inherits Window {
                 }
             }
 
+            if root.vista-propia && root.renombrando: HorizontalLayout {
+                spacing: 8px;
+                nombre := LineEdit {
+                    placeholder-text: @tr("Nuevo nombre");
+                    init => { self.focus(); }
+                    horizontal-stretch: 1;
+                    accepted(texto) => {
+                        root.renombrar-playlist(texto);
+                        root.renombrando = false;
+                    }
+                }
+                Button {
+                    text: @tr("Renombrar");
+                    enabled: nombre.text != "";
+                    clicked => {
+                        root.renombrar-playlist(nombre.text);
+                        root.renombrando = false;
+                    }
+                }
+                Button {
+                    text: @tr("Cancelar");
+                    clicked => { root.renombrando = false; }
+                }
+            }
+
+            // Filtros: solo lo que reduce la lista.
             HorizontalLayout {
                 spacing: 8px;
                 LineEdit {
                     placeholder-text: @tr("Buscar por título o id");
                     horizontal-stretch: 1;
+                    text <=> root.filtro-texto;
                     edited(texto) => { root.buscar(texto); }
                 }
                 ComboBox {
                     width: 120px;
                     model: [@tr("Todos"), @tr("Escena"), @tr("Vídeo"), "Web"];
+                    current-index <=> root.filtro-tipo;
+                    accessible-label: @tr("Tipo");
                     selected => { root.filtrar-tipo(self.current-index); }
                 }
                 ComboBox {
-                    width: 190px;
+                    width: 170px;
                     model: root.etiquetas;
+                    current-index <=> root.filtro-etiqueta;
+                    accessible-label: @tr("Etiqueta");
                     selected => { root.filtrar-etiqueta(self.current-index); }
                 }
-                ComboBox {
-                    width: 170px;
-                    model: root.pantallas;
-                    selected => { root.elegir-pantalla(self.current-index); }
+                if root.hay-filtro: Button {
+                    text: @tr("Quitar filtros");
+                    clicked => { root.quitar-filtros(); }
                 }
             }
 
             Text {
                 text: (root.vista >= 0 ? @tr("{} de la playlist", root.tarjetas.length) : @tr("{} de {} fondos", root.tarjetas.length, root.total))
-                    + (root.tarjetas.length == 0 ? @tr(" · nada coincide con el filtro") : "");
+                    + @tr(" · doble clic o Intro para ponerlo; clic derecho para más");
                 font-size: 12px;
+                overflow: elide;
                 color: Palette.foreground.transparentize(0.35);
             }
 
-            rejilla := ListView {
+            if root.tarjetas.length == 0: Vacio {
                 vertical-stretch: 1;
-                property <int> columnas: max(1, floor((self.visible-width + root.separacion) / (root.ancho-minimo + root.separacion)));
-                // Las tarjetas se estiran para llenar la fila (menos 1px por redondeos).
-                property <length> ancho: (self.visible-width - root.separacion * (self.columnas - 1) - 1px) / self.columnas;
-                for fila in Math.ceil(root.tarjetas.length / columnas): HorizontalLayout {
-                    spacing: root.separacion;
-                    padding-bottom: root.separacion;
-                    alignment: start;
-                    for c in rejilla.columnas: TarjetaFondo {
-                        property <int> indice: fila * rejilla.columnas + c;
-                        width: rejilla.ancho;
-                        height: rejilla.ancho + 34px;
-                        visible: self.indice < root.tarjetas.length;
-                        datos: root.tarjetas[self.indice];
-                        seleccionada: root.seleccion == self.datos.id;
-                        se-puede-quitar: root.vista-propia;
-                        elegir => {
-                            root.seleccion = self.datos.id;
-                            root.confirmar-desinstalar = false;
-                        }
-                        poner => { root.poner(self.datos.id); }
-                        poner-en-bloqueo => { root.poner-en-bloqueo(self.datos.id); }
-                        quitar => { root.quitar(self.datos.id); }
-                        desinstalar => {
-                            root.seleccion = self.datos.id;
-                            root.confirmar-desinstalar = true;
+                titulo: root.hay-filtro ? @tr("No hay fondos que coincidan")
+                    : root.vista >= 0 ? @tr("Esta playlist está vacía") : @tr("No hay fondos instalados");
+                detalle: root.hay-filtro ? @tr("Prueba con otra búsqueda o quita los filtros.")
+                    : root.vista >= 0 ? @tr("Elige un fondo en la Biblioteca y usa «Añadir a…».")
+                    : @tr("Suscríbete a fondos en el Workshop de Steam o agrega uno desde una carpeta.");
+                accion: root.hay-filtro ? @tr("Quitar filtros") : root.vista == -1 ? "Workshop" : "";
+                pulsada => {
+                    if root.hay-filtro {
+                        root.quitar-filtros();
+                    } else {
+                        root.abrir-workshop();
+                    }
+                }
+            }
+
+            // La rejilla entera es un solo punto de Tab; las flechas mueven la elección.
+            foco-rejilla := FocusScope {
+                vertical-stretch: root.tarjetas.length > 0 ? 1 : 0;
+                visible: root.tarjetas.length > 0;
+                focus-on-click: false;
+                function mover(paso: int) {
+                    let n = root.tarjetas.length;
+                    if n == 0 {
+                        return;
+                    }
+                    let actual = root.seleccion == "" ? -paso : min(root.indice-foco, n - 1);
+                    root.indice-foco = max(0, min(n - 1, actual + paso));
+                    root.seleccion = root.tarjetas[root.indice-foco].id;
+                    root.confirmar-desinstalar = false;
+                    // Que la tarjeta quede a la vista.
+                    let alto = rejilla.ancho + 34px + root.separacion;
+                    let arriba = floor(root.indice-foco / rejilla.columnas) * alto;
+                    if arriba + rejilla.content-y < 0 {
+                        rejilla.content-y = -arriba;
+                    } else if arriba + alto + rejilla.content-y > rejilla.visible-height {
+                        rejilla.content-y = rejilla.visible-height - arriba - alto;
+                    }
+                }
+                key-pressed(e) => {
+                    root.con-teclado = true;
+                    if e.text == Key.RightArrow {
+                        self.mover(1);
+                    } else if e.text == Key.LeftArrow {
+                        self.mover(-1);
+                    } else if e.text == Key.DownArrow {
+                        self.mover(rejilla.columnas);
+                    } else if e.text == Key.UpArrow {
+                        self.mover(-rejilla.columnas);
+                    } else if e.text == Key.Home {
+                        self.mover(-root.tarjetas.length);
+                    } else if e.text == Key.End {
+                        self.mover(root.tarjetas.length);
+                    } else if e.text == Key.Return && root.seleccion != "" {
+                        root.poner(root.seleccion);
+                    } else {
+                        return reject;
+                    }
+                    accept
+                }
+                focus-gained => {
+                    if root.seleccion == "" {
+                        self.mover(1);
+                    }
+                }
+
+                rejilla := ListView {
+                    property <int> columnas: max(1, floor((self.visible-width + root.separacion) / (root.ancho-minimo + root.separacion)));
+                    // Las tarjetas se estiran para llenar la fila (menos 1px por redondeos).
+                    property <length> ancho: (self.visible-width - root.separacion * (self.columnas - 1) - 1px) / self.columnas;
+                    for fila in Math.ceil(root.tarjetas.length / columnas): HorizontalLayout {
+                        spacing: root.separacion;
+                        padding-bottom: root.separacion;
+                        alignment: start;
+                        for c in rejilla.columnas: TarjetaFondo {
+                            property <int> indice: fila * rejilla.columnas + c;
+                            width: rejilla.ancho;
+                            height: rejilla.ancho + 34px;
+                            visible: self.indice < root.tarjetas.length;
+                            datos: root.tarjetas[self.indice];
+                            seleccionada: root.seleccion == self.datos.id;
+                            enfocada: self.seleccionada && root.con-teclado && foco-rejilla.has-focus;
+                            se-puede-quitar: root.vista-propia;
+                            elegir => {
+                                root.seleccion = self.datos.id;
+                                root.indice-foco = self.indice;
+                                root.confirmar-desinstalar = false;
+                                root.con-teclado = false;
+                                foco-rejilla.focus();
+                            }
+                            poner => { root.poner(self.datos.id); }
+                            poner-en-bloqueo => { root.poner-en-bloqueo(self.datos.id); }
+                            quitar => { root.quitar(self.datos.id); }
+                            desinstalar => {
+                                root.seleccion = self.datos.id;
+                                root.indice-foco = self.indice;
+                                root.confirmar-desinstalar = true;
+                            }
                         }
                     }
                 }
             }
 
-            // Barra de selección y mensajes
+            // Barra de acciones: lo secundario a la izquierda, «Poner» siempre el último.
             HorizontalLayout {
                 spacing: 8px;
                 height: 36px;
                 Text {
                     text: root.mensaje != "" ? root.mensaje
-                        : root.seleccion != "" ? root.seleccion-titulo : @tr("Doble clic en un fondo para ponerlo");
+                        : root.confirmar-desinstalar ? @tr("¿Desinstalar este fondo? Se manda a la papelera.")
+                        : root.seleccion != "" && root.indice-foco < root.tarjetas.length && root.tarjetas[root.indice-foco].id == root.seleccion
+                            ? root.tarjetas[root.indice-foco].titulo + " · " + root.tarjetas[root.indice-foco].tipo
+                        : root.seleccion != "" ? root.seleccion-titulo
+                        : root.tarjetas.length > 0 ? @tr("Elige un fondo") : "";
                     vertical-alignment: center;
                     overflow: elide;
                     horizontal-stretch: 1;
-                    color: root.mensaje-error ? #e5484d : Palette.foreground;
+                    color: root.mensaje-error ? root.rojo : Palette.foreground;
                 }
-                if root.seleccion != "": Button {
-                    text: @tr("Ajustes");
-                    accessible-label: @tr("Ajustes del fondo");
+                if root.seleccion != "" && root.confirmar-desinstalar: Button {
+                    text: @tr("Cancelar");
+                    clicked => { root.confirmar-desinstalar = false; }
+                }
+                if root.seleccion != "" && root.confirmar-desinstalar: Button {
+                    text: @tr("Desinstalar");
+                    clicked => {
+                        root.confirmar-desinstalar = false;
+                        root.desinstalar(root.seleccion);
+                    }
+                }
+                if root.seleccion != "" && !root.confirmar-desinstalar: mas := ContextMenuArea {
+                    width: boton-mas.preferred-width;
+                    Menu {
+                        MenuItem {
+                            title: @tr("Poner en la pantalla de bloqueo");
+                            activated => { root.poner-en-bloqueo(root.seleccion); }
+                        }
+                        if root.vista-propia: MenuItem {
+                            title: @tr("Quitar de esta playlist");
+                            activated => { root.quitar(root.seleccion); }
+                        }
+                        MenuItem {
+                            title: @tr("Desinstalar…");
+                            activated => { root.confirmar-desinstalar = true; }
+                        }
+                    }
+                    boton-mas := Button {
+                        text: @tr("Más ▾");
+                        accessible-label: @tr("Más acciones");
+                        clicked => { mas.show({ x: 0, y: self.height }); }
+                    }
+                }
+                if root.seleccion != "" && !root.confirmar-desinstalar: Button {
+                    text: @tr("Propiedades");
+                    accessible-label: @tr("Propiedades del fondo");
                     clicked => { root.abrir-ajustes(root.seleccion); }
                 }
-                if root.seleccion != "": Button {
+                if root.seleccion != "" && !root.confirmar-desinstalar && root.propias.length > 0: anadir := ContextMenuArea {
+                    width: boton-anadir.preferred-width;
+                    Menu {
+                        for p[i] in root.propias: MenuItem {
+                            title: p;
+                            activated => { root.anadir-a(i, root.seleccion); }
+                        }
+                    }
+                    boton-anadir := Button {
+                        text: @tr("Añadir a… ▾");
+                        accessible-label: @tr("Añadir a una playlist");
+                        clicked => { anadir.show({ x: 0, y: self.height }); }
+                    }
+                }
+                if root.seleccion != "" && !root.confirmar-desinstalar: ComboBox {
+                    width: 170px;
+                    model: root.pantallas;
+                    current-index <=> root.pantalla-destino;
+                    accessible-label: @tr("Poner en");
+                    selected => { root.elegir-pantalla(self.current-index); }
+                }
+                if root.seleccion != "" && !root.confirmar-desinstalar: Button {
                     text: @tr("Poner");
                     primary: true;
                     clicked => { root.poner(root.seleccion); }
-                }
-                if root.seleccion != "" && root.propias.length > 0: ComboBox {
-                    width: 170px;
-                    model: root.propias;
-                    current-index <=> root.destino-anadir;
-                }
-                if root.seleccion != "" && root.propias.length > 0: Button {
-                    text: @tr("Añadir a la playlist");
-                    clicked => { root.anadir-a(root.destino-anadir, root.seleccion); }
-                }
-                if root.seleccion != "" && root.vista-propia: Button {
-                    text: @tr("Quitar");
-                    clicked => { root.quitar(root.seleccion); }
-                }
-                if root.seleccion != "": Button {
-                    text: root.confirmar-desinstalar ? @tr("¿Seguro? Desinstalar") : @tr("Desinstalar");
-                    accessible-label: @tr("Desinstalar");
-                    clicked => {
-                        if root.confirmar-desinstalar {
-                            root.confirmar-desinstalar = false;
-                            root.desinstalar(root.seleccion);
-                        } else {
-                            root.confirmar-desinstalar = true;
-                        }
-                    }
                 }
             }
         }

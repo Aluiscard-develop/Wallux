@@ -82,6 +82,17 @@ pub struct Opciones {
     pub bloqueo: Bloqueos,
 }
 
+/// Secciones de la ventana fuera de la rejilla de fondos.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Seccion {
+    /// Biblioteca o una playlist.
+    Fondos,
+    /// Encaje, FPS y sonido de cada monitor.
+    Pantallas,
+    /// Ajustes generales de Wallux: atajo, transparencia y pantalla de bloqueo.
+    Preferencias,
+}
+
 struct App {
     /// Copia de `Opciones::miniaturas`, para los fondos que se agregan con la ventana abierta.
     generar_miniaturas: bool,
@@ -93,8 +104,8 @@ struct App {
     pantallas: Vec<i32>,
     filtro: Filtro,
     vista: Option<usize>,
-    /// La sección «Pantallas» está abierta (en vez de la biblioteca o una playlist).
-    en_pantallas: bool,
+    /// Sección abierta que no es la biblioteca ni una playlist.
+    seccion: Seccion,
     /// Fondo cuyos ajustes están abiertos (sección «Ajustes»).
     ajustes_de: Option<String>,
     /// Vistas previas a tamaño medio para la sección «Pantallas».
@@ -177,7 +188,7 @@ impl App {
             pantallas: Vec::new(),
             filtro: Filtro::default(),
             vista: None,
-            en_pantallas: false,
+            seccion: Seccion::Fondos,
             ajustes_de: None,
             previas: HashMap::new(),
             pantalla: None,
@@ -296,8 +307,10 @@ impl App {
         let vista = self.vista.and_then(|i| self.playlists.get(i));
         ui.set_vista(if self.ajustes_de.is_some() {
             -3
-        } else if self.en_pantallas {
+        } else if self.seccion == Seccion::Pantallas {
             -2
+        } else if self.seccion == Seccion::Preferencias {
+            -4
         } else {
             vista.map_or(-1, |_| i32::try_from(self.vista.unwrap_or(0)).unwrap_or(-1))
         });
@@ -700,15 +713,24 @@ fn conectar_pantallas(ui: &Ventana) {
     let c = con_ui(ui);
     ui.on_abrir_pantallas(move || {
         c(&|ui, app| {
-            app.en_pantallas = true;
+            app.seccion = Seccion::Pantallas;
             app.ajustes_de = None;
             ui.set_vista(-2);
             ui.set_mensaje("".into());
-            app.pintar_atajo(ui);
-            app.pintar_bloqueo(ui);
             if let Err(e) = app.pintar_pantallas(ui) {
                 mostrar(ui, Err(e));
             }
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_abrir_preferencias(move || {
+        c(&|ui, app| {
+            app.seccion = Seccion::Preferencias;
+            app.ajustes_de = None;
+            ui.set_vista(-4);
+            ui.set_mensaje("".into());
+            app.pintar_atajo(ui);
+            app.pintar_bloqueo(ui);
         });
     });
     let c = con_ui(ui);
@@ -804,7 +826,7 @@ fn conectar_agregar(ui: &Ventana) {
                 let _ = cliente::pedir(&app.rutas.socket(), Peticion::Recargar);
                 app.recargar_biblioteca();
                 app.vista = None;
-                app.en_pantallas = false;
+                app.seccion = Seccion::Fondos;
                 app.ajustes_de = None;
                 ui.set_seleccion(fondo.id.as_str().into());
                 app.pintar(ui);
@@ -902,7 +924,7 @@ fn conectar_filtros(ui: &Ventana) {
     ui.on_abrir_vista(move |i| {
         c(&|ui, app| {
             app.vista = usize::try_from(i).ok();
-            app.en_pantallas = false;
+            app.seccion = Seccion::Fondos;
             app.ajustes_de = None;
             ui.set_mensaje("".into());
             app.pintar(ui);
