@@ -99,6 +99,11 @@ impl Rutas {
         self.estado.join("tema.toml")
     }
 
+    /// Lo que había en la pantalla de bloqueo antes de que Wallux pusiera un fondo.
+    pub fn respaldo_bloqueo(&self) -> PathBuf {
+        self.estado.join("bloqueo.toml")
+    }
+
     /// `kdeglobals`, donde Plasma anota el esquema de color en uso.
     pub fn kdeglobals(&self) -> PathBuf {
         self.config_usuario.join("kdeglobals")

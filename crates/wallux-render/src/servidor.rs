@@ -115,6 +115,7 @@ struct Pantalla {
     salida: Option<Salida>,
     nodo_anotado: Option<u32>,
     mirando: bool,
+    silencio: bool,
 }
 
 pub struct Servidor<S: Shell> {
@@ -125,6 +126,8 @@ pub struct Servidor<S: Shell> {
     pantallas: BTreeMap<i64, Pantalla>,
     hilo: mpsc::Sender<Orden>,
     audio: Arc<Audio>,
+    /// Lo que el fondo de Plasma pide callar por D-Bus, por nodo.
+    silencios: Arc<crate::raton::Silencios>,
     /// Viva solo mientras alguna escena visible usa el audio.
     captura: Option<Captura>,
     /// Carpeta de los ajustes de cada fondo (`nucleo::ajustes_fondo`) y cuándo cambió.
@@ -164,6 +167,14 @@ impl<S: Shell> Servidor<S> {
                 let _ = self.hilo.send(Orden::Mirando {
                     id: *id,
                     si: mirando,
+                });
+            }
+            let silencio = p.nodo_anotado.is_some_and(|n| self.silencios.tiene(n));
+            if silencio != p.silencio {
+                p.silencio = silencio;
+                let _ = self.hilo.send(Orden::Silencio {
+                    id: *id,
+                    si: silencio,
                 });
             }
             salida.refrescar();
@@ -229,6 +240,7 @@ impl<S: Shell> Servidor<S> {
                     salida: None,
                     nodo_anotado: None,
                     mirando: true,
+                    silencio: false,
                 },
             );
         }
@@ -346,7 +358,8 @@ pub fn servir<S: Shell + 'static>(
     let audio_hilo = Arc::clone(&audio);
     let raton_hilo = Arc::clone(&raton);
     // El script de KWin «wallux-raton» manda aquí el cursor; sin él no hay parallax con el ratón.
-    let _bus = match crate::raton::publicar(raton) {
+    let silencios = Arc::new(crate::raton::Silencios::default());
+    let _bus = match crate::raton::publicar(raton, Arc::clone(&silencios)) {
         Ok(c) => Some(c),
         Err(e) => {
             eprintln!("wallux-render: sin ratón para el parallax (D-Bus: {e})");
@@ -374,6 +387,7 @@ pub fn servir<S: Shell + 'static>(
         pantallas: BTreeMap::new(),
         hilo: a_hilo,
         audio,
+        silencios,
         captura: None,
         propiedades: propiedades.to_path_buf(),
         visto_propiedades: None,

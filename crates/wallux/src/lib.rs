@@ -2,6 +2,7 @@
 
 pub mod cliente;
 pub mod desinstalar;
+pub mod json;
 pub mod rotador;
 pub mod servicio;
 

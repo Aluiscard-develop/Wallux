@@ -1,13 +1,13 @@
-// ¿Hay una ventana a pantalla completa en esta pantalla, en este escritorio virtual y actividad?
-// Si la hay, la escena deja de recibirse y wallux-render no pinta (como «pausar con pantalla
-// completa» de Wallpaper Engine). Va en su archivo y se carga aparte: si falta el módulo de tareas
-// de Plasma, la escena sigue sin pausa.
+// Las ventanas de esta pantalla, en este escritorio virtual y actividad, para la pausa automática
+// (pausa.js decide con ellas). Va en su archivo y se carga aparte: si falta el módulo de tareas de
+// Plasma, el fondo sigue sin pausa por ventanas.
 import QtQuick
 import QtQuick.Window
 import org.kde.taskmanager as TaskManager
 
 Item {
-    property bool tapado: false
+    // [{ appId, titulo, completa, maximizada, minimizada }]
+    property var ventanas: []
     // Aquí y no en TasksModel: fuera de un Item, `Screen` es siempre la pantalla principal.
     readonly property rect pantalla: Qt.rect(Screen.virtualX, Screen.virtualY, Screen.width, Screen.height)
 
@@ -30,12 +30,23 @@ Item {
     }
 
     function revisar() {
-        let hay = false;
-        for (let i = 0; i < tareas.count && !hay; i++) {
+        const R = TaskManager.AbstractTasksModel;
+        const lista = [];
+        for (let i = 0; i < tareas.count; i++) {
             const fila = tareas.index(i, 0);
-            hay = tareas.data(fila, TaskManager.AbstractTasksModel.IsFullScreen) === true
-                && tareas.data(fila, TaskManager.AbstractTasksModel.IsMinimized) !== true;
+            // Las que aún arrancan no son ventanas todavía.
+            if (tareas.data(fila, R.IsWindow) !== true)
+                continue;
+            lista.push({
+                appId: String(tareas.data(fila, R.AppId) || ""),
+                titulo: String(tareas.data(fila, Qt.DisplayRole) || ""),
+                completa: tareas.data(fila, R.IsFullScreen) === true,
+                maximizada: tareas.data(fila, R.IsMaximized) === true,
+                minimizada: tareas.data(fila, R.IsMinimized) === true
+            });
         }
-        tapado = hay;
+        // Solo avisa si algo cambió: el título de una ventana cambia a menudo.
+        if (JSON.stringify(lista) !== JSON.stringify(ventanas))
+            ventanas = lista;
     }
 }

@@ -64,6 +64,20 @@ favoritos = ["2799397646"]
 recientes = ["2799397646"]  # puestos desde el selector, el último primero (máximo 100)
 ```
 
+## Pantalla de bloqueo
+
+`~/.local/state/wallux/bloqueo.toml` (ADR 0005): lo que había en `kscreenlockerrc` antes del primer
+`wallux bloqueo`. Existe solo mientras la pantalla de bloqueo es de Wallux; `wallux bloqueo --quitar`
+o `wallux restaurar` lo devuelven y lo borran. Una clave que no estaba se omite (y se borra al
+devolverla).
+
+```toml
+plugin = "org.kde.image"                       # [Greeter] WallpaperPlugin
+imagen = "file:///usr/share/wallpapers/x.png"  # [Greeter][Wallpaper][org.kde.image][General] Image
+vista = "file:///usr/share/wallpapers/x.png"   # … PreviewImage
+sigue = true                                   # cambia con la pantalla principal (--igual)
+```
+
 ## Tema de color
 
 `~/.local/state/wallux/tema.toml`: el esquema de color de Plasma que había antes del primer tema
