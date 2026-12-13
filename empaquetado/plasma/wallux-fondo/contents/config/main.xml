@@ -19,7 +19,7 @@
     <!-- Nodo de PipeWire por el que wallux-render manda la escena de esta pantalla. -->
     <entry name="NodeId" type="Int"><default>0</default></entry>
     <!-- Transición al cambiar de fondo (ui/Transicion.qml): azar, ninguna o uno de los nombres de
-         Transicion.qml (fundido, prisma, polvo, … cartas). -->
+         Transicion.qml (fundido, prisma, polvo, … telon). -->
     <entry name="Transicion" type="String"><default>azar</default></entry>
     <entry name="DuracionTransicion" type="Int"><default>1100</default></entry>
     <!-- Pausa automática (ui/pausa.js). Ventanas de esta pantalla que paran el fondo: nunca,

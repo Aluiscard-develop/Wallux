@@ -7,6 +7,10 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### Español
 
+- **44 transiciones** (antes 28), como las familias de skwd-wall pero propias: arena que cae, duna,
+  reloj de arena, acuarela, carboncillo, pincel de tinta, recortes de fotos, lamas que giran,
+  corazón de papel, arcade (televisor de tubo), polaroid, espiral, gota de agua, burbujas, papel
+  rasgado y telón.
 - **Vista previa de vídeo por la gráfica**: el selector decodifica y reduce el vídeo con NVDEC
   (NVIDIA) o VA-API (Intel, AMD) y solo cae al procesador si la gráfica no puede.
   `WALLUX_VIDEO=cpu` obliga a usar el procesador.
@@ -67,6 +71,9 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### English
 
+- **44 transitions** (28 before), after skwd-wall's families but our own: falling sand, dune,
+  hourglass, watercolor, charcoal, ink brush, photo cutouts, rotating slats, paper heart, arcade
+  (CRT), polaroid, spiral, water drop, bubbles, torn paper and curtain.
 - **Video preview on the GPU**: the picker decodes and downscales the video with NVDEC (NVIDIA) or
   VA-API (Intel, AMD) and only falls back to the CPU if the GPU can't. `WALLUX_VIDEO=cpu` forces
   the CPU.

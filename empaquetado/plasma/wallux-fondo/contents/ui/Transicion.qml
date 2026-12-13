@@ -17,7 +17,10 @@ Item {
                                     "carta", "estrellas", "onda", "persianas", "panal", "pixeles",
                                     "remolino", "cubo", "pagina", "tinta", "fuego", "glitch",
                                     "diafragma", "lluvia", "cuadros", "caleidoscopio", "luz",
-                                    "neon", "arcoiris", "zoom", "deslizar", "cartas"]
+                                    "neon", "arcoiris", "zoom", "deslizar", "cartas",
+                                    "arena", "duna", "reloj", "acuarela", "carboncillo", "pincel",
+                                    "recortes", "lamas", "corazon", "arcade", "polaroid", "espiral",
+                                    "gota", "burbujas", "rasgado", "telon"]
     // 0 quieta, 1 congelada (se ve la foto), 2 animando.
     property int fase: 0
     readonly property bool activa: fase !== 0
