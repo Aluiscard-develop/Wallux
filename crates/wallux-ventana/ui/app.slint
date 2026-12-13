@@ -24,6 +24,18 @@ export struct ItemPantalla {
     volumen: int,
 }
 
+// Un resultado de Wallhaven.
+export struct TarjetaWallhaven {
+    id: string,
+    titulo: string,
+    detalle: string,
+    miniatura: image,
+    // Ya está en la biblioteca.
+    agregado: bool,
+    // Bajándose ahora.
+    bajando: bool,
+}
+
 // Un ajuste de un fondo (propiedad de usuario de Wallpaper Engine).
 export struct ItemPropiedad {
     clave: string,
@@ -340,6 +352,61 @@ component TarjetaFondo inherits Rectangle {
     }
 }
 
+component TarjetaEnLinea inherits Rectangle {
+    in property <TarjetaWallhaven> datos;
+    callback agregar();
+
+    border-radius: 8px;
+    background: area.has-hover ? Palette.alternate-background : transparent;
+    area := TouchArea {
+        double-clicked => {
+            if !root.datos.agregado && !root.datos.bajando {
+                root.agregar();
+            }
+        }
+    }
+    VerticalLayout {
+        padding: 6px;
+        spacing: 4px;
+        Rectangle {
+            // Las miniaturas de Wallhaven son 3:2.
+            height: self.width * 2 / 3;
+            border-radius: 6px;
+            clip: true;
+            background: Palette.alternate-background;
+            Image {
+                source: root.datos.miniatura;
+                width: parent.width;
+                height: parent.height;
+                image-fit: cover;
+            }
+            if root.datos.agregado: Insignia {
+                x: parent.width - self.width - 6px;
+                y: 6px;
+                texto: @tr("En la biblioteca");
+                background: Palette.accent-background;
+            }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Text {
+                text: root.datos.detalle;
+                overflow: elide;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                color: Palette.foreground.transparentize(0.35);
+                font-size: 12px;
+            }
+            Button {
+                text: root.datos.agregado ? @tr("Agregado") : root.datos.bajando ? @tr("Bajando…") : @tr("Agregar");
+                accessible-label: @tr("Agregar a la biblioteca");
+                enabled: !root.datos.agregado && !root.datos.bajando;
+                clicked => { root.agregar(); }
+            }
+        }
+    }
+}
+
 component EntradaLateral inherits Rectangle {
     in property <string> titulo;
     in property <string> detalle;
@@ -539,6 +606,15 @@ export component Ventana inherits Window {
     callback cambiar-propiedad(string /* clave */, string /* valor */);
     callback propiedad-original(string /* clave; vacía = todas */);
     callback cerrar-ajustes();
+    in property <[TarjetaWallhaven]> wallhaven-tarjetas;
+    in property <bool> wallhaven-buscando;
+    in property <bool> wallhaven-hay-mas;
+    in property <string> wallhaven-estado;
+    in property <bool> wallhaven-error;
+    callback abrir-wallhaven();
+    callback buscar-wallhaven(string /* texto */, int /* orden */);
+    callback mas-wallhaven();
+    callback agregar-wallhaven(string /* id */);
 
     property <length> ancho-minimo: 170px;
     property <length> separacion: 10px;
@@ -613,6 +689,12 @@ export component Ventana inherits Window {
                     detalle: @tr("Atajo, transparencia, bloqueo");
                     activa: root.vista == -4;
                     pulsada => { root.abrir-preferencias(); }
+                }
+                EntradaLateral {
+                    titulo: "Wallhaven";
+                    detalle: @tr("Buscar fondos en internet");
+                    activa: root.vista == -5;
+                    pulsada => { root.abrir-wallhaven(); }
                 }
                 HorizontalLayout {
                     padding-top: 12px;
@@ -871,6 +953,85 @@ export component Ventana inherits Window {
                 text: root.mensaje;
                 color: root.mensaje-error ? root.rojo : Palette.foreground;
                 wrap: word-wrap;
+            }
+        }
+
+        // --- Wallhaven -------------------------------------------------------------------
+        if root.vista == -5: VerticalLayout {
+            padding: 12px;
+            spacing: 10px;
+            horizontal-stretch: 1;
+            Text {
+                text: "Wallhaven";
+                font-size: 20px;
+                font-weight: 700;
+                color: Palette.foreground;
+            }
+            Text {
+                text: @tr("Fondos de wallhaven.cc, solo los aptos para todo público. Wallux se conecta a internet solo cuando buscas o agregas aquí; lo agregado queda en tu biblioteca con la etiqueta «Wallhaven».");
+                wrap: word-wrap;
+                color: Palette.foreground.transparentize(0.35);
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                texto-wallhaven := LineEdit {
+                    placeholder-text: @tr("Buscar en Wallhaven (vacío: lo más visto)");
+                    horizontal-stretch: 1;
+                    accepted(texto) => { root.buscar-wallhaven(texto, orden-wallhaven.current-index); }
+                }
+                orden-wallhaven := ComboBox {
+                    width: 150px;
+                    model: [@tr("Populares"), @tr("Recientes"), @tr("Relevancia"), @tr("Al azar")];
+                    selected => { root.buscar-wallhaven(texto-wallhaven.text, self.current-index); }
+                }
+                Button {
+                    text: @tr("Buscar");
+                    primary: true;
+                    enabled: !root.wallhaven-buscando;
+                    clicked => { root.buscar-wallhaven(texto-wallhaven.text, orden-wallhaven.current-index); }
+                }
+            }
+            Text {
+                text: root.wallhaven-estado;
+                font-size: 12px;
+                wrap: word-wrap;
+                color: root.wallhaven-error ? #e5484d : Palette.foreground.transparentize(0.35);
+            }
+            rejilla-wallhaven := ListView {
+                vertical-stretch: 1;
+                property <length> ancho-min: 220px;
+                property <int> columnas: max(1, floor((self.visible-width + root.separacion) / (self.ancho-min + root.separacion)));
+                property <length> ancho: (self.visible-width - root.separacion * (self.columnas - 1) - 1px) / self.columnas;
+                for fila in Math.ceil(root.wallhaven-tarjetas.length / columnas): HorizontalLayout {
+                    spacing: root.separacion;
+                    padding-bottom: root.separacion;
+                    alignment: start;
+                    for c in rejilla-wallhaven.columnas: TarjetaEnLinea {
+                        property <int> indice: fila * rejilla-wallhaven.columnas + c;
+                        width: rejilla-wallhaven.ancho;
+                        height: rejilla-wallhaven.ancho * 2 / 3 + 48px;
+                        visible: self.indice < root.wallhaven-tarjetas.length;
+                        datos: root.wallhaven-tarjetas[self.indice];
+                        agregar => { root.agregar-wallhaven(self.datos.id); }
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                height: 36px;
+                Text {
+                    text: root.mensaje;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                    color: root.mensaje-error ? #e5484d : Palette.foreground;
+                }
+                if root.wallhaven-hay-mas: Button {
+                    text: @tr("Más");
+                    accessible-label: @tr("Más resultados");
+                    enabled: !root.wallhaven-buscando;
+                    clicked => { root.mas-wallhaven(); }
+                }
             }
         }
 

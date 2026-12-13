@@ -13,6 +13,7 @@ const AYUDA: &str = "\
 wallux-ventana                      abre el gestor de fondos
 wallux-ventana --pantallas          abre el gestor en la sección «Pantallas»
 wallux-ventana --ajustes            abre el gestor en la sección «Ajustes»
+wallux-ventana --wallhaven          abre el gestor en la sección «Wallhaven»
 wallux-ventana --selector [--pantalla N]
                                       selector a pantalla completa para la pantalla activa
 wallux-ventana --tema <id> [--claro]  pone los colores de ese fondo como esquema de Plasma
@@ -33,8 +34,8 @@ fn main() -> ExitCode {
 
 fn ejecutar() -> Result<(), Box<dyn std::error::Error>> {
     let mut selector = false;
-    let mut en_pantallas = false;
-    let mut en_ajustes = false;
+    // Sección con la que se abre la ventana.
+    let mut seccion: Option<fn(&wallux_ventana::Ventana)> = None;
     let mut pantalla = None;
     let mut tema: Option<String> = None;
     let mut claro = false;
@@ -50,8 +51,9 @@ fn ejecutar() -> Result<(), Box<dyn std::error::Error>> {
                 return Ok(());
             }
             "--selector" => selector = true,
-            "--pantallas" => en_pantallas = true,
-            "--ajustes" => en_ajustes = true,
+            "--pantallas" => seccion = Some(wallux_ventana::Ventana::invoke_abrir_pantallas),
+            "--ajustes" => seccion = Some(wallux_ventana::Ventana::invoke_abrir_preferencias),
+            "--wallhaven" => seccion = Some(wallux_ventana::Ventana::invoke_abrir_wallhaven),
             "--tema" => tema = Some(args.next().ok_or("--tema espera el id de un fondo")?),
             "--claro" => claro = true,
             "--pantalla" => {
@@ -134,11 +136,10 @@ fn ejecutar() -> Result<(), Box<dyn std::error::Error>> {
         sistema: Rc::new(wallux::desinstalar::SistemaReal),
         atajos: Rc::new(kde::atajo::KGlobalAccelDbus),
         bloqueo: std::sync::Arc::new(kde::bloqueo::BloqueoKde),
+        red: std::sync::Arc::new(wallhaven::Curl),
     })?;
-    if en_pantallas {
-        ventana.invoke_abrir_pantallas();
-    } else if en_ajustes {
-        ventana.invoke_abrir_preferencias();
+    if let Some(abrir) = seccion {
+        abrir(&ventana);
     }
     ventana.run()?;
     Ok(())

@@ -225,8 +225,8 @@ export component Selector inherits Window {
     in property <string> lista: @tr("Biblioteca");
     in property <string> pantalla;
     in property <string> mensaje;
-    // 0 carrusel, 1 rejilla, 2 profundidad, 3 abanico, 4 rueda, 5 panal, 6 pila, 7 triángulos (el
-    // orden de `Modo::TODOS` en nucleo).
+    // 0 carrusel, 1 rejilla, 2 profundidad, 3 abanico, 4 rueda, 5 panal, 6 pila, 7 triángulos,
+    // 8 rebanadas (el orden de `Modo::TODOS` en nucleo).
     in property <int> modo;
     out property <bool> rejilla: root.modo == 1;
     // Filas y columnas: ↑ ↓ mueven una fila.
@@ -349,9 +349,20 @@ export component Selector inherits Window {
     }
     property <image> elegida-imagen: root.hay-vivo ? root.vivo : root.fondo;
 
+    // Rebanadas: tiras del alto de la elegida, que se abre a lo ancho; las demás, finas y juntas.
+    property <length> alto-rebanada: min(root.height * 0.62, 760px);
+    property <length> ancho-abierta: min(self.alto-rebanada * 16 / 9, root.width * 0.52);
+    property <length> ancho-rebanada: max(56px, min(110px, root.width / 22));
+    property <length> hueco-rebanada: 8px;
+    // La elegida crece un 3,5 % al quedar elegida (`realce` de `Tarjeta`): se deja ese margen.
+    property <length> margen-abierta: self.ancho-abierta * 0.02 + self.hueco-rebanada;
+    // Cuántas caben a cada lado (y no más de las que se cargan: ALCANCE en selector.rs).
+    property <int> rebanadas-lado: min(9, max(1, Math.floor((root.width / 2 - self.ancho-abierta / 2 - self.margen-abierta + self.hueco-rebanada - 24px) / (self.ancho-rebanada + self.hueco-rebanada))));
+
     // Donde van la pastilla del título y la ayuda, según el modo.
     property <length> pie: root.cuadricula ? self.abajo-rejilla + 6px
         : root.modo == 3 ? root.height * 0.66
+        : root.modo == 8 ? self.centro-y + self.alto-rebanada / 2 + 28px
         : self.centro-y + self.alto-grande / 2 + 28px;
 
     // Fondo: la vista previa elegida (animada si hay), oscurecida. Con transparencia se aclara
@@ -720,6 +731,42 @@ export component Selector inherits Window {
                         ? "M \{self.w / 2} 1.5 L \{self.w - 1.5} \{self.h - 1.5} L 1.5 \{self.h - 1.5} Z"
                         : "M 1.5 1.5 L \{self.w - 1.5} 1.5 L \{self.w / 2} \{self.h - 1.5} Z";
                 }
+            }
+        }
+
+        // Rebanadas: tiras verticales una al lado de otra, del mismo alto; la elegida se abre a lo
+        // ancho y las de su lado se corren. Cada tira enseña el centro de su miniatura.
+        if root.modo == 8: Rectangle {
+            for c[i] in root.cartas: rebanada := Tarjeta {
+                property <int> rel: i - root.actual;
+                property <int> dist: abs(self.rel);
+                property <bool> abierta: self.rel == 0;
+                visible: self.dist <= root.rebanadas-lado;
+                z: self.abierta ? 2 : 1;
+                tw: self.abierta ? root.ancho-abierta : root.ancho-rebanada;
+                th: root.alto-rebanada;
+                tx: self.abierta ? root.centro-x - root.ancho-abierta / 2
+                    : self.rel > 0 ? root.centro-x + root.ancho-abierta / 2 + root.margen-abierta + (self.rel - 1) * (root.ancho-rebanada + root.hueco-rebanada)
+                    : root.centro-x - root.ancho-abierta / 2 - root.margen-abierta - root.ancho-rebanada - (self.dist - 1) * (root.ancho-rebanada + root.hueco-rebanada);
+                ty: root.centro-y - self.th / 2;
+                radio: 10px;
+                oscuro: self.abierta ? 0 : min(0.6, 0.12 + self.dist * 0.08);
+                opaco: self.abierta ? 1 : max(0.35, 1 - self.dist * 0.08);
+                imagen: self.abierta && root.elegida-imagen.width > 0 ? root.elegida-imagen : c.miniatura;
+                elegida: self.abierta;
+                favorito: c.favorito;
+                estrella: self.abierta;
+                estilo: root.estilo-entrada;
+                t: root.entrada;
+                orden: self.dist;
+                indice: i;
+                ventana-ancho: root.width;
+                ventana-alto: root.height;
+                tocar => {
+                    root.mover(self.rel);
+                    foco-teclas.focus();
+                }
+                doble => { root.poner(false); }
             }
         }
 

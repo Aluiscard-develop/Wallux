@@ -20,10 +20,17 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 - **Orden por color** en el selector (Alt+← →): los fondos como un arcoíris, los grises al final.
 - **Modo Triángulos** en el selector (M): un mosaico que alterna la punta arriba y abajo; la elegida
   crece y se asoma hacia donde apunta.
+- **Modo Rebanadas** en el selector (M): tiras verticales una al lado de otra; la elegida se abre a
+  lo ancho con su vista previa y las demás se corren (como «Slices» de skwd-wall).
 - La ventana va siempre en **oscuro**, como el selector, aunque el sistema esté en claro.
 - **Cada pantalla con su fondo al bloquear y al iniciar sesión**: `wallux bloqueo --por-pantalla`
   y `wallux inicio --instalar` (tema «wallux» de SDDM) ponen en cada pantalla el último fondo que
   tuvo y lo siguen al cambiar.
+- README con **tabla de compatibilidad** (qué está probado y qué no) y cómo sacar el registro para
+  **reportar un fallo**.
+- **Wallhaven** en la ventana: busca fondos en wallhaven.cc (populares, recientes, relevancia o al
+  azar, solo aptos para todo público) y agrégalos a tu biblioteca con un clic. La ventana se conecta
+  a internet solo al buscar o agregar ahí, con `curl`; el rotador no cambia.
 
 ### English
 
@@ -41,10 +48,17 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 - **Sort by color** in the picker (Alt+← →): wallpapers as a rainbow, greys last.
 - **Triangles layout** in the picker (M): a mosaic that alternates points up and down; the chosen
   one grows and leans the way it points.
+- **Slices layout** in the picker (M): vertical strips side by side; the chosen one opens wide with
+  its preview and the rest slide aside (like skwd-wall's «Slices»).
 - The window is always **dark**, like the picker, even when the system uses a light theme.
 - **Each screen with its own wallpaper on the lock and login screens**: `wallux bloqueo
   --por-pantalla` and `wallux inicio --instalar` (the «wallux» SDDM theme) give each screen the
   last wallpaper it had and follow it when it changes.
+- README with a **compatibility table** (what is tested and what isn't) and how to grab the log to
+  **report a bug**.
+- **Wallhaven** in the window: search wallhaven.cc (popular, latest, relevance or random, safe for
+  work only) and add wallpapers to your library in one click. The window goes online only when you
+  search or add there, through `curl`; the rotator is unchanged.
 
 ## [0.3.0] — sin publicar / unreleased
 

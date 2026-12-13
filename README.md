@@ -19,7 +19,7 @@ pinta con su propio renderizador (Vulkan) y los gestiona, sin instalar ningún o
 - **Selector a pantalla completa** con **Ctrl+Alt+Mayús+W** (o el atajo que elijas en
   «Ajustes» o con `wallux atajo Meta+F9`): ← → para elegir, ↑ ↓ para cambiar de
   lista, Enter lo pone en la pantalla donde estás, Mayús+Enter en todas, Esc cierra. M cambia
-  de modo (carrusel, rejilla, profundidad, abanico, rueda, panal, pila y triángulos), A la animación con que
+  de modo (carrusel, rejilla, profundidad, abanico, rueda, panal, pila, triángulos y rebanadas), A la animación con que
   llegan las tarjetas (al azar si no eliges) y Mayús+A una
   animación propia al poner el fondo (por defecto ninguna: se ve solo la transición del escritorio). La
   tarjeta elegida muestra unos segundos de su vídeo (o su GIF animado) al quedarte en ella. `/` busca (título o etiqueta; `-palabra` excluye), Tab filtra por
@@ -50,6 +50,9 @@ pinta con su propio renderizador (Vulkan) y los gestiona, sin instalar ningún o
   contraseña de administrador) instala el tema «wallux», que es Breeze con la vista previa del
   último fondo de cada pantalla; se pone al día solo al cambiar de fondo. `wallux inicio --quitar`
   vuelve al tema de antes.
+- **Fondos de Wallhaven**: la sección «Wallhaven» de la ventana busca en wallhaven.cc (populares,
+  recientes, por relevancia o al azar; solo aptos para todo público, sin cuenta) y «Agregar» los
+  deja en tu biblioteca con la etiqueta «Wallhaven», como cualquier fondo propio. Necesita `curl`.
 - **Desinstalar fondos** desde la ventana (menú de la tarjeta o botón, con confirmación) o con
   `wallux desinstalar <id>`: los del Workshop se ocultan y se abre su página de Steam para
   desuscribirte; tus proyectos propios van a la papelera; los que trae Wallpaper Engine se
@@ -58,7 +61,9 @@ pinta con su propio renderizador (Vulkan) y los gestiona, sin instalar ningún o
   que había antes de usarlo, fuera cual fuera.
 
 Ligero: rotador de ~4 MB y 0 % de CPU en reposo; la ventana (~50 MB) y el selector (~65 MB) se
-cierran del todo. Sin red, sin telemetría, y nunca escribe en los archivos de Wallpaper Engine.
+cierran del todo. Sin telemetría, y nunca escribe en los archivos de Wallpaper Engine. La única
+conexión a internet es la de la sección «Wallhaven» de la ventana, y solo cuando buscas o agregas
+ahí; el rotador nunca sale a la red.
 
 La ventana y el selector siguen el idioma del sistema: en español si está en español y en inglés
 si no. La CLI y sus mensajes, por ahora, solo en español.
@@ -71,6 +76,25 @@ si no. La CLI y sus mensajes, por ahora, solo en español.
   `~/.steam`, Steam Flatpak o Snap, y en cualquier biblioteca de otro disco. Si aun así no lo ve,
   indica la carpeta en `~/.config/wallux/config.toml` (`steam = "~/ruta"`) o en `WALLUX_STEAM`.
 - Rust estable (para compilar; el instalador avisa si falta).
+- `curl`, solo para la sección «Wallhaven» (casi todas las distribuciones lo traen).
+
+### Compatibilidad
+
+| | Estado |
+|---|---|
+| KDE Plasma 6, Wayland | Probado (CachyOS) |
+| KDE Plasma 6, X11 | Debería funcionar; sin probar |
+| KDE Plasma 5 u otros escritorios (GNOME, Hyprland…) | No: Wallux usa el scripting de Plasma 6 |
+| NVIDIA (driver propietario) | Probado (RTX 2060 Super) |
+| AMD e Intel (Mesa, Vulkan) | Debería funcionar; sin probar en hardware real (sí con lavapipe) |
+| Fondos de vídeo y web | Probados |
+| Escenas | La mayoría; marionetas y modelos 3D, en parte |
+| Fondos de tipo «application» | No: son programas de Windows |
+| Steam nativo, Flatpak o Snap; bibliotecas en otro disco | Se detectan solos |
+| Varias pantallas, también verticales | Probado con dos (una vertical) |
+| Plugin `wallpaper-engine-kde-plugin` | Opcional: Wallux puede usarlo o su propio motor |
+
+Si lo pruebas en algo marcado «sin probar», cuéntalo en un issue (funcione o no).
 
 ## Instalación
 
@@ -142,6 +166,7 @@ prueban con parámetros, por ejemplo `index.html?paleta=rojo`.
 | La playlist no avanza sola | El rotador no está en marcha: `systemctl --user enable --now wallux`; `wallux estado` lo confirma. |
 | El atajo no abre el selector | Otra acción lo usa: elige otro con `wallux atajo Meta+F9` o en «Ajustes». |
 | Quiero dejarlo todo como antes | `wallux restaurar` (o «Restaurar escritorio» en la ventana). |
+| Quiero reportar un fallo | Abre un issue con lo que hiciste, tu distribución y tu gráfica, y adjunta el registro de hoy: `journalctl --user -u wallux -u wallux-render --since today > wallux.log`. Wallux no guarda registros propios: todo va a journald. |
 
 Los mensajes de error de la CLI terminan con código 2 si es algo que puedes corregir (un nombre o
 una opción) y 3 si falló el sistema (D-Bus, permisos, disco).
