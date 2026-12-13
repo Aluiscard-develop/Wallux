@@ -313,6 +313,14 @@ export component Selector inherits Window {
     // 2 cortina, 3 círculo, 4 persiana).
     in property <int> estilo-entrada;
     in property <int> estilo-poner;
+    // Organizar en pantalla (tecla L): tamaño de las tarjetas, altura del centro, barra arriba o
+    // abajo y ayuda. Rust los carga de `selector.toml` y los guarda con `guardar-disposicion`.
+    in-out property <float> tamano: 1.0;
+    in-out property <float> altura: 0.45;
+    in-out property <bool> barra-abajo;
+    in-out property <bool> sin-ayuda;
+    in-out property <bool> organizando;
+    callback guardar-disposicion();
 
     callback mover(int);
     callback cambiar-lista(int);
@@ -351,7 +359,7 @@ export component Selector inherits Window {
     callback anadir-etiqueta(string, bool);
     callback quitar-etiqueta(int);
 
-    property <length> ancho-grande: min(root.width * 0.46, root.height * 1.1, 860px);
+    property <length> ancho-grande: min(root.width * 0.46, root.height * 1.1, 860px) * root.tamano;
     property <length> alto-grande: self.ancho-grande * 9 / 16;
     property <length> ancho-chico: self.ancho-grande * 0.24;
     property <length> alto-chico: self.alto-grande * 0.86;
@@ -365,7 +373,7 @@ export component Selector inherits Window {
     property <length> borde-derecho: self.centro-x + self.ancho-grande / 2 - self.corrimiento-grande / 2;
     property <length> borde-izquierdo: self.centro-x - self.ancho-grande / 2 + self.corrimiento-grande / 2;
     property <length> centro-x: root.width / 2;
-    property <length> centro-y: root.height * 0.45;
+    property <length> centro-y: root.height * root.altura;
     // La elegida, animada: los modos que giran o se alejan colocan las tarjetas con esto para que
     // el movimiento siga su curva y no una recta.
     property <float> foco: root.actual;
@@ -376,10 +384,10 @@ export component Selector inherits Window {
 
     // Rejilla y panal: celdas cuadradas como las miniaturas (miniaturas.rs, LADO); en la rejilla
     // con el título debajo; en el panal, hexágonos con las filas impares corridas.
-    property <length> celda: 200px;
+    property <length> celda: 200px * root.tamano;
     property <length> alto-celda: self.celda + 34px;
     property <length> hueco: 18px;
-    property <length> arriba-rejilla: 84px;
+    property <length> arriba-rejilla: root.barra-abajo ? 32px : 84px;
     // Triángulos: base `celda`, alto √3/2 de la base; cada uno se mete medio paso bajo el vecino
     // (uno con la punta arriba, el siguiente con la punta abajo).
     property <length> base-triangulo: root.celda * 1.35;
@@ -499,6 +507,8 @@ export component Selector inherits Window {
     property <length> margen-abierta: self.ancho-abierta * 0.02 + self.hueco-rebanada;
     // Cuántas caben a cada lado (y no más de las que se cargan: ALCANCE en selector.rs).
     property <int> rebanadas-lado: min(9, max(1, Math.floor((root.width / 2 - self.ancho-abierta / 2 - self.margen-abierta + self.hueco-rebanada - 24px) / (self.ancho-rebanada + self.hueco-rebanada))));
+
+    property <length> y-barra: root.barra-abajo ? root.height - 56px : 24px;
 
     // Donde van la pastilla del título y la ayuda, según el modo.
     property <length> pie: root.modo == 9 ? root.height - 150px
@@ -1241,20 +1251,20 @@ export component Selector inherits Window {
             }
         }
 
-        // Lista, filtros y pantalla, arriba.
+        // Lista, filtros y pantalla, arriba (o abajo).
         Pastilla {
             x: 28px;
-            y: 24px;
+            y: root.y-barra;
             texto: "↑ ↓  " + root.lista;
         }
         Pastilla {
             x: (root.width - self.width) / 2;
-            y: 24px;
+            y: root.y-barra;
             texto: root.filtros;
         }
         Pastilla {
             x: root.width - self.width - 28px;
-            y: 24px;
+            y: root.y-barra;
             texto: root.pantalla;
         }
 
@@ -1267,13 +1277,19 @@ export component Selector inherits Window {
                 : root.cartas[root.actual].titulo + "  ·  " + root.cartas[root.actual].tipo
                   + "  ·  " + (root.actual + 1) + " / " + root.cartas.length;
         }
-        Pastilla {
+        if root.organizando: Pastilla {
+            x: (root.width - self.width) / 2;
+            y: root.barra-abajo ? 24px : root.height - 56px;
+            tamano: 14px;
+            texto: @tr("Organizar:  ↑ ↓ altura   ·   ← → tamaño   ·   B barra arriba/abajo   ·   H ayuda   ·   0 como venía   ·   Enter o Esc: guardar");
+        }
+        if !root.organizando && (!root.sin-ayuda || root.mensaje != "" || root.buscando): Pastilla {
             x: (root.width - self.width) / 2;
             y: root.pie + (root.buscando || campo.text != "" ? 96px : 48px);
             tamano: 12px;
             texto: root.mensaje != "" ? root.mensaje
                 : root.buscando ? @tr("Título o etiqueta; -palabra excluye; a|b cualquiera; ancho:1920..3840  duracion:<30s  tamano:>=10MiB  color:azul  forma:alto   ·   Enter: listo   ·   Esc: borrar")
-                : @tr("← → ↑ ↓ elegir   ·   Ctrl+↑ ↓ lista   ·   Enter: esta pantalla   ·   Mayús+Enter: todas   ·   Esc: cerrar\n/ buscar   ·   Tab tipo   ·   Alt+← → orden   ·   R azar   ·   F favorito   ·   Mayús+F solo favoritos   ·   Espacio detalles\nM modo   ·   A animación al abrir   ·   Mayús+A animación al poner   ·   T colores (Mayús+T: claros)\nS forma   ·   C color   ·   O carpeta   ·   P perfil   ·   E etiquetas   ·   K curva");
+                : @tr("← → ↑ ↓ elegir   ·   Ctrl+↑ ↓ lista   ·   Enter: esta pantalla   ·   Mayús+Enter: todas   ·   Esc: cerrar\n/ buscar   ·   Tab tipo   ·   Alt+← → orden   ·   R azar   ·   F favorito   ·   Mayús+F solo favoritos   ·   Espacio detalles\nM modo   ·   A animación al abrir   ·   Mayús+A animación al poner   ·   T colores (Mayús+T: claros)\nS forma   ·   C color   ·   O carpeta   ·   P perfil   ·   E etiquetas   ·   K curva   ·   L organizar");
         }
     }
 
@@ -1471,6 +1487,25 @@ export component Selector inherits Window {
                 if e.modifiers.control && (e.text == "x" || e.text == "X") { root.quitar-etiqueta(root.etiqueta-actual); return accept; }
                 return reject;
             }
+            if root.organizando {
+                if e.text == Key.Escape || e.text == Key.Return || e.text == "l" || e.text == "L" {
+                    root.organizando = false;
+                    root.guardar-disposicion();
+                }
+                if e.text == Key.UpArrow { root.altura = max(0.25, root.altura - 0.02); }
+                if e.text == Key.DownArrow { root.altura = min(0.65, root.altura + 0.02); }
+                if e.text == Key.LeftArrow || e.text == "-" { root.tamano = max(0.6, root.tamano - 0.05); }
+                if e.text == Key.RightArrow || e.text == "+" { root.tamano = min(1.4, root.tamano + 0.05); }
+                if e.text == "b" || e.text == "B" { root.barra-abajo = !root.barra-abajo; }
+                if e.text == "h" || e.text == "H" { root.sin-ayuda = !root.sin-ayuda; }
+                if e.text == "0" {
+                    root.tamano = 1.0;
+                    root.altura = 0.45;
+                    root.barra-abajo = false;
+                    root.sin-ayuda = false;
+                }
+                return accept;
+            }
             if e.text == Key.Escape {
                 if root.volteada { root.voltear(); } else { root.cerrar(); }
                 return accept;
@@ -1533,6 +1568,7 @@ export component Selector inherits Window {
                 return accept;
             }
             if e.text == "A" { root.cambiar-al-poner(1); return accept; }
+            if e.text == "l" || e.text == "L" { root.organizando = true; return accept; }
             reject
         }
     }

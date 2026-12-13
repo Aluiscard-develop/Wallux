@@ -443,6 +443,48 @@ pub struct Preferencias {
     /// No animar las tarjetas de la ventana al dejar el ratón encima.
     #[serde(default)]
     pub sin_previa_al_pasar: bool,
+    /// Dónde y de qué tamaño se dibuja el selector.
+    #[serde(default)]
+    pub disposicion: Disposicion,
+}
+
+/// Cómo se organiza el selector en pantalla (idea de skwd-wall): tamaño de las tarjetas, altura
+/// del centro, la barra de lista y filtros arriba o abajo, y si se ve la ayuda de teclas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Disposicion {
+    /// Tamaño de las tarjetas, en % (60–140).
+    pub tamano: u8,
+    /// Altura del centro de las tarjetas, en % del alto de la pantalla (25–65).
+    pub altura: u8,
+    pub barra_abajo: bool,
+    pub sin_ayuda: bool,
+}
+
+impl Default for Disposicion {
+    fn default() -> Self {
+        Self {
+            tamano: 100,
+            altura: 45,
+            barra_abajo: false,
+            sin_ayuda: false,
+        }
+    }
+}
+
+impl Disposicion {
+    pub const TAMANO: (u8, u8) = (60, 140);
+    pub const ALTURA: (u8, u8) = (25, 65);
+
+    /// Con los valores dentro de sus márgenes.
+    #[must_use]
+    pub fn acotada(self) -> Self {
+        Self {
+            tamano: self.tamano.clamp(Self::TAMANO.0, Self::TAMANO.1),
+            altura: self.altura.clamp(Self::ALTURA.0, Self::ALTURA.1),
+            ..self
+        }
+    }
 }
 
 /// Un perfil de biblioteca (como los de skwd-wall): esconde fondos de ciertas carpetas o con
@@ -1093,5 +1135,14 @@ mod pruebas {
             ]
         );
         assert_eq!(agrupar(&[], &b), (Vec::new(), Vec::new()));
+    }
+
+    #[test]
+    fn disposicion_acotada_y_por_defecto() {
+        let p: Preferencias = toml::from_str("[disposicion]\ntamano = 250\n").unwrap();
+        assert_eq!(p.disposicion.altura, 45);
+        let d = p.disposicion.acotada();
+        assert_eq!((d.tamano, d.altura), (140, 45));
+        assert!(!d.barra_abajo && !d.sin_ayuda);
     }
 }

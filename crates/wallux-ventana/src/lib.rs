@@ -1062,6 +1062,27 @@ fn conectar_perfiles(ui: &Ventana) {
         });
     });
     let c = con_ui(ui);
+    ui.on_cambiar_insignias(move |si| {
+        c(&|ui, app| {
+            mostrar(ui, perfiles::insignias(&app.rutas, si));
+            perfiles::pintar(ui, &app.rutas);
+        });
+    });
+}
+
+/// Ajustes del selector y de la biblioteca: disposición, imágenes nuevas y vista al pasar.
+fn conectar_ajustes_selector(ui: &Ventana) {
+    let c = con_ui(ui);
+    ui.on_cambiar_disposicion(move |tamano, altura, abajo, ayuda| {
+        c(&|ui, app| {
+            mostrar(
+                ui,
+                perfiles::disposicion(&app.rutas, tamano, altura, abajo, ayuda),
+            );
+            perfiles::pintar(ui, &app.rutas);
+        });
+    });
+    let c = con_ui(ui);
     ui.on_cambiar_optimizar(move |activo, lado| {
         c(&|ui, app| {
             mostrar(ui, perfiles::optimizar(&app.rutas, activo, lado));
@@ -1088,16 +1109,10 @@ fn conectar_perfiles(ui: &Ventana) {
             pasar::pasar(ui, &id, dentro, fuente);
         });
     });
-    let c = con_ui(ui);
-    ui.on_cambiar_insignias(move |si| {
-        c(&|ui, app| {
-            mostrar(ui, perfiles::insignias(&app.rutas, si));
-            perfiles::pintar(ui, &app.rutas);
-        });
-    });
 }
 
 fn conectar(ui: &Ventana) {
+    conectar_ajustes_selector(ui);
     conectar_filtros(ui);
     conectar_reproduccion(ui);
     conectar_playlists(ui);

@@ -187,8 +187,8 @@ msgstr "No wallpapers match these filters"
 msgid "Título o etiqueta; -palabra excluye; a|b cualquiera; ancho:1920..3840  duracion:<30s  tamano:>=10MiB  color:azul  forma:alto   ·   Enter: listo   ·   Esc: borrar"
 msgstr "Title or tag; -word excludes; a|b either; width:1920..3840  duration:<30s  size:>=10MiB  color:blue  shape:tall   ·   Enter: done   ·   Esc: clear"
 
-msgid "← → ↑ ↓ elegir   ·   Ctrl+↑ ↓ lista   ·   Enter: esta pantalla   ·   Mayús+Enter: todas   ·   Esc: cerrar\n/ buscar   ·   Tab tipo   ·   Alt+← → orden   ·   R azar   ·   F favorito   ·   Mayús+F solo favoritos   ·   Espacio detalles\nM modo   ·   A animación al abrir   ·   Mayús+A animación al poner   ·   T colores (Mayús+T: claros)\nS forma   ·   C color   ·   O carpeta   ·   P perfil   ·   E etiquetas   ·   K curva"
-msgstr "← → ↑ ↓ choose   ·   Ctrl+↑ ↓ list   ·   Enter: this screen   ·   Shift+Enter: all   ·   Esc: close\n/ search   ·   Tab type   ·   Alt+← → sort   ·   R random   ·   F favorite   ·   Shift+F favorites only   ·   Space details\nM mode   ·   A opening animation   ·   Shift+A apply animation   ·   T colors (Shift+T: light)\nS shape   ·   C color   ·   O folder   ·   P profile   ·   E tags   ·   K curve"
+msgid "← → ↑ ↓ elegir   ·   Ctrl+↑ ↓ lista   ·   Enter: esta pantalla   ·   Mayús+Enter: todas   ·   Esc: cerrar\n/ buscar   ·   Tab tipo   ·   Alt+← → orden   ·   R azar   ·   F favorito   ·   Mayús+F solo favoritos   ·   Espacio detalles\nM modo   ·   A animación al abrir   ·   Mayús+A animación al poner   ·   T colores (Mayús+T: claros)\nS forma   ·   C color   ·   O carpeta   ·   P perfil   ·   E etiquetas   ·   K curva   ·   L organizar"
+msgstr "← → ↑ ↓ choose   ·   Ctrl+↑ ↓ list   ·   Enter: this screen   ·   Shift+Enter: all   ·   Esc: close\n/ search   ·   Tab type   ·   Alt+← → sort   ·   R random   ·   F favorite   ·   Shift+F favorites only   ·   Space details\nM mode   ·   A opening animation   ·   Shift+A apply animation   ·   T colors (Shift+T: light)\nS shape   ·   C color   ·   O folder   ·   P profile   ·   E tags   ·   K curve   ·   L arrange"
 
 msgid "Buscar:"
 msgstr "Search:"
@@ -596,3 +596,30 @@ msgstr "Shrink and compress when adding them, up to"
 
 msgid "Lado máximo de las imágenes nuevas"
 msgstr "Longest side of new images"
+
+msgid "Selector en pantalla"
+msgstr "Selector on screen"
+
+msgid "También se organiza dentro del selector con la tecla L."
+msgstr "You can also arrange it inside the selector with the L key."
+
+msgid "Tamaño"
+msgstr "Size"
+
+msgid "Tamaño de las tarjetas del selector"
+msgstr "Selector card size"
+
+msgid "Altura"
+msgstr "Height"
+
+msgid "Altura de las tarjetas del selector"
+msgstr "Selector card height"
+
+msgid "Lista y filtros abajo"
+msgstr "List and filters at the bottom"
+
+msgid "Ayuda de teclas"
+msgstr "Key help"
+
+msgid "Organizar:  ↑ ↓ altura   ·   ← → tamaño   ·   B barra arriba/abajo   ·   H ayuda   ·   0 como venía   ·   Enter o Esc: guardar"
+msgstr "Arrange:  ↑ ↓ height   ·   ← → size   ·   B bar top/bottom   ·   H help   ·   0 reset   ·   Enter or Esc: save"

@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use nucleo::Resultado;
 use nucleo::agregar::{LADOS, Optimizar};
 use nucleo::rutas::Rutas;
-use nucleo::selector::{Perfil, Preferencias};
+use nucleo::selector::{Disposicion, Perfil, Preferencias};
 use slint::{ModelRc, VecModel};
 
 use crate::idioma::{tr, trf};
@@ -60,6 +60,11 @@ pub(crate) fn pintar(ui: &Ventana, rutas: &Rutas) {
     ui.set_perfiles(ModelRc::new(VecModel::from(filas)));
     ui.set_insignias(!p.sin_insignias);
     ui.set_previa_al_pasar(!p.sin_previa_al_pasar);
+    let d = p.disposicion.acotada();
+    ui.set_sel_tamano(i32::from(d.tamano));
+    ui.set_sel_altura(i32::from(d.altura));
+    ui.set_sel_barra_abajo(d.barra_abajo);
+    ui.set_sel_ayuda(!d.sin_ayuda);
     let o = Optimizar::leer(&rutas.agregar()).unwrap_or_default();
     ui.set_optimizar_activo(o.activo);
     let lado = LADOS
@@ -67,6 +72,27 @@ pub(crate) fn pintar(ui: &Ventana, rutas: &Rutas) {
         .position(|&l| l >= o.lado_maximo)
         .unwrap_or(LADOS.len() - 1);
     ui.set_optimizar_lado(i32::try_from(lado).unwrap_or(2));
+}
+
+/// Cómo se organiza el selector en pantalla.
+pub(crate) fn disposicion(
+    rutas: &Rutas,
+    tamano: i32,
+    altura: i32,
+    barra_abajo: bool,
+    ayuda: bool,
+) -> Resultado<String> {
+    let ruta = rutas.selector();
+    let mut p = Preferencias::leer(&ruta)?;
+    p.disposicion = Disposicion {
+        tamano: u8::try_from(tamano.clamp(0, 255)).unwrap_or(100),
+        altura: u8::try_from(altura.clamp(0, 255)).unwrap_or(45),
+        barra_abajo,
+        sin_ayuda: !ayuda,
+    }
+    .acotada();
+    p.guardar(&ruta)?;
+    Ok(String::new())
 }
 
 /// Optimizar imágenes al agregarlas (`agregar.toml`).

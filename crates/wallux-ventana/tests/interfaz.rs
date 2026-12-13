@@ -830,6 +830,18 @@ fn recorrido_por_la_ventana() {
         "{preferencias}"
     );
 
+    // Organizar el selector desde Ajustes.
+    assert_eq!(ui.get_sel_tamano(), 100);
+    ui.invoke_cambiar_disposicion(80, 50, true, false);
+    let d = nucleo::selector::Preferencias::leer(&rutas.selector())
+        .unwrap()
+        .disposicion;
+    assert_eq!(
+        (d.tamano, d.altura, d.barra_abajo, d.sin_ayuda),
+        (80, 50, true, true)
+    );
+    assert!(ui.get_sel_barra_abajo() && !ui.get_sel_ayuda());
+
     // Optimizar imágenes al agregarlas.
     assert!(ui.get_optimizar_activo());
     assert_eq!(ui.get_optimizar_lado(), 2, "3840 px por defecto");
@@ -1127,7 +1139,37 @@ fn selector_filtros_etiquetas_y_reverso() {
     assert!(ui.get_mensaje().contains("No hay perfiles"));
 
     coleccion_y_curva(&ui);
+    organizar(&ui, &e.rutas);
     ui.hide().unwrap();
+}
+
+/// L: organizar en pantalla; se guarda al salir y la ventana lo ve.
+fn organizar(ui: &wallux_ventana::Selector, rutas: &Rutas) {
+    teclear(ui, "l");
+    assert!(ui.get_organizando());
+    tecla(ui, Key::RightArrow);
+    tecla(ui, Key::RightArrow);
+    tecla(ui, Key::UpArrow);
+    teclear(ui, "b");
+    teclear(ui, "h");
+    assert!(ui.get_barra_abajo() && ui.get_sin_ayuda());
+    tecla(ui, Key::Return);
+    assert!(!ui.get_organizando());
+    let d = nucleo::selector::Preferencias::leer(&rutas.selector())
+        .unwrap()
+        .disposicion;
+    assert_eq!(
+        (d.tamano, d.altura, d.barra_abajo, d.sin_ayuda),
+        (110, 43, true, true)
+    );
+    teclear(ui, "l");
+    teclear(ui, "0");
+    tecla(ui, Key::Escape);
+    assert!(!ui.get_organizando(), "Esc sale de organizar sin cerrar");
+    let d = nucleo::selector::Preferencias::leer(&rutas.selector())
+        .unwrap()
+        .disposicion;
+    assert_eq!(d, nucleo::selector::Disposicion::default());
 }
 
 /// Quita el filtro de etiqueta y recorre los estantes de Colección y la curva (tecla K).

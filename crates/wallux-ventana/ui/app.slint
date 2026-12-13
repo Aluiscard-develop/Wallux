@@ -620,6 +620,12 @@ export component Ventana inherits Window {
     in property <bool> optimizar-activo: true;
     in property <int> optimizar-lado: 2;
     callback cambiar-optimizar(bool, int);
+    // Organizar el selector en pantalla (también con L dentro del selector).
+    in property <int> sel-tamano: 100;
+    in property <int> sel-altura: 45;
+    in property <bool> sel-barra-abajo;
+    in property <bool> sel-ayuda: true;
+    callback cambiar-disposicion(int /* tamaño % */, int /* altura % */, bool /* barra abajo */, bool /* ayuda */);
     callback pasar-por(string /* id */, bool /* dentro */);
     callback crear-perfil(string /* nombre */, bool, bool, bool, bool /* carpetas */, string /* etiquetas */);
     callback borrar-perfil(string);
@@ -1030,6 +1036,74 @@ export component Ventana inherits Window {
                             current-index: root.optimizar-lado;
                             accessible-label: @tr("Lado máximo de las imágenes nuevas");
                             selected => { root.cambiar-optimizar(root.optimizar-activo, self.current-index); }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+
+                    TituloGrupo { text: @tr("Selector en pantalla"); }
+                    Apoyo {
+                        text: @tr("También se organiza dentro del selector con la tecla L.");
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: @tr("Tamaño");
+                            width: root.etiqueta-ajuste;
+                            vertical-alignment: center;
+                            color: Palette.foreground;
+                        }
+                        sel-tamano := Slider {
+                            width: 220px;
+                            minimum: 60;
+                            maximum: 140;
+                            step: 5;
+                            value: root.sel-tamano;
+                            accessible-label: @tr("Tamaño de las tarjetas del selector");
+                            released(v) => { root.cambiar-disposicion(Math.round(v), root.sel-altura, root.sel-barra-abajo, root.sel-ayuda); }
+                        }
+                        Text {
+                            text: Math.round(sel-tamano.value) + " %";
+                            vertical-alignment: center;
+                            color: Palette.foreground;
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: @tr("Altura");
+                            width: root.etiqueta-ajuste;
+                            vertical-alignment: center;
+                            color: Palette.foreground;
+                        }
+                        sel-altura := Slider {
+                            width: 220px;
+                            minimum: 25;
+                            maximum: 65;
+                            step: 1;
+                            value: root.sel-altura;
+                            accessible-label: @tr("Altura de las tarjetas del selector");
+                            released(v) => { root.cambiar-disposicion(root.sel-tamano, Math.round(v), root.sel-barra-abajo, root.sel-ayuda); }
+                        }
+                        Text {
+                            text: Math.round(sel-altura.value) + " %";
+                            vertical-alignment: center;
+                            color: Palette.foreground;
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Rectangle { width: root.etiqueta-ajuste; }
+                        Switch {
+                            text: @tr("Lista y filtros abajo");
+                            checked: root.sel-barra-abajo;
+                            toggled => { root.cambiar-disposicion(root.sel-tamano, root.sel-altura, self.checked, root.sel-ayuda); }
+                        }
+                        Switch {
+                            text: @tr("Ayuda de teclas");
+                            checked: root.sel-ayuda;
+                            toggled => { root.cambiar-disposicion(root.sel-tamano, root.sel-altura, root.sel-barra-abajo, self.checked); }
                         }
                         Rectangle { horizontal-stretch: 1; }
                     }

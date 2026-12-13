@@ -7,6 +7,8 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### Español
 
+- **Organizar el selector en pantalla**: con la tecla L dentro del selector (↑ ↓ altura, ← → tamaño,
+  B barra arriba o abajo, H ayuda, 0 como venía) o en Ajustes → «Selector en pantalla». Se guarda.
 - **Optimizar imágenes al agregarlas**: las imágenes nuevas (también las del Estudio y Wallhaven) se
   reducen a 3840 px de lado y se guardan en JPEG (PNG si tienen transparencia) cuando así ocupan
   menos. Se ajusta en Ajustes o con `wallux optimizar [si|no] [--lado N] [--calidad N]`;
@@ -84,6 +86,8 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### English
 
+- **Arrange the selector on screen**: press L inside the selector (↑ ↓ height, ← → size, B bar top
+  or bottom, H help, 0 reset) or use Settings → “Selector on screen”. It is remembered.
 - **Optimize images when adding them**: new images (also from the Studio and Wallhaven) are scaled
   down to 3840 px on the long side and stored as JPEG (PNG if they have transparency) when that
   makes them smaller. Set it in Settings or with `wallux optimizar [si|no] [--lado N]

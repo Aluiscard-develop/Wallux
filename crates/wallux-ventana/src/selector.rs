@@ -14,7 +14,7 @@ use nucleo::metadatos::{Familia, Forma as FormaFondo};
 use nucleo::propias::{self, Propias};
 use nucleo::protocolo::Peticion;
 use nucleo::rutas::Rutas;
-use nucleo::selector::{self as preferencias, Modo, Preferencias, Vista};
+use nucleo::selector::{self as preferencias, Disposicion, Modo, Preferencias, Vista};
 use nucleo::we::{self, Biblioteca, Fondo};
 use nucleo::{Error, Resultado};
 use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
@@ -161,6 +161,27 @@ fn con_estado<R>(f: impl FnOnce(&mut Estado) -> R) -> Option<R> {
     SELECTOR.with(|e| e.borrow_mut().as_mut().map(f))
 }
 
+fn pintar_disposicion(ui: &Selector, d: Disposicion) {
+    let d = d.acotada();
+    ui.set_tamano(f32::from(d.tamano) / 100.0);
+    ui.set_altura(f32::from(d.altura) / 100.0);
+    ui.set_barra_abajo(d.barra_abajo);
+    ui.set_sin_ayuda(d.sin_ayuda);
+}
+
+fn leer_disposicion(ui: &Selector) -> Disposicion {
+    // Ya acotados a 0,25–1,4 en el selector: caben en u8.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let por_ciento = |v: f32| (v * 100.0).round().clamp(0.0, 255.0) as u8;
+    Disposicion {
+        tamano: por_ciento(ui.get_tamano()),
+        altura: por_ciento(ui.get_altura()),
+        barra_abajo: ui.get_barra_abajo(),
+        sin_ayuda: ui.get_sin_ayuda(),
+    }
+    .acotada()
+}
+
 fn buffer(rgba: &RgbaImage) -> SharedPixelBuffer<Rgba8Pixel> {
     SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(rgba.as_raw(), rgba.width(), rgba.height())
 }
@@ -186,6 +207,12 @@ impl Estado {
 
     fn modo(&self) -> Modo {
         self.preferencias.modo
+    }
+
+    /// Lo organizado con L (tamaño, altura, barra y ayuda) se guarda al salir de organizar.
+    fn guardar_disposicion(&mut self, ui: &Selector) {
+        self.preferencias.disposicion = leer_disposicion(ui);
+        self.guardar_preferencias(ui);
     }
 
     fn guardar_preferencias(&self, ui: &Selector) {
@@ -1245,6 +1272,7 @@ pub fn montar_selector(opciones: OpcionesSelector) -> Result<Selector, slint::Pl
     let preferencias = Preferencias::leer(&rutas.selector()).unwrap_or_default();
     ui.set_opacidad(crate::opacidad_visible(&preferencias));
     ui.set_insignias(!preferencias.sin_insignias);
+    pintar_disposicion(&ui, preferencias.disposicion);
     let vista = Vista {
         orden: preferencias.orden,
         perfil: preferencias.perfil().cloned(),
@@ -1433,6 +1461,7 @@ fn conectar_vista(ui: &Selector) {
     unir!(ui, on_cambiar_forma, cambiar_forma, i32);
     unir!(ui, on_mover_grupo, mover_grupo, i32);
     unir!(ui, on_cambiar_curva, cambiar_curva, i32);
+    unir!(ui, on_guardar_disposicion, guardar_disposicion);
     unir!(ui, on_cambiar_color, cambiar_color, i32);
     unir!(ui, on_cambiar_carpeta, cambiar_carpeta, i32);
     unir!(ui, on_cambiar_perfil, cambiar_perfil, i32);
