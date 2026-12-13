@@ -304,8 +304,11 @@ fn seccion_wallhaven() {
             .ends_with("sorting=date_added&page=1&q=ciudad%20noche")
     );
 
+    let antes = ui.get_total();
     ui.invoke_agregar_wallhaven("bbb222".into());
     assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
+    // La barra lateral cuenta el fondo nuevo sin esperar a volver a la biblioteca.
+    assert_eq!(ui.get_total(), antes + 1);
     let agregado = ui
         .get_wallhaven_tarjetas()
         .iter()

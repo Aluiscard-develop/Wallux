@@ -336,6 +336,7 @@ fn agregar(ui: &Ventana, id: &str) {
                 let r = r.map(|nuevo| {
                     let _ = cliente::pedir(&app.rutas.socket(), Peticion::Recargar);
                     app.recargar_biblioteca();
+                    app.pintar(&ui);
                     if app.generar_miniaturas
                         && let Some(previa) = nuevo.vista_previa.clone()
                     {
