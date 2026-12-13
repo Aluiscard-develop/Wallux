@@ -9,6 +9,8 @@ Item {
     // En pausa o tapado por una ventana a pantalla completa.
     property bool quieto: false
     onQuietoChanged: quieto ? reproductor.pause() : reproductor.play()
+    // Sigue moviéndose, pero callado (pausa automática con «silenciar»).
+    property bool silenciado: false
     // Extendido por todas las pantallas no hay bandas: cada una pinta su trozo del mismo vídeo.
     readonly property bool extendido: configuracion ? configuracion.SpanScreens === true : false
     readonly property int modo: {
@@ -25,7 +27,7 @@ Item {
         loops: MediaPlayer.Infinite
         videoOutput: salida
         audioOutput: AudioOutput {
-            muted: raiz.configuracion ? raiz.configuracion.MuteAudio : true
+            muted: raiz.silenciado || (raiz.configuracion ? raiz.configuracion.MuteAudio : true)
             volume: raiz.configuracion ? raiz.configuracion.Volume / 100 : 1
         }
         onSourceChanged: if (!raiz.quieto) play()

@@ -5,11 +5,18 @@
 // Al cambiar de fondo: se congela lo que se ve (Transicion.qml), se carga el nuevo debajo y, cuando
 // ya pinta (o pasados unos segundos), se destapa con la transición elegida en la configuración.
 //
-// Pausa («Pausado», wallux pausar): se saca una foto de lo que se ve, se deja encima y el fondo de
-// debajo se para (ni pinta ni suena). Con una ventana a pantalla completa en esta pantalla también
-// se para, sin foto: no se ve. Mientras está en pausa no se cambia de fondo; al seguir, sí.
+// Pausa («Pausado», wallux pausar): se saca una foto de lo que se ve, se deja encima (desenfocada
+// si se pidió) y el fondo de debajo se para (ni pinta ni suena). Mientras está en pausa no se cambia
+// de fondo; al seguir, sí.
+//
+// Pausa automática (pausa.js, con las ventanas de Tapado.qml y el bloqueo, la batería y GameMode de
+// Sistema.qml): si el fondo no se ve (pantalla completa, pantalla bloqueada) se para sin foto; si se
+// ve (ventana maximizada, batería…), como la pausa de arriba. También puede solo callarlo. Al
+// desaparecer la causa, espera «RetardoReanudar» antes de seguir (Alt+Tab no lo arranca y lo para).
 import QtQuick
+import QtQuick.Effects
 import org.kde.plasma.plasmoid
+import "pausa.js" as Pausa
 
 WallpaperItem {
     id: raiz
@@ -23,7 +30,7 @@ WallpaperItem {
     property bool arrancado: false
 
     function cambiar() {
-        if (pedida === mostrada || pausado)
+        if (pedida === mostrada || parada)
             return;
         // Al arrancar Plasma, o con la transición apagada, el fondo aparece sin más.
         if (!arrancado || !transicion.congelar()) {
@@ -38,6 +45,7 @@ WallpaperItem {
     Component.onCompleted: {
         mostrada = pedida;
         arrancado = true;
+        aplicarAuto();
     }
 
     Timer {
@@ -67,16 +75,73 @@ WallpaperItem {
     }
 
     readonly property bool pausado: raiz.configuration.Pausado === true
+
+    readonly property var reglas: ({
+        ventanas: raiz.configuration.PausaVentanas || "completa",
+        excluidas: raiz.configuration.Excluidas || "",
+        bloqueo: raiz.configuration.AlBloquear || "pausar",
+        bateria: raiz.configuration.ConBateria || "nada",
+        juego: raiz.configuration.ConJuego || "nada"
+    })
+    readonly property var deseo: Pausa.decidir(reglas, {
+        ventanas: vigia.status === Loader.Ready ? vigia.item.ventanas : [],
+        bloqueado: sistema.status === Loader.Ready && sistema.item.bloqueado,
+        bateria: sistema.status === Loader.Ready && sistema.item.bateria,
+        juego: sistema.status === Loader.Ready && sistema.item.juego
+    })
+    // Lo que se aplica: va detrás de `deseo` el tiempo del retardo al soltar.
+    property var auto: ({ pausar: false, oculto: false, silenciar: false })
+    readonly property bool tapado: auto.pausar && auto.oculto
+    readonly property bool parada: pausado || (auto.pausar && !auto.oculto)
     // Ya hay foto encima: el fondo puede pararse.
     property bool detenido: false
-    readonly property bool tapado: vigia.status === Loader.Ready && vigia.item.tapado
     readonly property bool quieto: detenido || tapado
+    property bool foto: false
 
-    onPausadoChanged: {
-        if (pausado) {
+    onDeseoChanged: aplicarAuto()
+
+    function aplicarAuto() {
+        if (JSON.stringify(deseo) === JSON.stringify(auto)) {
+            soltar.stop();
+            return;
+        }
+        if (Pausa.suelta(auto, deseo)) {
+            if (!soltar.running)
+                soltar.restart();
+            return;
+        }
+        soltar.stop();
+        ponerAuto();
+    }
+
+    function ponerAuto() {
+        // De parado sin foto a parado con foto: antes se deja pintar, o la foto saldría negra.
+        if (tapado && deseo.pausar && !deseo.oculto) {
+            auto = { pausar: false, oculto: false, silenciar: false };
+            repintar.restart();
+            return;
+        }
+        auto = deseo;
+    }
+
+    Timer {
+        id: soltar
+        interval: Math.max(0, Math.min(60000, raiz.configuration.RetardoReanudar === undefined
+            ? 1000 : raiz.configuration.RetardoReanudar))
+        onTriggered: raiz.ponerAuto()
+    }
+
+    Timer {
+        id: repintar
+        interval: 500
+        onTriggered: raiz.aplicarAuto()
+    }
+
+    onParadaChanged: {
+        if (parada) {
             quieta.sourceItem = caja;
             quieta.scheduleUpdate();
-            quieta.visible = true;
+            foto = true;
             seguir.stop();
             parar.restart();
         } else {
@@ -99,7 +164,7 @@ WallpaperItem {
         id: seguir
         interval: 400
         onTriggered: {
-            quieta.visible = false;
+            raiz.foto = false;
             quieta.sourceItem = null;
         }
     }
@@ -108,7 +173,40 @@ WallpaperItem {
         id: vigia
         source: "Tapado.qml"
         onStatusChanged: if (status === Loader.Error)
-            console.warn("wallux: sin pausa a pantalla completa (falta org.kde.taskmanager)")
+            console.warn("wallux: sin pausa por ventanas (falta org.kde.taskmanager)")
+    }
+
+    Loader {
+        id: sistema
+        source: "Sistema.qml"
+        onLoaded: {
+            item.verBloqueo = Qt.binding(() => raiz.reglas.bloqueo !== "nada");
+            item.verBateria = Qt.binding(() => raiz.reglas.bateria !== "nada");
+            item.verJuego = Qt.binding(() => raiz.reglas.juego !== "nada");
+        }
+        onStatusChanged: if (status === Loader.Error)
+            console.warn("wallux: sin pausa por bloqueo, batería ni GameMode",
+                         "(falta org.kde.plasma.workspace.dbus)")
+    }
+
+    // Callar la escena es cosa de wallux-render: se le dice por D-Bus qué nodo va sin sonido. Al
+    // cambiar de nodo se suelta el de antes (PipeWire reusa los números).
+    readonly property int nodoEscena: tipo === "scene" ? (raiz.configuration.NodeId || 0) : 0
+    property int nodoCallado: 0
+    readonly property bool callarEscena: auto.silenciar && nodoEscena > 0
+    onCallarEscenaChanged: avisarSilencio()
+    onNodoEscenaChanged: avisarSilencio()
+    function avisarSilencio() {
+        if (sistema.status !== Loader.Ready)
+            return;
+        const nuevo = callarEscena ? nodoEscena : 0;
+        if (nuevo === nodoCallado)
+            return;
+        if (nodoCallado > 0)
+            sistema.item.silenciarEscena(nodoCallado, false);
+        if (nuevo > 0)
+            sistema.item.silenciarEscena(nuevo, true);
+        nodoCallado = nuevo;
     }
 
     // Extendido por todas las pantallas («SpanScreens»): vídeo y web ocupan el rectángulo que las
@@ -146,6 +244,8 @@ WallpaperItem {
                 item.archivo = Qt.binding(() => raiz.archivo);
                 item.configuracion = Qt.binding(() => raiz.configuration);
                 item.quieto = Qt.binding(() => raiz.quieto);
+                if ("silenciado" in item)
+                    item.silenciado = Qt.binding(() => raiz.auto.silenciar);
             }
             onStatusChanged: if (status === Loader.Error)
                 console.warn("wallux: no se pudo cargar", source, "(¿falta un módulo de Qt?)")
@@ -167,7 +267,22 @@ WallpaperItem {
         id: quieta
         anchors.fill: parent
         live: false
-        visible: false
+        visible: raiz.foto
+    }
+
+    // «DesenfoquePausa» (0–100): la foto de la pausa se desenfoca poco a poco; al seguir, se aclara.
+    readonly property int desenfoque: Math.max(0, Math.min(100, raiz.configuration.DesenfoquePausa || 0))
+    MultiEffect {
+        anchors.fill: parent
+        source: quieta
+        visible: raiz.foto && raiz.desenfoque > 0
+        autoPaddingEnabled: false
+        blurEnabled: true
+        blurMax: 64
+        blur: raiz.foto && raiz.parada ? raiz.desenfoque / 100 : 0
+        Behavior on blur {
+            NumberAnimation { duration: 400; easing.type: Easing.OutCubic }
+        }
     }
 
     Transicion {

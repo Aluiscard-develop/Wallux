@@ -36,6 +36,13 @@ pinta con su propio renderizador (Vulkan) y los gestiona, sin instalar ningún o
 - **Pantallas como en Wallpaper Engine:** cada monitor con su resolución y orientación, y cómo
   encaja el fondo (ajustar, rellenar o estirar, con vista previa), FPS, sonido y volumen; o un fondo
   extendido por todas. `wallux pantallas`, `wallux ajustar --pantalla 1 --encaje recortar --fps 30`.
+- **Pausa automática** (configuración del fondo «Wallux»): se para con una ventana a pantalla
+  completa, maximizada o cualquiera en esa pantalla (menos las que excluyas), con la pantalla
+  bloqueada, y con batería o GameMode se para o solo se calla. Espera un momento antes de seguir y,
+  si quieres, desenfoca el fondo mientras está en pausa.
+- **Pantalla de bloqueo** con tu fondo: `wallux bloqueo <id>`, o `wallux bloqueo --igual` para que
+  cambie con la pantalla principal (también con la playlist). Los vídeos se ven tal cual; escenas y
+  web, con su vista previa. `wallux bloqueo --quitar` (o `restaurar`) la deja como estaba.
 - **Desinstalar fondos** desde la ventana (menú de la tarjeta o botón, con confirmación) o con
   `wallux desinstalar <id>`: los del Workshop se ocultan y se abre su página de Steam para
   desuscribirte; tus proyectos propios van a la papelera; los que trae Wallpaper Engine se
@@ -95,6 +102,8 @@ wallux mostrar 2799397646                      # si al final no te desuscribiste
 wallux agregar ~/Imágenes/playa.jpg --etiqueta Playa   # imagen, vídeo o carpeta web a Wallux
 wallux workshop                                # abre el Workshop en Steam para suscribirte
 wallux restaurar
+wallux bloqueo --igual                         # la pantalla de bloqueo, como la principal
+wallux pantallas --json                        # fondos, playlists, pantallas y estado también en JSON
 ```
 
 ## Fondos incluidos

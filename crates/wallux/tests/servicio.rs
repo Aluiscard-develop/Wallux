@@ -713,3 +713,94 @@ fn cada_pantalla_con_su_playlist_y_una_extendida_para_todas() {
     s.atender(Peticion::Detener, 0).unwrap();
     assert!(s.estado_actual(0).reproduccion.is_none());
 }
+
+/// `kscreenlockerrc` en memoria, compartido con la prueba.
+#[derive(Clone, Default)]
+struct BloqueoFalso(Arc<Mutex<std::collections::BTreeMap<String, String>>>);
+
+impl kde::bloqueo::Bloqueo for BloqueoFalso {
+    fn leer(&self, c: &nucleo::bloqueo::Clave) -> Resultado<Option<String>> {
+        let ruta = format!("{}/{}", c.grupos.join("/"), c.clave);
+        Ok(self.0.lock().unwrap().get(&ruta).cloned())
+    }
+    fn escribir(&self, c: &nucleo::bloqueo::Clave) -> Resultado<()> {
+        let ruta = format!("{}/{}", c.grupos.join("/"), c.clave);
+        let mut m = self.0.lock().unwrap();
+        match &c.valor {
+            Some(v) => m.insert(ruta, v.clone()),
+            None => m.remove(&ruta),
+        };
+        Ok(())
+    }
+}
+
+#[test]
+fn la_pantalla_de_bloqueo_sigue_a_la_principal_si_se_pidio() {
+    let e = Entorno::nuevo();
+    let bloqueo = BloqueoFalso::default();
+    let mut s = e.servicio().con_bloqueo(Box::new(bloqueo.clone()));
+    let fuente = |b: &BloqueoFalso| {
+        b.0.lock()
+            .unwrap()
+            .get("Greeter/Wallpaper/com.github.aluiscard.wallux/General/WallpaperSource")
+            .cloned()
+    };
+    let poner = |s: &mut Servicio<PlasmaFalso>, id: &str, pantalla: Option<i32>| {
+        s.atender(
+            Peticion::Poner {
+                fondo: id.into(),
+                pantalla,
+            },
+            0,
+        )
+        .unwrap();
+    };
+
+    poner(&mut s, "222", None);
+    assert_eq!(fuente(&bloqueo), None, "sin pedirlo no se toca");
+
+    let respaldo = e.rutas.respaldo_bloqueo();
+    let video = s.biblioteca().por_id("222").unwrap().clone();
+    kde::bloqueo::poner(&bloqueo, &respaldo, &video, Some(true)).unwrap();
+    // Un fondo sin vista previa no puede ir: se avisa y el escritorio cambia igual.
+    poner(&mut s, "111", None);
+    assert_eq!(e.plasma.clave(500, "workshop"), "111");
+    assert!(
+        s.tomar_avisos()
+            .iter()
+            .any(|a| a.contains("pantalla de bloqueo"))
+    );
+    assert!(
+        fuente(&bloqueo)
+            .unwrap()
+            .ends_with("/222/mi%20video.mp4+video")
+    );
+
+    let carpeta = s.biblioteca().por_id("333").unwrap().carpeta.clone();
+    std::fs::write(carpeta.join("preview.gif"), "").unwrap();
+    let datos =
+        json!({"title": "Azul", "type": "web", "file": "index.html", "preview": "preview.gif"});
+    std::fs::write(carpeta.join("project.json"), datos.to_string()).unwrap();
+    s.atender(Peticion::Recargar, 0).unwrap();
+    poner(&mut s, "333", Some(1));
+    assert_eq!(
+        bloqueo
+            .0
+            .lock()
+            .unwrap()
+            .get("Greeter/WallpaperPlugin")
+            .map(String::as_str),
+        Some("com.github.aluiscard.wallux"),
+        "la pantalla 1 no manda en la de bloqueo"
+    );
+    poner(&mut s, "333", Some(0));
+    assert_eq!(
+        bloqueo
+            .0
+            .lock()
+            .unwrap()
+            .get("Greeter/WallpaperPlugin")
+            .map(String::as_str),
+        Some("org.kde.image")
+    );
+}

@@ -39,6 +39,8 @@ pub struct Servicio<S: Shell> {
     /// Último fondo que se sabe puesto (para notar cambios hechos a mano).
     ultimo: Option<String>,
     avisos: Vec<String>,
+    /// Pantalla de bloqueo, por si sigue al escritorio (`wallux bloqueo --igual`).
+    bloqueo: Box<dyn kde::bloqueo::Bloqueo + Send>,
 }
 
 impl<S: Shell> Servicio<S> {
@@ -54,9 +56,17 @@ impl<S: Shell> Servicio<S> {
             en_curso: Vec::new(),
             ultimo: None,
             avisos: aviso.map(|e| e.to_string()).into_iter().collect(),
+            bloqueo: Box::new(kde::bloqueo::BloqueoKde),
         };
         servicio.recargar();
         servicio
+    }
+
+    /// Otra pantalla de bloqueo (las pruebas usan un doble).
+    #[must_use]
+    pub fn con_bloqueo(mut self, bloqueo: Box<dyn kde::bloqueo::Bloqueo + Send>) -> Self {
+        self.bloqueo = bloqueo;
+        self
     }
 
     /// Avisos no fatales acumulados (archivo dañado, playlists ilegibles…); se vacían al leerlos.
@@ -375,6 +385,13 @@ impl<S: Shell> Servicio<S> {
         let destinos = self.plasma.destinos_para_poner(pantalla)?;
         self.respaldar()?;
         self.plasma.poner(&fondo, &destinos)?;
+        // La pantalla de bloqueo sigue a la principal. Si falla, el fondo ya está puesto.
+        if pantalla.is_none_or(|p| p == 0)
+            && let Err(e) =
+                kde::bloqueo::seguir(&*self.bloqueo, &self.rutas.respaldo_bloqueo(), &fondo)
+        {
+            self.avisos.push(format!("pantalla de bloqueo: {e}"));
+        }
         self.ultimo = Some(fondo.id);
         Ok(())
     }

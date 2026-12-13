@@ -49,6 +49,11 @@ pub enum Orden {
         id: i64,
         si: bool,
     },
+    /// Que la escena de esa pantalla siga pintando pero sin sonido (pausa automática).
+    Silencio {
+        id: i64,
+        si: bool,
+    },
     /// `PipeWire` negoció el formato de la pantalla: `dmabuf` o memoria compartida.
     Modo {
         id: i64,
@@ -99,12 +104,20 @@ struct Activa {
     inicio: Instant,
     proximo: Instant,
     mirando: bool,
+    silencio: bool,
     anillo: Option<Anillo>,
 }
 
 impl Activa {
     fn periodo(&self) -> Duration {
         Duration::from_secs_f64(1.0 / f64::from(self.pedido.fps.clamp(1, 240)))
+    }
+
+    /// Suena si alguien mira y nadie pidió silencio.
+    fn callar(&self) {
+        if let Some(s) = &self.sonidos {
+            s.pausar(!self.mirando || self.silencio);
+        }
     }
 
     fn pendiente(&self) -> Option<Instant> {
@@ -182,10 +195,14 @@ impl Hilo<'_> {
             Orden::Mirando { id, si } => {
                 if let Some(a) = self.activas.get_mut(&id) {
                     a.mirando = si;
-                    if let Some(s) = &a.sonidos {
-                        s.pausar(!si);
-                    }
+                    a.callar();
                     a.proximo = Instant::now();
+                }
+            }
+            Orden::Silencio { id, si } => {
+                if let Some(a) = self.activas.get_mut(&id) {
+                    a.silencio = si;
+                    a.callar();
                 }
             }
             Orden::Modo { id, dmabuf } => {
@@ -309,6 +326,7 @@ impl Hilo<'_> {
             inicio,
             proximo: ahora,
             mirando: true,
+            silencio: false,
             anillo,
         };
         // El primer cuadro siempre, aunque la escena no se mueva.
@@ -366,10 +384,16 @@ fn pintar(gpu: &Gpu, a: &mut Activa) -> Option<Envio> {
     let pintado = a
         .escena
         .pintar(gpu, &a.lienzo.vista, a.pedido.tam, a.pedido.encaje, t);
+    let mut pedidos = false;
     for (nombre, suena) in a.escena.sonidos_pedidos() {
         if let Some(s) = &mut a.sonidos {
             s.pedir(&nombre, suena);
+            pedidos = true;
         }
+    }
+    // Lo que arranca un guion mientras la escena va callada también calla.
+    if pedidos && a.silencio {
+        a.callar();
     }
     if !pintado {
         return None;
