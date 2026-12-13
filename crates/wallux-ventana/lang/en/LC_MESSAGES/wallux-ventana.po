@@ -524,3 +524,60 @@ msgstr "New command"
 
 msgid "Añadir comando"
 msgstr "Add command"
+
+msgid "Estudio: efectos y colores…"
+msgstr "Studio: effects and colors…"
+
+msgid "Estudio"
+msgstr "Studio"
+
+msgid "Paleta del tema"
+msgstr "Theme palette"
+
+msgid "Efectos (se aplican en orden)"
+msgstr "Effects (applied in order)"
+
+msgid "Añade efectos y guárdalo como un fondo nuevo: el original no se toca."
+msgstr "Add effects and save it as a new wallpaper: the original is left untouched."
+
+msgid "Subir"
+msgstr "Move up"
+
+msgid "Bajar"
+msgstr "Move down"
+
+msgid "Efecto que añadir"
+msgstr "Effect to add"
+
+msgid "Añadir"
+msgstr "Add"
+
+msgid "Nombre del fondo nuevo"
+msgstr "New wallpaper name"
+
+msgid "Guardar como fondo"
+msgstr "Save as wallpaper"
+
+msgid "Colores del tema"
+msgstr "Theme colors"
+
+msgid "La paleta de Plasma sacada de este fondo (con sus efectos). Se guarda para este fondo."
+msgstr "The Plasma palette taken from this wallpaper (with its effects). It is saved for this wallpaper."
+
+msgid "Tono"
+msgstr "Hue"
+
+msgid "Saturación"
+msgstr "Saturation"
+
+msgid "Contraste"
+msgstr "Contrast"
+
+msgid "Calidez"
+msgstr "Warmth"
+
+msgid "Tema claro"
+msgstr "Light theme"
+
+msgid "Aplicar a Plasma"
+msgstr "Apply to Plasma"

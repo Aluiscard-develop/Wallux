@@ -2,7 +2,8 @@
 //! sin abrir ventanas. No corre en las pruebas normales:
 //! `WALLUX_CAPTURA=/tmp/a.png cargo test -p wallux-ventana --test captura -- --ignored`
 //! y `WALLUX_FONDO=<id>` para elegir el fondo (de tu biblioteca real, solo lectura), o
-//! `WALLUX_FONDO=pantallas` para la sección «Pantallas».
+//! `WALLUX_FONDO=pantallas` para la sección «Pantallas», o `WALLUX_FONDO=estudio:<id>` para el
+//! estudio de efectos.
 
 use std::rc::Rc;
 
@@ -47,6 +48,18 @@ impl wallhaven::Red for SinRed {
 #[test]
 #[ignore = "saca una imagen: solo a mano"]
 fn captura_de_los_ajustes() {
+    struct SinColores;
+    impl kde::colores::Colores for SinColores {
+        fn actual(&self) -> nucleo::Resultado<Option<String>> {
+            Ok(None)
+        }
+        fn instalar(&self, _: &str, _: &str) -> nucleo::Resultado<()> {
+            Ok(())
+        }
+        fn aplicar(&self, _: &str) -> nucleo::Resultado<()> {
+            Ok(())
+        }
+    }
     let (Ok(salida), Ok(id)) = (
         std::env::var("WALLUX_CAPTURA"),
         std::env::var("WALLUX_FONDO"),
@@ -65,6 +78,8 @@ fn captura_de_los_ajustes() {
         bloqueo: std::sync::Arc::new(kde::bloqueo::BloqueoKde),
         // Capturar no sale a internet.
         red: std::sync::Arc::new(SinRed),
+        // Capturar no cambia los colores de Plasma.
+        colores: Rc::new(SinColores),
     })
     .unwrap();
     let (ancho, alto) = (1180, 760);
@@ -72,6 +87,12 @@ fn captura_de_los_ajustes() {
     ui.show().unwrap();
     if id == "pantallas" {
         ui.invoke_abrir_pantallas();
+    } else if let Some(id) = id.strip_prefix("estudio:") {
+        // El estudio con calidez, viñeta y grano ya puestos.
+        ui.invoke_abrir_estudio(id.into());
+        for efecto in [4, 6, 7] {
+            ui.invoke_estudio_anadir(efecto);
+        }
     } else {
         ui.invoke_abrir_ajustes(id.into());
     }

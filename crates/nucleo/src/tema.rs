@@ -163,6 +163,86 @@ pub fn paleta(pixeles: impl IntoIterator<Item = [u8; 3]>, oscuro: bool) -> Palet
     }
 }
 
+/// Ajustes del «Estudio de color» sobre la paleta sacada del fondo. Todo a 0 es la paleta tal cual.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AjustesColor {
+    /// Giro del tono del acento, en grados (-180..=180).
+    #[serde(default)]
+    pub tono: i32,
+    /// -100..=100: más gris o más vivo.
+    #[serde(default)]
+    pub saturacion: i32,
+    /// -100..=100: fondos y texto más parecidos o más separados.
+    #[serde(default)]
+    pub contraste: i32,
+    /// -100..=100: grises fríos (azulados) o cálidos (ámbar).
+    #[serde(default)]
+    pub calidez: i32,
+    /// Tema claro en vez de oscuro.
+    #[serde(default)]
+    pub claro: bool,
+}
+
+/// Como [`paleta`], con los ajustes del estudio.
+pub fn paleta_con(pixeles: impl IntoIterator<Item = [u8; 3]>, a: AjustesColor) -> Paleta {
+    let oscuro = !a.claro;
+    // Acotados a -180..=180 y -100..=100: caben en f32.
+    #[allow(clippy::cast_precision_loss)]
+    let (giro, sat, con, cal) = (
+        a.tono.clamp(-180, 180) as f32,
+        a.saturacion.clamp(-100, 100) as f32 / 100.0,
+        a.contraste.clamp(-100, 100) as f32 / 100.0,
+        a.calidez.clamp(-100, 100) as f32 / 100.0,
+    );
+    let (h, s) = tono_dominante(pixeles).map_or((215.0, 0.5), |(h, s, _)| (h, s));
+    let h = (h + giro).rem_euclid(360.0);
+    let s = (s.clamp(0.45, 0.85) * (1.0 + sat)).clamp(0.0, 1.0);
+    // Los grises toman el tono del acento o, con calidez, se van hacia ámbar o azul.
+    let (h_gris, s_extra) = if cal.abs() < f32::EPSILON {
+        (h, 0.0)
+    } else {
+        (if cal > 0.0 { 32.0 } else { 215.0 }, cal.abs() * 0.12)
+    };
+    let mezcla = cal.abs().min(1.0);
+    let h_gris = if mezcla > 0.0 {
+        // Camino corto en el círculo de tonos.
+        let d = ((h_gris - h + 540.0) % 360.0) - 180.0;
+        (h + d * mezcla).rem_euclid(360.0)
+    } else {
+        h
+    };
+    // Contraste: aleja o acerca la luz de cada color a la del texto.
+    let luz = |l: f32, hacia: f32| (l + (l - hacia) * con * 0.6).clamp(0.02, 0.99);
+    let gris = |l: f32, sat_g: f32, hacia: f32| {
+        Rgb::de_hsl(
+            h_gris,
+            ((sat_g + s_extra) * (1.0 + sat)).clamp(0.0, 1.0),
+            luz(l, hacia),
+        )
+    };
+    if oscuro {
+        Paleta {
+            oscuro,
+            acento: Rgb::de_hsl(h, s, 0.62),
+            ventana: gris(0.13, 0.16, 0.5),
+            vista: gris(0.10, 0.16, 0.5),
+            boton: gris(0.18, 0.14, 0.5),
+            texto: gris(0.93, 0.08, 0.5),
+            texto_tenue: gris(0.65, 0.08, 0.5),
+        }
+    } else {
+        Paleta {
+            oscuro,
+            acento: Rgb::de_hsl(h, s, 0.42),
+            ventana: gris(0.94, 0.18, 0.5),
+            vista: gris(0.98, 0.15, 0.5),
+            boton: gris(0.90, 0.16, 0.5),
+            texto: gris(0.12, 0.10, 0.5),
+            texto_tenue: gris(0.40, 0.08, 0.5),
+        }
+    }
+}
+
 /// Esquema de color de KDE (`.colors`) con la paleta. `nombre` es el que verá Plasma.
 pub fn esquema_kde(p: &Paleta, nombre: &str) -> String {
     let negativo = Rgb(218, 68, 83);
@@ -267,6 +347,58 @@ impl RespaldoTema {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn estudio_de_color() {
+        let rojo = || std::iter::repeat_n([200u8, 30, 30], 50);
+        // Sin ajustes, la misma paleta.
+        assert_eq!(
+            paleta_con(rojo(), AjustesColor::default()),
+            paleta(rojo(), true)
+        );
+        let claro = AjustesColor {
+            claro: true,
+            ..AjustesColor::default()
+        };
+        assert_eq!(paleta_con(rojo(), claro), paleta(rojo(), false));
+        // Girar 120° lleva el acento rojo a verde.
+        let verde = paleta_con(
+            rojo(),
+            AjustesColor {
+                tono: 120,
+                ..AjustesColor::default()
+            },
+        );
+        assert!(verde.acento.1 > verde.acento.0);
+        // Más contraste: ventana más oscura y texto más claro.
+        let normal = paleta(rojo(), true);
+        let fuerte = paleta_con(
+            rojo(),
+            AjustesColor {
+                contraste: 100,
+                ..AjustesColor::default()
+            },
+        );
+        assert!(fuerte.ventana.0 <= normal.ventana.0 && fuerte.texto.1 >= normal.texto.1);
+        // Cálido: la ventana tira a ámbar (más rojo que azul); frío, al revés.
+        let calido = paleta_con(
+            rojo(),
+            AjustesColor {
+                calidez: 100,
+                tono: 180,
+                ..AjustesColor::default()
+            },
+        );
+        assert!(calido.ventana.0 > calido.ventana.2);
+        let frio = paleta_con(
+            rojo(),
+            AjustesColor {
+                calidez: -100,
+                ..AjustesColor::default()
+            },
+        );
+        assert!(frio.ventana.2 > frio.ventana.0);
+    }
 
     #[test]
     fn clave_de_color_como_arcoiris_y_grises_al_final() {

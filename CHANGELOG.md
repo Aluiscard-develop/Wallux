@@ -7,6 +7,12 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### Español
 
+- **Estudio de efectos y colores** (como el de skwd-wall): en «Más ▾ → Estudio» se apilan efectos
+  sobre la imagen de un fondo (brillo, contraste, saturación, tono, calidez, desenfoque, viñeta,
+  grano, pixelado, nitidez, sepia, blanco y negro, invertir), se reordenan y se guarda el resultado
+  como un fondo nuevo (el original no se toca). Debajo, la paleta de Plasma sacada de ese fondo con
+  tono, saturación, contraste, calidez y claro/oscuro ajustables; se guarda por fondo y se aplica a
+  Plasma con un botón.
 - **44 transiciones** (antes 28), como las familias de skwd-wall pero propias: arena que cae, duna,
   reloj de arena, acuarela, carboncillo, pincel de tinta, recortes de fotos, lamas que giran,
   corazón de papel, arcade (televisor de tubo), polaroid, espiral, gota de agua, burbujas, papel
@@ -71,6 +77,12 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### English
 
+- **Effects and color studio** (like skwd-wall's): in “More ▾ → Studio” you stack effects on a
+  wallpaper's image (brightness, contrast, saturation, hue, warmth, blur, vignette, grain,
+  pixelate, sharpen, sepia, black and white, invert), reorder them and save the result as a new
+  wallpaper (the original is untouched). Below, the Plasma palette taken from that wallpaper, with
+  adjustable hue, saturation, contrast, warmth and light/dark; saved per wallpaper and applied to
+  Plasma with one button.
 - **44 transitions** (28 before), after skwd-wall's families but our own: falling sand, dune,
   hourglass, watercolor, charcoal, ink brush, photo cutouts, rotating slats, paper heart, arcade
   (CRT), polaroid, spiral, water drop, bubbles, torn paper and curtain.

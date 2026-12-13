@@ -4,6 +4,7 @@
 mod ajustes;
 mod en_linea;
 mod escritorio;
+mod estudio;
 pub mod idioma;
 mod medidas;
 mod miniaturas;
@@ -91,6 +92,8 @@ pub struct Opciones {
     /// Acceso a internet para la sección «Wallhaven» (`wallhaven::Curl`; las pruebas pasan un
     /// doble). Solo se usa al buscar o agregar ahí.
     pub red: std::sync::Arc<dyn wallhaven::Red>,
+    /// Esquema de color de Plasma, para los colores del «Estudio» (las pruebas pasan un doble).
+    pub colores: Rc<dyn kde::colores::Colores>,
 }
 
 /// Secciones de la ventana fuera de la rejilla de fondos.
@@ -123,6 +126,9 @@ struct App {
     en_linea: en_linea::EnLinea,
     /// Fondo cuyos ajustes están abiertos (sección «Ajustes»).
     ajustes_de: Option<String>,
+    /// Fondo abierto en el «Estudio» (efectos y colores).
+    estudio: Option<estudio::EnEstudio>,
+    colores: Rc<dyn kde::colores::Colores>,
     /// Vistas previas a tamaño medio para la sección «Pantallas».
     previas: HashMap<String, Image>,
     pantalla: Option<i32>,
@@ -193,6 +199,7 @@ impl App {
         atajos: Rc<dyn GlobalAccel>,
         bloqueo: Bloqueos,
         red: std::sync::Arc<dyn wallhaven::Red>,
+        colores: Rc<dyn kde::colores::Colores>,
     ) -> Self {
         let mut app = Self {
             generar_miniaturas: false,
@@ -207,6 +214,8 @@ impl App {
             seccion: Seccion::Fondos,
             en_linea: en_linea::EnLinea::nueva(red),
             ajustes_de: None,
+            estudio: None,
+            colores,
             previas: HashMap::new(),
             pantalla: None,
             miniaturas: HashMap::new(),
@@ -330,6 +339,8 @@ impl App {
         let vista = self.vista.and_then(|i| self.playlists.get(i));
         ui.set_vista(if self.ajustes_de.is_some() {
             -3
+        } else if self.estudio.is_some() {
+            -6
         } else if self.seccion == Seccion::Pantallas {
             -2
         } else if self.seccion == Seccion::Preferencias {
@@ -767,6 +778,104 @@ fn conectar_bloqueo(ui: &Ventana) {
     });
 }
 
+/// «Estudio» de un fondo: efectos de imagen y colores del tema.
+fn conectar_estudio(ui: &Ventana) {
+    let c = con_ui(ui);
+    ui.on_abrir_estudio(move |id| {
+        c(&|ui, app| {
+            let r = app
+                .biblioteca
+                .por_id(&id)
+                .cloned()
+                .ok_or_else(|| Error::usuario(tr("elige antes un fondo")))
+                .and_then(|f| estudio::EnEstudio::abrir(&app.rutas, &f));
+            match r {
+                Ok(e) => {
+                    e.pintar(ui);
+                    app.estudio = Some(e);
+                    ui.set_mensaje("".into());
+                    app.pintar(ui);
+                }
+                Err(e) => mostrar(ui, Err(e)),
+            }
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_cerrar_estudio(move || {
+        c(&|ui, app| {
+            if let Some(e) = &app.estudio {
+                let _ = e.guardar_receta(&app.rutas);
+            }
+            app.estudio = None;
+            ui.set_mensaje("".into());
+            app.pintar(ui);
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_estudio_anadir(move |i| {
+        c(&|ui, app| {
+            if let Some(e) = &mut app.estudio {
+                e.anadir(i);
+                e.pintar(ui);
+            }
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_estudio_editar(move |i, valor, mover, quitar| {
+        c(&|ui, app| {
+            if let Some(e) = &mut app.estudio {
+                e.editar(i, valor, mover, quitar);
+                e.pintar(ui);
+            }
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_estudio_color(move || {
+        c(&|ui, app| {
+            if let Some(e) = &mut app.estudio {
+                e.ajustar_color(
+                    ui.get_estudio_tono(),
+                    ui.get_estudio_saturacion(),
+                    ui.get_estudio_contraste(),
+                    ui.get_estudio_calidez(),
+                    ui.get_estudio_claro(),
+                );
+                e.pintar(ui);
+            }
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_estudio_guardar(move |nombre| {
+        c(&|ui, app| {
+            let Some(e) = &app.estudio else {
+                return;
+            };
+            let r = e.guardar_como_fondo(&app.rutas, &nombre);
+            if r.is_ok() {
+                app.recargar_biblioteca();
+                let _ = cliente::pedir(&app.rutas.socket(), Peticion::Recargar);
+            }
+            mostrar(
+                ui,
+                r.map(|f| trf("Guardado como fondo nuevo: «{}».", &[&f.titulo])),
+            );
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_estudio_aplicar_colores(move || {
+        c(&|ui, app| {
+            let Some(e) = &app.estudio else {
+                return;
+            };
+            let r = e.aplicar_colores(&app.rutas, app.colores.as_ref());
+            mostrar(
+                ui,
+                r.map(|n| trf("Colores puestos en Plasma (esquema {}).", &[&n])),
+            );
+        });
+    });
+}
+
 /// Fijar una pantalla: lo que va a todas no la cambia.
 fn conectar_fijar(ui: &Ventana) {
     let c = con_ui(ui);
@@ -964,6 +1073,7 @@ fn conectar(ui: &Ventana) {
     conectar_agregar(ui);
     conectar_pantallas(ui);
     conectar_fijar(ui);
+    conectar_estudio(ui);
     en_linea::conectar(ui);
     ajustes::conectar_ajustes(ui);
 }
@@ -1364,33 +1474,9 @@ fn pintar_apariencia(ui: &Ventana, rutas: &Rutas) {
     reglas::pintar(ui, rutas);
 }
 
-pub fn montar(opciones: Opciones) -> Result<(Ventana, slint::Timer), slint::PlatformError> {
-    let Opciones {
-        rutas,
-        shell,
-        miniaturas: con_miniaturas,
-        sistema,
-        atajos,
-        bloqueo,
-        red,
-    } = opciones;
-    let ui = Ventana::new()?;
-    idioma::aplicar_a_slint();
-    let mut app = App::nueva(rutas.clone(), shell.clone(), sistema, atajos, bloqueo, red);
-    app.generar_miniaturas = con_miniaturas;
-    let aviso = app.recargar_playlists();
-    app.consultar();
-    if !app.rotador {
-        let mut servicio = Servicio::nuevo(
-            rutas.clone(),
-            plasma(&rutas, &shell),
-            Box::new(Xorshift::nuevo(1)),
-        );
-        if servicio.leer_fondo_puesto().is_ok() {
-            app.estado = servicio.estado_actual(0);
-        }
-    }
-    app.pantallas = plasma(&rutas, &shell)
+/// Pantallas conocidas y etiquetas de la biblioteca, para los desplegables.
+fn pintar_listas(ui: &Ventana, app: &mut App, rutas: &Rutas, shell: &Fabrica) {
+    app.pantallas = plasma(rutas, shell)
         .escritorios()
         .map(|lista| {
             lista
@@ -1415,8 +1501,47 @@ pub fn montar(opciones: Opciones) -> Result<(Ventana, slint::Timer), slint::Plat
             .map(|(e, n)| SharedString::from(format!("{e} ({n})"))),
     );
     ui.set_etiquetas(ModelRc::new(VecModel::from(etiquetas)));
+}
+
+pub fn montar(opciones: Opciones) -> Result<(Ventana, slint::Timer), slint::PlatformError> {
+    let Opciones {
+        rutas,
+        shell,
+        miniaturas: con_miniaturas,
+        sistema,
+        atajos,
+        bloqueo,
+        red,
+        colores,
+    } = opciones;
+    let ui = Ventana::new()?;
+    idioma::aplicar_a_slint();
+    let mut app = App::nueva(
+        rutas.clone(),
+        shell.clone(),
+        sistema,
+        atajos,
+        bloqueo,
+        red,
+        colores,
+    );
+    app.generar_miniaturas = con_miniaturas;
+    let aviso = app.recargar_playlists();
+    app.consultar();
+    if !app.rotador {
+        let mut servicio = Servicio::nuevo(
+            rutas.clone(),
+            plasma(&rutas, &shell),
+            Box::new(Xorshift::nuevo(1)),
+        );
+        if servicio.leer_fondo_puesto().is_ok() {
+            app.estado = servicio.estado_actual(0);
+        }
+    }
+    pintar_listas(&ui, &mut app, &rutas, &shell);
     ui.set_tarjetas(ModelRc::from(app.tarjetas.clone()));
     pintar_apariencia(&ui, &rutas);
+    ui.set_estudio_efectos(estudio::nombres());
     app.pintar(&ui);
     if let Some(aviso) = aviso {
         mostrar(&ui, Err(Error::usuario(aviso)));

@@ -90,6 +90,11 @@ impl Rutas {
         self.config.join("etiquetas.toml")
     }
 
+    /// Efectos y colores del «Estudio» por fondo (`nucleo::estudio`).
+    pub fn estudio(&self) -> PathBuf {
+        self.config.join("estudio.toml")
+    }
+
     /// Comandos que se lanzan al poner un fondo (`nucleo::comandos`).
     pub fn comandos(&self) -> PathBuf {
         self.config.join("comandos.toml")

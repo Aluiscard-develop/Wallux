@@ -96,6 +96,35 @@ pub fn trf(es: &'static str, argumentos: &[&dyn Display]) -> String {
 
 /// Los textos que pone Rust, en español y en inglés. Los `{}` van en el mismo orden.
 const INGLES_DE: &[(&str, &str)] = &[
+    // Estudio: efectos de imagen y colores del tema.
+    ("Brillo", "Brightness"),
+    ("Contraste", "Contrast"),
+    ("Saturación", "Saturation"),
+    ("Tono", "Hue"),
+    ("Calidez", "Warmth"),
+    ("Desenfoque", "Blur"),
+    ("Viñeta", "Vignette"),
+    ("Grano", "Grain"),
+    ("Pixelado", "Pixelate"),
+    ("Nitidez", "Sharpen"),
+    ("Sepia", "Sepia"),
+    ("Blanco y negro", "Black and white"),
+    ("Invertir", "Invert"),
+    ("elige antes un fondo", "pick a wallpaper first"),
+    (
+        "«{}» no tiene imagen con la que trabajar",
+        "“{}” has no image to work with",
+    ),
+    ("añade antes algún efecto", "add an effect first"),
+    ("{} (estudio)", "{} (studio)"),
+    (
+        "Guardado como fondo nuevo: «{}».",
+        "Saved as a new wallpaper: “{}”.",
+    ),
+    (
+        "Colores puestos en Plasma (esquema {}).",
+        "Colors applied to Plasma (scheme {}).",
+    ),
     // Filtros, etiquetas, reverso y perfiles (ideas de skwd-wall).
     ("Sin etiqueta", "Untagged"),
     ("Curva de la cuadrícula: {}", "Grid curve: {}"),

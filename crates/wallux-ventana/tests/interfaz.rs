@@ -116,6 +116,15 @@ impl Entorno {
         );
         proyecto(&workshop.join("222"), "Bosque", "video", &["Anime"]);
         proyecto(&workshop.join("333"), "Reloj web", "web", &[]);
+        // Una vista previa de verdad, para el Estudio.
+        image::RgbImage::from_fn(64, 36, |x, _| {
+            image::Rgb([u8::try_from(x * 3).unwrap(), 90, 160])
+        })
+        .save(workshop.join("111/preview.png"))
+        .unwrap();
+        let datos = json!({"title": "Ciudad de noche", "type": "scene", "file": "f",
+                           "preview": "preview.png", "tags": ["Anime", "Cyberpunk"]});
+        std::fs::write(workshop.join("111/project.json"), datos.to_string()).unwrap();
         let we = steam.join("steamapps/common/wallpaper_engine");
         std::fs::create_dir_all(&we).unwrap();
         let item = |id: &str| format!("Z:{}/{id}/f", workshop.display());
@@ -266,6 +275,7 @@ fn seccion_wallhaven() {
         atajos: Rc::new(AtajosFalsos::default()),
         bloqueo: Arc::new(BloqueoFalso::default()),
         red: red.clone(),
+        colores: Rc::new(ColoresFalsos::default()),
     })
     .unwrap();
     ui.window().set_size(slint::LogicalSize::new(1180.0, 760.0));
@@ -352,6 +362,7 @@ fn en_ingles() {
         atajos: Rc::new(AtajosFalsos::default()),
         bloqueo: bloqueo.clone(),
         red: Arc::new(RedFalsa::default()),
+        colores: Rc::new(ColoresFalsos::default()),
     })
     .unwrap();
     ui.window().set_size(slint::LogicalSize::new(1180.0, 760.0));
@@ -396,6 +407,7 @@ fn ajustes_de_un_fondo() {
         atajos: Rc::new(AtajosFalsos::default()),
         bloqueo: bloqueo.clone(),
         red: Arc::new(RedFalsa::default()),
+        colores: Rc::new(ColoresFalsos::default()),
     })
     .unwrap();
     ui.window().set_size(slint::LogicalSize::new(1180.0, 760.0));
@@ -461,6 +473,7 @@ fn recorrido_por_la_ventana() {
         atajos: Rc::new(AtajosFalsos(std::cell::RefCell::new(vec![234_881_111]))),
         bloqueo: bloqueo.clone(),
         red: Arc::new(RedFalsa::default()),
+        colores: Rc::new(ColoresFalsos::default()),
     })
     .unwrap();
     ui.window().set_size(slint::LogicalSize::new(1180.0, 760.0));
@@ -762,6 +775,47 @@ fn recorrido_por_la_ventana() {
         "steam://url/SteamWorkshopPage/431960"
     );
     ui.hide().unwrap();
+
+    // Estudio: efectos apilados, guardar como fondo nuevo y colores del tema.
+    ui.invoke_abrir_estudio("111".into());
+    assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
+    assert_eq!(ui.get_vista(), -6);
+    assert_eq!(ui.get_estudio_paleta().row_count(), 6);
+    ui.invoke_estudio_guardar("".into());
+    assert!(ui.get_mensaje_error(), "sin efectos no se guarda");
+    ui.invoke_estudio_anadir(6); // Viñeta
+    ui.invoke_estudio_anadir(11); // Blanco y negro
+    ui.invoke_estudio_editar(1, 100, -1, false);
+    let pila: Vec<String> = ui
+        .get_estudio_pila()
+        .iter()
+        .map(|e| e.nombre.to_string())
+        .collect();
+    assert_eq!(pila, ["Blanco y negro", "Viñeta"]);
+    ui.set_estudio_tono(120);
+    ui.invoke_estudio_color();
+    ui.invoke_estudio_aplicar_colores();
+    assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
+    ui.invoke_estudio_guardar("Ciudad gris".into());
+    assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
+    let receta = std::fs::read_to_string(rutas.estudio()).unwrap();
+    assert!(
+        receta.contains("grises") && receta.contains("tono = 120"),
+        "{receta}"
+    );
+    ui.invoke_cerrar_estudio();
+    assert!(
+        titulos(&ui).contains(&"Ciudad gris".to_owned()),
+        "{:?}",
+        titulos(&ui)
+    );
+    ui.invoke_abrir_estudio("111".into());
+    assert_eq!(
+        ui.get_estudio_pila().row_count(),
+        2,
+        "la receta se recuerda"
+    );
+    ui.invoke_cerrar_estudio();
 }
 
 fn tecla(ui: &wallux_ventana::Selector, tecla: Key) {
@@ -852,7 +906,8 @@ fn vista_del_selector(ui: &wallux_ventana::Selector, rutas: &Rutas) {
 
     teclear(ui, "t");
     assert!(
-        ui.get_mensaje().contains("no tiene vista previa"),
+        ui.get_mensaje()
+            .contains("Colores de «Ciudad de noche» puestos"),
         "{}",
         ui.get_mensaje()
     );
