@@ -35,8 +35,8 @@ pub enum Modo {
     Pila,
     /// Mosaico de triángulos, uno hacia arriba y otro hacia abajo.
     Triangulos,
-    /// Tiras verticales una al lado de otra; la elegida se abre a lo ancho (como «Slices» de
-    /// skwd-wall).
+    /// Abanico de cuñas que nacen en el borde derecho; la elegida se abre a la izquierda (como
+    /// «Slices» de skwd-wall).
     Rebanadas,
 }
 

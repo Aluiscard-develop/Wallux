@@ -20,8 +20,9 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 - **Orden por color** en el selector (Alt+← →): los fondos como un arcoíris, los grises al final.
 - **Modo Triángulos** en el selector (M): un mosaico que alterna la punta arriba y abajo; la elegida
   crece y se asoma hacia donde apunta.
-- **Modo Rebanadas** en el selector (M): tiras verticales una al lado de otra; la elegida se abre a
-  lo ancho con su vista previa y las demás se corren (como «Slices» de skwd-wall).
+- **Modo Rebanadas** en el selector (M): un abanico de cuñas que nacen en el borde derecho; la
+  elegida se abre y ocupa casi toda la izquierda, y el abanico gira al cambiar (como «Slices» de
+  skwd-wall).
 - La ventana va siempre en **oscuro**, como el selector, aunque el sistema esté en claro.
 - **Cada pantalla con su fondo al bloquear y al iniciar sesión**: `wallux bloqueo --por-pantalla`
   y `wallux inicio --instalar` (tema «wallux» de SDDM) ponen en cada pantalla el último fondo que
@@ -45,8 +46,8 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 - **Sort by color** in the picker (Alt+← →): wallpapers as a rainbow, greys last.
 - **Triangles layout** in the picker (M): a mosaic that alternates points up and down; the chosen
   one grows and leans the way it points.
-- **Slices layout** in the picker (M): vertical strips side by side; the chosen one opens wide with
-  its preview and the rest slide aside (like skwd-wall's «Slices»).
+- **Slices layout** in the picker (M): a fan of wedges coming out of the right edge; the chosen one
+  opens up and fills most of the left, and the fan turns as you move (like skwd-wall's «Slices»).
 - The window is always **dark**, like the picker, even when the system uses a light theme.
 - **Each screen with its own wallpaper on the lock and login screens**: `wallux bloqueo
   --por-pantalla` and `wallux inicio --instalar` (the «wallux» SDDM theme) give each screen the

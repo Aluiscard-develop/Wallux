@@ -1,6 +1,7 @@
 //! La ventana del gestor. Se abre cuando hace falta y, al cerrarla, no deja nada en memoria; el
 //! rotador es otro proceso.
 
+mod abanico;
 mod ajustes;
 mod color;
 pub mod idioma;

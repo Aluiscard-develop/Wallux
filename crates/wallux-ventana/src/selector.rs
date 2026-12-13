@@ -18,6 +18,7 @@ use nucleo::{Error, Resultado};
 use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
 use wallux::cliente;
 
+use crate::abanico;
 use crate::idioma::{self, tr, trf};
 use crate::interfaz::{Carta, Selector};
 use crate::miniaturas::Forma;
@@ -120,6 +121,11 @@ struct Estado {
     espera: slint::Timer,
     turno: u64,
     ui: slint::Weak<Selector>,
+    /// Modo Rebanadas: la elegida «en movimiento» (gira hacia `actual`), el reloj que mueve el
+    /// abanico y los píxeles de las imágenes ya leídas (se pinta en `abanico.rs`).
+    foco: f32,
+    reloj_abanico: slint::Timer,
+    pixeles: HashMap<String, SharedPixelBuffer<Rgba8Pixel>>,
 }
 
 thread_local! {
@@ -272,7 +278,133 @@ impl Estado {
             c.miniatura = img.clone();
             self.cartas.set_row_data(fila, c);
         }
+        self.pixeles.remove(&id);
         self.imagenes.insert(id, img);
+        self.pedir_abanico();
+    }
+
+    /// Píxeles de una imagen de Slint, leídos una vez.
+    fn pixeles_de(&mut self, clave: &str, img: &Image) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
+        if let Some(p) = self.pixeles.get(clave) {
+            return Some(p.clone());
+        }
+        let p = img.to_rgba8()?;
+        self.pixeles.insert(clave.to_owned(), p.clone());
+        Some(p)
+    }
+
+    /// Pinta el abanico del modo Rebanadas con la elegida en `foco`. `rapido`: a media
+    /// resolución, para los cuadros mientras gira.
+    fn pintar_abanico(&mut self, ui: &Selector, rapido: bool) {
+        if self.modo() != Modo::Rebanadas {
+            return;
+        }
+        let tam = ui.window().size();
+        if tam.width == 0 || tam.height == 0 {
+            return;
+        }
+        // Hasta 1920 de ancho; mientras gira, la mitad (cada cuadro se pinta en la CPU).
+        let tope = if rapido { 960 } else { 1920 };
+        let factor = (f64::from(tope) / f64::from(tam.width)).min(1.0);
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // ≤ tamaño de pantalla
+        let (ancho, alto) = (
+            (f64::from(tam.width) * factor).round().max(1.0) as u32,
+            (f64::from(tam.height) * factor).round().max(1.0) as u32,
+        );
+        let total = self.ids().len();
+        let rango = self.rango();
+        let mut fuentes: HashMap<usize, SharedPixelBuffer<Rgba8Pixel>> = HashMap::new();
+        for i in rango {
+            let id = self.ids()[i].clone();
+            let grande = (i == self.actual)
+                .then(|| self.grandes.get(&id).map(|g| g.fondo.clone()))
+                .flatten();
+            let p = match grande {
+                Some(g) => self.pixeles_de(&format!("{id}#grande"), &g),
+                None => match self.imagenes.get(&id).cloned() {
+                    Some(img) => self.pixeles_de(&id, &img),
+                    None => None,
+                },
+            };
+            if let Some(p) = p {
+                fuentes.insert(i, p);
+            }
+        }
+        // Que la caché no crezca: solo lo que se ve.
+        if self.pixeles.len() > 64 {
+            self.pixeles.clear();
+        }
+        let buffer = abanico::pintar(ancho, alto, self.foco, self.actual, total, |i| {
+            fuentes.get(&i)
+        });
+        ui.set_abanico(Image::from_rgba8(buffer));
+    }
+
+    /// Repinta el abanico dentro de un momento (juntando las imágenes que llegan seguidas).
+    fn pedir_abanico(&mut self) {
+        if self.modo() != Modo::Rebanadas || self.reloj_abanico.running() {
+            return;
+        }
+        let ui = self.ui.clone();
+        self.reloj_abanico.start(
+            slint::TimerMode::SingleShot,
+            std::time::Duration::from_millis(30),
+            move || {
+                if let Some(ui) = ui.upgrade() {
+                    con_estado(|e| e.pintar_abanico(&ui, false));
+                }
+            },
+        );
+    }
+
+    /// Gira el abanico hasta la elegida, unos 60 cuadros por segundo con freno al final.
+    fn girar_abanico(&mut self, ui: &Selector) {
+        if self.modo() != Modo::Rebanadas {
+            return;
+        }
+        #[allow(clippy::cast_precision_loss)]
+        let objetivo = self.actual as f32;
+        if (self.foco - objetivo).abs() < 0.01 || !self.miniaturas() {
+            self.foco = objetivo;
+            self.reloj_abanico.stop();
+            self.pintar_abanico(ui, false);
+            return;
+        }
+        let debil = ui.as_weak();
+        self.reloj_abanico.start(
+            slint::TimerMode::Repeated,
+            std::time::Duration::from_millis(16),
+            move || {
+                let Some(ui) = debil.upgrade() else { return };
+                con_estado(|e| {
+                    #[allow(clippy::cast_precision_loss)]
+                    let objetivo = e.actual as f32;
+                    let falta = objetivo - e.foco;
+                    if falta.abs() < 0.01 {
+                        e.foco = objetivo;
+                        e.reloj_abanico.stop();
+                        e.pintar_abanico(&ui, false);
+                    } else {
+                        e.foco += falta * 0.25;
+                        e.pintar_abanico(&ui, true);
+                    }
+                });
+            },
+        );
+    }
+
+    /// Clic en el abanico (en proporción del ancho y el alto): va a la cuña que tocó.
+    fn tocar_abanico(&mut self, ui: &Selector, fx: f32, fy: f32) {
+        let tam = ui.window().size();
+        #[allow(clippy::cast_precision_loss)]
+        let (ancho, alto) = (tam.width as f32, tam.height as f32);
+        let punto = (fx * ancho, fy * alto);
+        let Some(grados) = abanico::angulo(punto, abanico::centro(ancho, alto)) else {
+            return;
+        };
+        if let Some(i) = abanico::tarjeta_en(grados, self.foco, self.ids().len()) {
+            self.ir_a(ui, i);
+        }
     }
 
     /// Cuántas tarjetas a cada lado se cargan: en la rejilla, las de las filas a la vista y una
@@ -358,12 +490,14 @@ impl Estado {
         self.precargar();
         self.pintar_actual(ui);
         self.preparar_vivo(ui);
+        self.girar_abanico(ui);
     }
 
     /// La ventana ya tiene su tamaño (o cambió): en la rejilla y el panal caben otras tantas.
     fn remedir(&mut self, ui: &Selector) {
         self.medir(ui);
         self.precargar();
+        self.pedir_abanico();
     }
 
     /// Para la vista previa animada de la anterior y, si la elegida se queda un rato, arranca la
@@ -451,6 +585,10 @@ impl Estado {
         self.precargar();
         self.pintar_actual(ui);
         self.preparar_vivo(ui);
+        #[allow(clippy::cast_precision_loss)]
+        let foco = self.actual as f32;
+        self.foco = foco;
+        self.pintar_abanico(ui, false);
     }
 
     /// Repite la animación de entrada de las tarjetas con el estilo que toque.
@@ -759,6 +897,10 @@ pub fn montar_selector(opciones: OpcionesSelector) -> Result<Selector, slint::Pl
         espera: slint::Timer::default(),
         turno: 0,
         ui: ui.as_weak(),
+        #[allow(clippy::cast_precision_loss)]
+        foco: actual as f32,
+        reloj_abanico: slint::Timer::default(),
+        pixeles: HashMap::new(),
     };
     ui.set_cartas(ModelRc::from(estado.cartas.clone()));
     estado.pintar_lista(&ui);
@@ -767,6 +909,7 @@ pub fn montar_selector(opciones: OpcionesSelector) -> Result<Selector, slint::Pl
     estado.pintar_actual(&ui);
     estado.entrar(&ui);
     estado.preparar_vivo(&ui);
+    estado.pedir_abanico();
     SELECTOR.with(|s| *s.borrow_mut() = Some(estado));
 
     conectar(&ui);
@@ -862,6 +1005,12 @@ fn conectar_vista(ui: &Selector) {
     unir!(ui, on_cambiar_modo, cambiar_modo, i32);
     unir!(ui, on_tema, tema, bool);
     unir!(ui, on_medir, remedir);
+    let debil = ui.as_weak();
+    ui.on_tocar_abanico(move |x, y| {
+        if let Some(ui) = debil.upgrade() {
+            con_estado(|e| e.tocar_abanico(&ui, x, y));
+        }
+    });
     unir!(ui, on_cambiar_entrada, cambiar_entrada, i32);
     unir!(ui, on_cambiar_al_poner, cambiar_al_poner, i32);
     let debil = ui.as_weak();
