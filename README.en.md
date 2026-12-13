@@ -98,6 +98,7 @@ wallux mostrar 2799397646                      # if you didn't unsubscribe after
 wallux agregar ~/Pictures/beach.jpg --etiqueta Beach   # image, video or web folder to Wallux
 wallux workshop                                # opens the Workshop in Steam to subscribe
 wallux restaurar
+wallux pantallas --json                        # fondos, playlists, pantallas and estado also as JSON
 ```
 
 ## Troubleshooting

@@ -17,11 +17,11 @@ const AYUDA: &str = "\
 wallux — gestor ligero de Wallpaper Engine para KDE Plasma 6
 
 Biblioteca:
-  wallux fondos [--buscar TEXTO] [--tipo scene|video|web] [--etiqueta E]...
-  wallux playlists [-d]
+  wallux fondos [--buscar TEXTO] [--tipo scene|video|web] [--etiqueta E]... [--json]
+  wallux playlists [-d] [--json]
   wallux poner <id> [--pantalla N]        pone un fondo (todas las pantallas por defecto)
   wallux restaurar                         vuelve al fondo, ajustes y colores de antes de wallux
-  wallux pantallas                         resolución, fondo y ajustes de cada pantalla
+  wallux pantallas [--json]                resolución, fondo y ajustes de cada pantalla
   wallux ajustar [--pantalla N] [--encaje ajustar|recortar|estirar] [--fps 5-60]
                  [--silencio si|no] [--volumen 0-100] [--extender si|no] [--pausa si|no]
   wallux pausar | reanudar [--pantalla N]  para el fondo (ni se anima ni suena) o lo sigue
@@ -43,7 +43,7 @@ Biblioteca:
 
 Playlists (necesitan el rotador en marcha):
   wallux reproducir <playlist> [--we|--propia] [--pantalla N]
-  wallux siguiente | anterior | detener | estado
+  wallux siguiente | anterior | detener | estado [--json]
   wallux ir <id>                           salta a un fondo de la playlist en curso
   wallux intervalo <playlist> [MIN] [--orden aleatorio|secuencial] [--we|--propia]
                                            cuánto dura cada fondo (1–1440 min); en las de
@@ -69,6 +69,8 @@ Temas de color (esquema de KDE sacado del fondo):
   wallux tema --quitar                     vuelve al esquema de color de antes
 
   wallux rotador                           proceso residente (lo arranca systemd)
+
+  --json en fondos, playlists, pantallas y estado: la misma información en JSON, para scripts.
   wallux --version
 ";
 
@@ -213,7 +215,7 @@ fn ejecutar() -> Resultado<()> {
             Ok(())
         }),
         "tema" => tema(&rutas, &mut args),
-        "pantallas" => sin_argumentos(&mut args, || pantallas(&rutas)),
+        "pantallas" => pantallas(&rutas, solo_json(&mut args)?),
         "ajustar" => ajustar(&rutas, &mut args),
         "pausar" => pausar(&rutas, &mut args, Some(true)),
         "reanudar" => pausar(&rutas, &mut args, Some(false)),
@@ -257,17 +259,7 @@ fn ejecutar() -> Resultado<()> {
             describir(&pedir_rotador(&rutas, Peticion::IrA { fondo })?);
             Ok(())
         }
-        "estado" => sin_argumentos(&mut args, || {
-            if let Some(estado) = cliente::pedir(&rutas.socket(), Peticion::Estado)? {
-                describir(&estado);
-            } else {
-                let mut s = servicio(&rutas);
-                s.leer_fondo_puesto()?;
-                describir(&s.estado_actual(0));
-                println!("(rotador parado)");
-            }
-            Ok(())
-        }),
+        "estado" => estado(&rutas, &mut args),
         "intervalo" => intervalo(&rutas, &mut args),
         "atajo" => atajo(&mut args),
         "propia" => propia(&rutas, &mut args),
@@ -298,6 +290,45 @@ fn es_version(arg: &lexopt::Arg) -> bool {
     }
 }
 
+fn estado(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
+    let json = solo_json(args)?;
+    let (estado, rotador) = if let Some(estado) = cliente::pedir(&rutas.socket(), Peticion::Estado)?
+    {
+        (estado, true)
+    } else {
+        let mut s = servicio(rutas);
+        s.leer_fondo_puesto()?;
+        (s.estado_actual(0), false)
+    };
+    if json {
+        imprimir_json(&wallux::json::estado(&estado, rotador));
+    } else {
+        describir(&estado);
+        if !rotador {
+            println!("(rotador parado)");
+        }
+    }
+    Ok(())
+}
+
+/// Para las órdenes que solo aceptan `--json`.
+fn solo_json(args: &mut lexopt::Parser) -> Resultado<bool> {
+    let mut json = false;
+    while let Some(arg) = args.next().map_err(error_args)? {
+        match arg {
+            Long("json") => json = true,
+            otro => return Err(error_args(otro.unexpected())),
+        }
+    }
+    Ok(json)
+}
+
+/// Sin pánico si quien lee se va antes (`| head`, `| jq -e …`).
+fn imprimir_json(v: &serde_json::Value) {
+    use std::io::Write;
+    let _ = writeln!(std::io::stdout().lock(), "{v:#}");
+}
+
 fn sin_argumentos(
     args: &mut lexopt::Parser,
     hacer: impl FnOnce() -> Resultado<()>,
@@ -310,8 +341,10 @@ fn sin_argumentos(
 
 fn fondos(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     let mut filtro = Filtro::default();
+    let mut json = false;
     while let Some(arg) = args.next().map_err(error_args)? {
         match arg {
+            Long("json") => json = true,
             Long("buscar") => filtro.texto = texto(args)?,
             Long("tipo") => {
                 let texto = texto(args)?;
@@ -338,6 +371,10 @@ fn fondos(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     }
     let biblioteca = s.biblioteca();
     let elegidos = filtro.aplicar(biblioteca.fondos());
+    if json {
+        imprimir_json(&wallux::json::fondos(&elegidos, biblioteca.len()));
+        return Ok(());
+    }
     for f in &elegidos {
         let etiquetas = if f.etiquetas.is_empty() {
             String::new()
@@ -357,15 +394,25 @@ fn fondos(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
 
 fn playlists(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     let mut detalle = false;
+    let mut json = false;
     while let Some(arg) = args.next().map_err(error_args)? {
         match arg {
             Short('d') | Long("detalle") => detalle = true,
+            Long("json") => json = true,
             otro => return Err(error_args(otro.unexpected())),
         }
     }
     let mut s = servicio(rutas);
     for aviso in s.tomar_avisos() {
         eprintln!("aviso: {aviso}");
+    }
+    if json {
+        let lista = s.playlists().iter().map(|p| {
+            let (hay, faltan) = s.biblioteca().resolver(&p.ids);
+            (p, hay, faltan)
+        });
+        imprimir_json(&wallux::json::playlists(lista));
+        return Ok(());
     }
     if s.playlists().is_empty() {
         println!(
@@ -692,9 +739,22 @@ fn poner(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     Ok(())
 }
 
-fn pantallas(rutas: &Rutas) -> Resultado<()> {
+fn pantallas(rutas: &Rutas, json: bool) -> Resultado<()> {
     let biblioteca = nucleo::desinstalar::biblioteca_visible(rutas);
-    for e in plasma_en(rutas).escritorios()? {
+    let escritorios = plasma_en(rutas).escritorios()?;
+    if json {
+        let lista = escritorios.iter().map(|e| {
+            let id = kde::es_nuestro(&e.plugin).then(|| kde::id_de(e)).flatten();
+            let titulo = id
+                .as_deref()
+                .and_then(|id| biblioteca.por_id(id))
+                .map(|f| f.titulo.clone());
+            (e, id, titulo)
+        });
+        imprimir_json(&wallux::json::pantallas(lista));
+        return Ok(());
+    }
+    for e in escritorios {
         let tamano = e.tamano.map_or_else(String::new, |(an, al)| {
             let forma = if al > an { "vertical" } else { "horizontal" };
             format!("{an}×{al} {forma}")
@@ -776,7 +836,7 @@ fn ajustar(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
             cambio,
         },
     )?;
-    pantallas(rutas)
+    pantallas(rutas, false)
 }
 
 /// `si`: `Some(true)` pausa, `Some(false)` sigue, `None` alterna (si alguna se mueve, pausa todas).

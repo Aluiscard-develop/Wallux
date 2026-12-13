@@ -95,6 +95,7 @@ wallux mostrar 2799397646                      # si al final no te desuscribiste
 wallux agregar ~/Imágenes/playa.jpg --etiqueta Playa   # imagen, vídeo o carpeta web a Wallux
 wallux workshop                                # abre el Workshop en Steam para suscribirte
 wallux restaurar
+wallux pantallas --json                        # fondos, playlists, pantallas y estado también en JSON
 ```
 
 ## Fondos incluidos
