@@ -1,0 +1,109 @@
+//! Perfiles de biblioteca e insignias en «Ajustes» de la ventana. Se guardan en `selector.toml`
+//! (`nucleo::selector::Preferencias`) y los usa el selector (tecla P).
+
+use std::path::PathBuf;
+
+use nucleo::Resultado;
+use nucleo::rutas::Rutas;
+use nucleo::selector::{Perfil, Preferencias};
+use slint::{ModelRc, VecModel};
+
+use crate::idioma::{tr, trf};
+use crate::interfaz::{ItemPerfil, Ventana};
+
+const NOMBRES_CARPETAS: [&str; 4] = [
+    "Steam Workshop",
+    "Mis proyectos",
+    "Incluidos",
+    "Agregados con Wallux",
+];
+
+fn resumen(rutas: &Rutas, perfil: &Perfil) -> String {
+    let carpetas: Vec<&str> = NOMBRES_CARPETAS
+        .into_iter()
+        .zip(rutas.carpetas_de_fondos())
+        .filter(|(_, c)| perfil.ocultar_carpetas.contains(c))
+        .map(|(n, _)| tr(n))
+        .collect();
+    let mut partes = Vec::new();
+    if !carpetas.is_empty() {
+        partes.push(trf("esconde {}", &[&carpetas.join(", ")]));
+    }
+    if !perfil.ocultar_etiquetas.is_empty() {
+        let etiquetas: Vec<&str> = perfil
+            .ocultar_etiquetas
+            .iter()
+            .map(String::as_str)
+            .collect();
+        partes.push(trf("sin las etiquetas {}", &[&etiquetas.join(", ")]));
+    }
+    if partes.is_empty() {
+        tr("muestra todo").to_owned()
+    } else {
+        partes.join(" · ")
+    }
+}
+
+pub(crate) fn pintar(ui: &Ventana, rutas: &Rutas) {
+    let p = Preferencias::leer(&rutas.selector()).unwrap_or_default();
+    let activo = p.perfil().map(|a| a.nombre.clone());
+    let filas: Vec<ItemPerfil> = p
+        .perfiles
+        .iter()
+        .map(|perfil| ItemPerfil {
+            nombre: perfil.nombre.as_str().into(),
+            resumen: resumen(rutas, perfil).into(),
+            activo: activo.as_deref() == Some(perfil.nombre.as_str()),
+        })
+        .collect();
+    ui.set_perfiles(ModelRc::new(VecModel::from(filas)));
+    ui.set_insignias(!p.sin_insignias);
+}
+
+pub(crate) fn crear(
+    rutas: &Rutas,
+    nombre: &str,
+    carpetas: [bool; 4],
+    etiquetas: &str,
+) -> Resultado<String> {
+    let ruta = rutas.selector();
+    let mut p = Preferencias::leer(&ruta)?;
+    let ocultar_carpetas = carpetas
+        .into_iter()
+        .zip(rutas.carpetas_de_fondos())
+        .filter(|(si, _)| *si)
+        .map(|(_, c)| c)
+        .collect::<std::collections::BTreeSet<PathBuf>>();
+    let ocultar_etiquetas = etiquetas
+        .split(',')
+        .map(str::trim)
+        .filter(|e| !e.is_empty())
+        .map(str::to_owned)
+        .collect();
+    p.guardar_perfil(Perfil {
+        nombre: nombre.to_owned(),
+        ocultar_carpetas,
+        ocultar_etiquetas,
+    })?;
+    p.guardar(&ruta)?;
+    Ok(trf(
+        "Perfil «{}» guardado. En el selector, P cambia de perfil.",
+        &[&nombre.trim()],
+    ))
+}
+
+pub(crate) fn borrar(rutas: &Rutas, nombre: &str) -> Resultado<String> {
+    let ruta = rutas.selector();
+    let mut p = Preferencias::leer(&ruta)?;
+    p.borrar_perfil(nombre);
+    p.guardar(&ruta)?;
+    Ok(trf("Perfil «{}» borrado.", &[&nombre]))
+}
+
+pub(crate) fn insignias(rutas: &Rutas, mostrar: bool) -> Resultado<String> {
+    let ruta = rutas.selector();
+    let mut p = Preferencias::leer(&ruta)?;
+    p.sin_insignias = !mostrar;
+    p.guardar(&ruta)?;
+    Ok(String::new())
+}

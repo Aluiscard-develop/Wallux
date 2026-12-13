@@ -1,13 +1,15 @@
 //! Lo que el selector a pantalla completa recuerda (favoritos, fondos puestos hace poco, modo y
 //! orden) y cómo arma la vista: filtrar por texto, tipo y favoritos, y ordenar.
 
-use std::collections::BTreeSet;
-use std::path::Path;
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
 
 use crate::filtro::Filtro;
+use crate::metadatos::{Familia, Forma, Metadatos};
 use crate::we::{Biblioteca, Fondo, Tipo};
 use crate::{Error, Resultado, escribir_atomico};
 
@@ -80,7 +82,7 @@ impl Modo {
     /// El siguiente (`paso` > 0) o el anterior, dando la vuelta.
     #[must_use]
     pub fn mover(self, paso: i32) -> Self {
-        mover_en(&Self::TODOS, self, paso)
+        mover_en(&Self::TODOS, &self, paso)
     }
 }
 
@@ -130,7 +132,7 @@ impl Entrada {
 
     #[must_use]
     pub fn mover(self, paso: i32) -> Self {
-        mover_en(&Self::TODAS, self, paso)
+        mover_en(&Self::TODAS, &self, paso)
     }
 
     /// La animación que toca ahora (`Azar` elige una distinta de `anterior`); número de 0 a 5
@@ -186,7 +188,7 @@ impl AlPoner {
 
     #[must_use]
     pub fn mover(self, paso: i32) -> Self {
-        mover_en(&Self::TODAS, self, paso)
+        mover_en(&Self::TODAS, &self, paso)
     }
 
     /// `None` si no hay animación; si no, como [`Entrada::elegir`]: número de 0 a 4 en el orden
@@ -232,15 +234,30 @@ pub enum Orden {
     /// Por el tono que domina la vista previa, como un arcoíris; los casi grises al final, de
     /// claro a oscuro (`tema::clave_color`).
     Color,
+    /// Más píxeles primero; los de resolución desconocida al final.
+    Resolucion,
+    /// Más contraste de luz primero.
+    Contraste,
+    /// Más colorido primero.
+    Colorido,
+    /// Menos detalle primero.
+    Minimalista,
+    /// Los que más veces se han puesto desde Wallux primero.
+    Aplicados,
 }
 
 impl Orden {
-    pub const TODOS: [Orden; 5] = [
+    pub const TODOS: [Orden; 10] = [
         Orden::Lista,
         Orden::Nombre,
         Orden::Instalados,
         Orden::Recientes,
         Orden::Color,
+        Orden::Resolucion,
+        Orden::Contraste,
+        Orden::Colorido,
+        Orden::Minimalista,
+        Orden::Aplicados,
     ];
 
     pub fn nombre(self) -> &'static str {
@@ -250,20 +267,37 @@ impl Orden {
             Orden::Instalados => "recién instalados",
             Orden::Recientes => "usados hace poco",
             Orden::Color => "color",
+            Orden::Resolucion => "mayor resolución",
+            Orden::Contraste => "contraste",
+            Orden::Colorido => "colorido",
+            Orden::Minimalista => "minimalista",
+            Orden::Aplicados => "más usados",
         }
+    }
+
+    /// Si necesita las medidas de cada fondo ([`Metadatos`]).
+    pub fn usa_metadatos(self) -> bool {
+        matches!(
+            self,
+            Orden::Color
+                | Orden::Resolucion
+                | Orden::Contraste
+                | Orden::Colorido
+                | Orden::Minimalista
+        )
     }
 
     #[must_use]
     pub fn mover(self, paso: i32) -> Self {
-        mover_en(&Self::TODOS, self, paso)
+        mover_en(&Self::TODOS, &self, paso)
     }
 }
 
-fn mover_en<T: Copy + PartialEq>(todos: &[T], actual: T, paso: i32) -> T {
+fn mover_en<T: Clone + PartialEq>(todos: &[T], actual: &T, paso: i32) -> T {
     let n = i64::try_from(todos.len()).unwrap_or(1);
-    let i = todos.iter().position(|&t| t == actual).unwrap_or(0);
+    let i = todos.iter().position(|t| t == actual).unwrap_or(0);
     let nuevo = (i64::try_from(i).unwrap_or(0) + i64::from(paso)).rem_euclid(n);
-    todos[usize::try_from(nuevo).unwrap_or(0)]
+    todos[usize::try_from(nuevo).unwrap_or(0)].clone()
 }
 
 /// Filtro de tipo que recorre Tab: todos, y luego cada tipo.
@@ -271,7 +305,7 @@ pub fn mover_tipo(actual: Option<Tipo>, paso: i32) -> Option<Tipo> {
     let opciones: Vec<Option<Tipo>> = std::iter::once(None)
         .chain(Tipo::TODOS.iter().copied().map(Some))
         .collect();
-    mover_en(&opciones, actual, paso)
+    mover_en(&opciones, &actual, paso)
 }
 
 /// Lo que el selector guarda entre usos, en `selector.toml` de la configuración de Wallux.
@@ -294,6 +328,46 @@ pub struct Preferencias {
     /// dos: también se lee de aquí al abrir la ventana.
     #[serde(default)]
     pub transparencia: u8,
+    /// Veces que se ha puesto cada fondo desde Wallux.
+    #[serde(default)]
+    pub veces: BTreeMap<String, u32>,
+    /// Perfiles de biblioteca: qué carpetas y etiquetas se esconden.
+    #[serde(default, rename = "perfil")]
+    pub perfiles: Vec<Perfil>,
+    /// Nombre del perfil en uso (`None` = todo).
+    #[serde(default)]
+    pub perfil_activo: Option<String>,
+    /// No mostrar las insignias de tipo (IMG, VID, WE, WEB) en las tarjetas.
+    #[serde(default)]
+    pub sin_insignias: bool,
+}
+
+/// Un perfil de biblioteca (como los de skwd-wall): esconde fondos de ciertas carpetas o con
+/// ciertas etiquetas en el selector y la ventana. No cambia playlists ni rotación.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Perfil {
+    pub nombre: String,
+    /// Carpetas (y lo que cuelga de ellas) que no se muestran.
+    #[serde(default)]
+    pub ocultar_carpetas: BTreeSet<PathBuf>,
+    /// Etiquetas cuyos fondos no se muestran (sin distinguir mayúsculas ni tildes).
+    #[serde(default)]
+    pub ocultar_etiquetas: BTreeSet<String>,
+}
+
+impl Perfil {
+    pub fn muestra(&self, fondo: &Fondo) -> bool {
+        !self
+            .ocultar_carpetas
+            .iter()
+            .any(|c| fondo.carpeta.starts_with(c))
+            && !fondo.etiquetas.iter().any(|e| {
+                let e = crate::filtro::normalizar(e);
+                self.ocultar_etiquetas
+                    .iter()
+                    .any(|o| crate::filtro::normalizar(o) == e)
+            })
+    }
 }
 
 /// Tope de [`Preferencias::transparencia`]: más allá el texto deja de leerse sobre el fondo.
@@ -339,22 +413,80 @@ impl Preferencias {
         self.favoritos.contains(id)
     }
 
-    /// Anota un fondo recién puesto al principio de los recientes.
+    /// Anota un fondo recién puesto al principio de los recientes y le suma una vez.
     pub fn anotar_reciente(&mut self, id: &str) {
         self.recientes.retain(|r| r != id);
         self.recientes.insert(0, id.to_owned());
         self.recientes.truncate(MAX_RECIENTES);
+        let veces = self.veces.entry(id.to_owned()).or_default();
+        *veces = veces.saturating_add(1);
+    }
+
+    pub fn veces(&self, id: &str) -> u32 {
+        self.veces.get(id).copied().unwrap_or(0)
+    }
+
+    /// El perfil en uso, si existe.
+    pub fn perfil(&self) -> Option<&Perfil> {
+        let nombre = self.perfil_activo.as_deref()?;
+        self.perfiles.iter().find(|p| p.nombre == nombre)
+    }
+
+    /// Crea (o reemplaza, si ya hay uno con ese nombre) un perfil.
+    pub fn guardar_perfil(&mut self, perfil: Perfil) -> Resultado<()> {
+        let nombre = perfil.nombre.trim();
+        if nombre.is_empty() {
+            return Err(Error::usuario("el perfil necesita un nombre"));
+        }
+        let perfil = Perfil {
+            nombre: nombre.to_owned(),
+            ..perfil
+        };
+        match self.perfiles.iter_mut().find(|p| p.nombre == perfil.nombre) {
+            Some(p) => *p = perfil,
+            None => self.perfiles.push(perfil),
+        }
+        Ok(())
+    }
+
+    /// Borra un perfil; si era el activo, vuelve a «todo».
+    pub fn borrar_perfil(&mut self, nombre: &str) -> bool {
+        let antes = self.perfiles.len();
+        self.perfiles.retain(|p| p.nombre != nombre);
+        if self.perfil_activo.as_deref() == Some(nombre) {
+            self.perfil_activo = None;
+        }
+        antes != self.perfiles.len()
+    }
+
+    /// Pasa al perfil siguiente (`paso` > 0) o anterior; «todo» va entre el último y el primero.
+    pub fn cambiar_perfil(&mut self, paso: i32) {
+        let opciones: Vec<Option<String>> = std::iter::once(None)
+            .chain(self.perfiles.iter().map(|p| Some(p.nombre.clone())))
+            .collect();
+        let actual = self.perfil().map(|p| p.nombre.clone());
+        self.perfil_activo = mover_en(&opciones, &actual, paso);
     }
 }
 
 /// Qué se ve de la lista: búsqueda, tipo, solo favoritos y orden.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Vista {
-    /// Como en [`Filtro::texto`]: título, id o etiquetas; `-palabra` excluye.
+    /// Como en [`Filtro::texto`]: título, id o etiquetas; `-palabra` excluye; admite condiciones
+    /// de metadatos ([`crate::filtro::Condicion`]).
     pub texto: String,
     pub tipo: Option<Tipo>,
     pub solo_favoritos: bool,
     pub orden: Orden,
+    pub forma: Option<Forma>,
+    pub familia: Option<Familia>,
+    /// Solo los fondos de esta carpeta (Workshop, proyectos propios, incluidos o agregados).
+    pub carpeta: Option<PathBuf>,
+    /// Etiquetas elegidas en la nube: todas (`todas_las_etiquetas`) o cualquiera.
+    pub etiquetas: Vec<String>,
+    pub todas_las_etiquetas: bool,
+    /// El perfil de biblioteca en uso.
+    pub perfil: Option<Perfil>,
 }
 
 impl Vista {
@@ -367,47 +499,95 @@ impl Vista {
         preferencias: &Preferencias,
         instalado: impl Fn(&Fondo) -> Option<SystemTime>,
     ) -> Vec<String> {
-        self.aplicar_con_color(ids, biblioteca, preferencias, instalado, |_| None)
+        self.aplicar_con(ids, biblioteca, preferencias, instalado, |_| None)
     }
 
-    /// Como `aplicar`, con la clave de color de cada fondo para `Orden::Color`
-    /// (`tema::clave_color`); los que no la tienen van al final.
-    pub fn aplicar_con_color(
+    /// Como `aplicar`, con las medidas de cada fondo para los órdenes y filtros que las usan
+    /// (color, resolución, forma…); los que no las tienen van al final o no pasan.
+    pub fn aplicar_con(
         &self,
         ids: &[String],
         biblioteca: &Biblioteca,
         preferencias: &Preferencias,
         instalado: impl Fn(&Fondo) -> Option<SystemTime>,
-        color: impl Fn(&Fondo) -> Option<u16>,
+        medidas: impl Fn(&Fondo) -> Option<Metadatos>,
     ) -> Vec<String> {
         let filtro = Filtro {
             texto: self.texto.clone(),
             tipos: self.tipo.into_iter().collect(),
             etiquetas: Vec::new(),
         };
-        let mut fondos: Vec<&Fondo> = ids
+        let elegidas: Vec<String> = self
+            .etiquetas
+            .iter()
+            .map(|e| crate::filtro::normalizar(e))
+            .collect();
+        let por_etiquetas = |f: &Fondo| {
+            if elegidas.is_empty() {
+                return true;
+            }
+            let tiene = |e: &String| {
+                f.etiquetas
+                    .iter()
+                    .any(|t| crate::filtro::normalizar(t) == *e)
+            };
+            if self.todas_las_etiquetas {
+                elegidas.iter().all(tiene)
+            } else {
+                elegidas.iter().any(tiene)
+            }
+        };
+        let mut fondos: Vec<(&Fondo, Option<Metadatos>)> = ids
             .iter()
             .filter_map(|id| biblioteca.por_id(id))
             .filter(|f| !self.solo_favoritos || preferencias.es_favorito(&f.id))
-            .filter(|f| filtro.coincide(f))
+            .filter(|f| self.perfil.as_ref().is_none_or(|p| p.muestra(f)))
+            .filter(|f| {
+                self.carpeta
+                    .as_ref()
+                    .is_none_or(|c| f.carpeta.starts_with(c))
+            })
+            .filter(|f| por_etiquetas(f))
+            .map(|f| (f, medidas(f)))
+            .filter(|(f, m)| filtro.coincide_con(f, m.as_ref()))
+            .filter(|(_, m)| {
+                self.forma
+                    .is_none_or(|forma| m.and_then(|m| m.forma()) == Some(forma))
+            })
+            .filter(|(_, m)| {
+                self.familia
+                    .is_none_or(|familia| m.is_some_and(|m| m.familia() == familia))
+            })
             .collect();
-        // `sort_by_cached_key` es estable: a igualdad queda el orden de la lista.
+        // Las ordenaciones son estables: a igualdad queda el orden de la lista. Los que no
+        // tienen medida van al final.
         match self.orden {
             Orden::Lista => {}
-            Orden::Nombre => fondos.sort_by_cached_key(|f| crate::filtro::normalizar(&f.titulo)),
-            Orden::Instalados => {
-                fondos.sort_by_cached_key(|f| std::cmp::Reverse(instalado(f)));
+            Orden::Nombre => {
+                fondos.sort_by_cached_key(|(f, _)| crate::filtro::normalizar(&f.titulo));
             }
-            Orden::Recientes => fondos.sort_by_cached_key(|f| {
+            Orden::Instalados => fondos.sort_by_cached_key(|(f, _)| Reverse(instalado(f))),
+            Orden::Recientes => fondos.sort_by_cached_key(|(f, _)| {
                 preferencias
                     .recientes
                     .iter()
                     .position(|r| *r == f.id)
                     .unwrap_or(usize::MAX)
             }),
-            Orden::Color => fondos.sort_by_cached_key(|f| color(f).unwrap_or(u16::MAX)),
+            Orden::Color => fondos.sort_by_key(|(_, m)| m.map_or(u16::MAX, |m| m.color)),
+            Orden::Resolucion => fondos.sort_by_key(|(_, m)| Reverse(m.map_or(0, |m| m.pixeles()))),
+            Orden::Contraste => {
+                fondos.sort_by_key(|(_, m)| Reverse(m.map_or(0, |m| u16::from(m.contraste) + 1)));
+            }
+            Orden::Colorido => {
+                fondos.sort_by_key(|(_, m)| Reverse(m.map_or(0, |m| u16::from(m.colorido) + 1)));
+            }
+            Orden::Minimalista => {
+                fondos.sort_by_key(|(_, m)| m.map_or(u16::MAX, |m| u16::from(m.detalle)));
+            }
+            Orden::Aplicados => fondos.sort_by_key(|(f, _)| Reverse(preferencias.veces(&f.id))),
         }
-        fondos.into_iter().map(|f| f.id.clone()).collect()
+        fondos.into_iter().map(|(f, _)| f.id.clone()).collect()
     }
 }
 
@@ -532,8 +712,14 @@ mod pruebas {
             "4" => Some(410),
             _ => None,
         };
+        let medidas = |f: &Fondo| {
+            clave(f).map(|color| Metadatos {
+                color,
+                ..Metadatos::default()
+            })
+        };
         assert_eq!(
-            color.aplicar_con_color(&lista, &b, &p, fecha, clave),
+            color.aplicar_con(&lista, &b, &p, fecha, medidas),
             ids(&["2", "1", "4", "3"])
         );
         assert_eq!(color.aplicar(&lista, &b, &p, fecha), lista);
@@ -596,9 +782,9 @@ mod pruebas {
         assert!(Modo::Panal.es_cuadricula() && !Modo::Rueda.es_cuadricula());
         assert_eq!(Entrada::Acercar.mover(1), Entrada::Azar);
         assert_eq!(AlPoner::Ninguna.mover(-1), AlPoner::Persiana);
-        assert_eq!(Orden::Lista.mover(-1), Orden::Color);
+        assert_eq!(Orden::Lista.mover(-1), Orden::Aplicados);
         assert_eq!(Orden::Recientes.mover(1), Orden::Color);
-        assert_eq!(Orden::Color.mover(1), Orden::Lista);
+        assert_eq!(Orden::Aplicados.mover(1), Orden::Lista);
         assert_eq!(mover_tipo(None, 1), Some(Tipo::Scene));
         assert_eq!(mover_tipo(None, -1), Some(Tipo::Web));
         assert_eq!(mover_tipo(Some(Tipo::Web), 1), None);
@@ -631,5 +817,155 @@ mod pruebas {
         p.guardar(&ruta).unwrap();
         assert_eq!(Preferencias::leer(&ruta).unwrap(), p);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn ordenes_y_filtros_con_medidas() {
+        let b = biblioteca();
+        let lista = ids(&["1", "2", "3", "4"]);
+        let mut p = Preferencias::default();
+        let medidas = |f: &Fondo| match f.id.as_str() {
+            "1" => Some(Metadatos {
+                ancho: 3840,
+                alto: 2160,
+                color: 220,
+                contraste: 90,
+                colorido: 10,
+                detalle: 80,
+                ..Metadatos::default()
+            }),
+            "2" => Some(Metadatos {
+                ancho: 1080,
+                alto: 1920,
+                color: 100,
+                contraste: 20,
+                colorido: 200,
+                detalle: 5,
+                ..Metadatos::default()
+            }),
+            "4" => Some(Metadatos {
+                ancho: 1920,
+                alto: 1080,
+                color: 5,
+                contraste: 50,
+                colorido: 60,
+                detalle: 30,
+                ..Metadatos::default()
+            }),
+            _ => None,
+        };
+        let ver = |v: &Vista, p: &Preferencias| v.aplicar_con(&lista, &b, p, |_| None, medidas);
+        let orden = |o| Vista {
+            orden: o,
+            ..Vista::default()
+        };
+        assert_eq!(
+            ver(&orden(Orden::Resolucion), &p),
+            ids(&["1", "2", "4", "3"])
+        );
+        assert_eq!(
+            ver(&orden(Orden::Contraste), &p),
+            ids(&["1", "4", "2", "3"])
+        );
+        assert_eq!(ver(&orden(Orden::Colorido), &p), ids(&["2", "4", "1", "3"]));
+        assert_eq!(
+            ver(&orden(Orden::Minimalista), &p),
+            ids(&["2", "4", "1", "3"])
+        );
+        p.anotar_reciente("4");
+        p.anotar_reciente("3");
+        p.anotar_reciente("4");
+        assert_eq!(p.veces("4"), 2);
+        assert_eq!(
+            ver(&orden(Orden::Aplicados), &p),
+            ids(&["4", "3", "1", "2"])
+        );
+
+        let anchas = Vista {
+            forma: Some(Forma::Ancha),
+            ..Vista::default()
+        };
+        assert_eq!(ver(&anchas, &p), ids(&["1", "4"]));
+        let verdes = Vista {
+            familia: Some(Familia::Verde),
+            ..Vista::default()
+        };
+        assert_eq!(ver(&verdes, &p), ids(&["2"]));
+        let busqueda = Vista {
+            texto: "ancho:>=1920 -color:rojo".into(),
+            ..Vista::default()
+        };
+        assert_eq!(ver(&busqueda, &p), ids(&["1"]));
+
+        let cualquiera = Vista {
+            etiquetas: vec!["anime".into(), "cyberpunk".into()],
+            ..Vista::default()
+        };
+        assert_eq!(ver(&cualquiera, &p), ids(&["1", "2", "4"]));
+        let todas = Vista {
+            todas_las_etiquetas: true,
+            ..cualquiera
+        };
+        assert!(ver(&todas, &p).is_empty());
+        let carpeta = Vista {
+            carpeta: Some(PathBuf::from("/otra")),
+            ..Vista::default()
+        };
+        assert!(ver(&carpeta, &p).is_empty());
+    }
+
+    #[test]
+    fn perfiles_esconden_y_se_recorren() {
+        let b = biblioteca();
+        let lista = ids(&["1", "2", "3", "4"]);
+        let mut p = Preferencias {
+            perfiles: vec![
+                Perfil {
+                    nombre: "Sin anime".into(),
+                    ocultar_etiquetas: ["ANIME".to_owned()].into(),
+                    ..Perfil::default()
+                },
+                Perfil {
+                    nombre: "Nada".into(),
+                    ocultar_carpetas: [PathBuf::from("/w")].into(),
+                    ..Perfil::default()
+                },
+            ],
+            ..Preferencias::default()
+        };
+        assert!(p.perfil().is_none());
+        p.cambiar_perfil(1);
+        assert_eq!(p.perfil().unwrap().nombre, "Sin anime");
+        let vista = Vista {
+            perfil: p.perfil().cloned(),
+            ..Vista::default()
+        };
+        assert_eq!(vista.aplicar(&lista, &b, &p, |_| None), ids(&["1", "3"]));
+        p.cambiar_perfil(1);
+        let vista = Vista {
+            perfil: p.perfil().cloned(),
+            ..Vista::default()
+        };
+        assert!(vista.aplicar(&lista, &b, &p, |_| None).is_empty());
+        p.cambiar_perfil(1);
+        assert!(p.perfil().is_none());
+        p.cambiar_perfil(-1);
+        assert_eq!(p.perfil().unwrap().nombre, "Nada");
+
+        let texto = toml::to_string_pretty(&p).unwrap();
+        let releido: Preferencias = toml::from_str(&texto).unwrap();
+        assert_eq!(releido, p);
+
+        assert!(p.guardar_perfil(Perfil::default()).is_err());
+        p.guardar_perfil(Perfil {
+            nombre: " Nada ".into(),
+            ..Perfil::default()
+        })
+        .unwrap();
+        assert_eq!(p.perfiles.len(), 2);
+        assert!(p.perfiles[1].ocultar_carpetas.is_empty());
+        assert!(p.borrar_perfil("Nada"));
+        assert!(p.perfil().is_none() && p.perfil_activo.is_none());
+        assert!(!p.borrar_perfil("Nada"));
     }
 }

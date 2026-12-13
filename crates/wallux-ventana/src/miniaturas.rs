@@ -183,6 +183,38 @@ pub fn en_cache(cache: &Path, id: &str, vista_previa: &Path) -> Option<RgbaImage
         .map(|i| i.to_rgba8())
 }
 
+/// Borra las miniaturas de un fondo en todas las formas, para que se vuelvan a generar.
+pub fn olvidar(cache: &Path, id: &str) -> usize {
+    let prefijo = format!("{id}-");
+    let mut borradas = 0;
+    let formas = [
+        Forma::Cuadrada,
+        Forma::Inclinada,
+        Forma::Plana,
+        Forma::Hexagono,
+        Forma::Triangulo,
+    ];
+    for forma in formas {
+        let Ok(entradas) = std::fs::read_dir(forma.cache(cache)) else {
+            continue;
+        };
+        for entrada in entradas.flatten() {
+            let nombre = entrada.file_name();
+            let nombre = nombre.to_string_lossy();
+            if nombre.starts_with(&prefijo)
+                && nombre[prefijo.len()..]
+                    .trim_end_matches(".png")
+                    .bytes()
+                    .all(|b| b.is_ascii_digit())
+                && std::fs::remove_file(entrada.path()).is_ok()
+            {
+                borradas += 1;
+            }
+        }
+    }
+    borradas
+}
+
 /// Carpeta de la caché de tarjetas inclinadas, aparte para que la limpieza de una no borre la otra.
 pub fn cache_inclinadas(cache: &Path) -> PathBuf {
     cache.join("inclinadas")

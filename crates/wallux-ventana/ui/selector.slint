@@ -4,8 +4,20 @@ export struct Carta {
     id: string,
     titulo: string,
     tipo: string,
+    // Insignia corta del tipo (IMG, VID, WE, WEB) en la esquina de la tarjeta.
+    insignia: string,
     favorito: bool,
     miniatura: image,
+}
+
+// Una etiqueta del panel de etiquetas (tecla E).
+export struct Etiqueta {
+    nombre: string,
+    cuenta: int,
+    // Elegida para filtrar.
+    elegida: bool,
+    // La tiene el fondo elegido como etiqueta propia (se puede quitar).
+    propia: bool,
 }
 
 component Pastilla inherits Rectangle {
@@ -29,10 +41,27 @@ component Estrella inherits Text {
     font-size: 22px;
 }
 
-// Reverso de la tarjeta: los datos del fondo elegido.
+// Insignia del tipo de fondo.
+component Insignia inherits Rectangle {
+    in property <string> texto;
+    border-radius: 4px;
+    background: #000000c0;
+    height: t.preferred-height + 4px;
+    width: t.preferred-width + 10px;
+    t := Text {
+        text: root.texto;
+        color: #ffffffe0;
+        font-size: 11px;
+        font-weight: 700;
+    }
+}
+
+// Reverso de la tarjeta: los datos del fondo elegido y sus acciones (↑ ↓ y Enter).
 component Detalles inherits Rectangle {
     in property <string> titulo;
     in property <string> texto;
+    in property <[string]> acciones;
+    in property <int> accion;
     background: #12151cf0;
     border-radius: 14px;
     border-width: 2px;
@@ -54,6 +83,18 @@ component Detalles inherits Rectangle {
             font-size: 15px;
             wrap: word-wrap;
             vertical-stretch: 1;
+        }
+        for a[i] in root.acciones: Rectangle {
+            height: 26px;
+            border-radius: 6px;
+            background: i == root.accion ? #ffffff30 : transparent;
+            Text {
+                x: 10px;
+                text: (i == root.accion ? "▸ " : "   ") + a;
+                color: i == root.accion ? white : #c0c6d2;
+                font-size: 14px;
+                vertical-alignment: center;
+            }
         }
     }
 }
@@ -81,6 +122,7 @@ component Tarjeta inherits Rectangle {
     in property <length> radio: 12px;
     // false: la imagen ya viene recortada en su forma (inclinada, hexágono) y no se recorta aquí.
     in property <bool> recortar: true;
+    in property <string> insignia;
     // Con la imagen hecha de dos mitades (los triángulos): 0 la de arriba, 1 la de abajo; -1 entera.
     in property <int> mitad: -1;
     in property <bool> estrella: true;
@@ -197,6 +239,11 @@ component Tarjeta inherits Rectangle {
             border-color: #ffffffe8;
         }
         @children
+        if root.insignia != "" && self.width > 90px: Insignia {
+            x: 8px;
+            y: parent.height - self.height - 8px;
+            texto: root.insignia;
+        }
         if root.estrella && root.favorito: Estrella {
             x: parent.width - self.width - 10px;
             y: 6px;
@@ -233,9 +280,17 @@ export component Selector inherits Window {
     out property <bool> cuadricula: root.modo == 1 || root.modo == 5 || root.modo == 7;
     // Tipo, orden y favoritos activos, para la pastilla de arriba.
     in property <string> filtros;
-    // Reverso de la tarjeta elegida (Espacio).
+    // Reverso de la tarjeta elegida (Espacio), con sus acciones.
     in property <bool> volteada;
     in property <string> detalles;
+    in property <[string]> acciones;
+    in-out property <int> accion;
+    in property <bool> insignias: true;
+    // Panel de etiquetas (E): la lista filtrada por lo escrito, la marcada y si se piden todas.
+    in-out property <bool> etiquetando;
+    in property <[Etiqueta]> etiquetas;
+    in-out property <int> etiqueta-actual;
+    in property <bool> todas-etiquetas;
     // Escribiendo una búsqueda (se abre con /).
     in-out property <bool> buscando;
     out property <string> busqueda: campo.text;
@@ -266,6 +321,21 @@ export component Selector inherits Window {
     callback tema(bool);
     // Cambiaron las columnas o filas a la vista: hay que cargar más (o menos) imágenes.
     callback medir();
+    // Filtros de forma (S), color (C), carpeta (O) y perfil (P).
+    callback cambiar-forma(int);
+    callback cambiar-color(int);
+    callback cambiar-carpeta(int);
+    callback cambiar-perfil(int);
+    // Acción del reverso.
+    callback accionar(int);
+    // Panel de etiquetas.
+    callback abrir-etiquetas();
+    callback filtrar-etiquetas(string);
+    callback alternar-etiqueta(int);
+    callback cambiar-coincidencia();
+    // Añade la etiqueta escrita al elegido (o, con true, a todos los de la vista).
+    callback anadir-etiqueta(string, bool);
+    callback quitar-etiqueta(int);
 
     property <length> ancho-grande: min(root.width * 0.46, root.height * 1.1, 860px);
     property <length> alto-grande: self.ancho-grande * 9 / 16;
@@ -414,6 +484,7 @@ export component Selector inherits Window {
                 imagen: self.grande ? (root.hay-vivo ? root.vivo-carta : root.carta-grande) : c.miniatura;
                 elegida: self.grande;
                 favorito: c.favorito;
+                insignia: root.insignias ? c.insignia : "";
                 estilo: root.estilo-entrada;
                 t: root.entrada;
                 orden: self.dist;
@@ -451,6 +522,8 @@ export component Selector inherits Window {
                     animate opacity, width { duration: 200ms; easing: ease-out; }
                     titulo: c.titulo;
                     texto: root.detalles;
+                    acciones: root.acciones;
+                    accion: root.accion;
                 }
             }
         }
@@ -470,6 +543,7 @@ export component Selector inherits Window {
                 estrella: false;
                 elegida: self.sel;
                 favorito: c.favorito;
+                insignia: root.insignias ? c.insignia : "";
                 estilo: root.estilo-entrada;
                 t: root.entrada;
                 orden: (self.fila - root.primera-fila) + self.columna * 0.5;
@@ -550,6 +624,7 @@ export component Selector inherits Window {
                 imagen: i == root.actual && root.elegida-imagen.width > 0 ? root.elegida-imagen : c.miniatura;
                 elegida: i == root.actual;
                 favorito: c.favorito;
+                insignia: root.insignias ? c.insignia : "";
                 estilo: root.estilo-entrada;
                 t: root.entrada;
                 orden: self.dist;
@@ -588,6 +663,7 @@ export component Selector inherits Window {
                 imagen: i == root.actual && root.elegida-imagen.width > 0 ? root.elegida-imagen : c.miniatura;
                 elegida: i == root.actual;
                 favorito: c.favorito;
+                insignia: root.insignias ? c.insignia : "";
                 estilo: root.estilo-entrada;
                 t: root.entrada;
                 orden: self.dist;
@@ -623,6 +699,7 @@ export component Selector inherits Window {
                 imagen: i == root.actual && root.elegida-imagen.width > 0 ? root.elegida-imagen : c.miniatura;
                 elegida: i == root.actual;
                 favorito: c.favorito;
+                insignia: root.insignias ? c.insignia : "";
                 estilo: root.estilo-entrada;
                 t: root.entrada;
                 orden: self.dist;
@@ -656,6 +733,7 @@ export component Selector inherits Window {
                 imagen: c.miniatura;
                 elegida: self.sel;
                 favorito: c.favorito;
+                insignia: root.insignias ? c.insignia : "";
                 estilo: root.estilo-entrada;
                 t: root.entrada;
                 orden: (self.fila - root.primera-fila) + self.columna * 0.5;
@@ -705,6 +783,7 @@ export component Selector inherits Window {
                 imagen: c.miniatura;
                 elegida: self.sel;
                 favorito: c.favorito;
+                insignia: root.insignias ? c.insignia : "";
                 estrella: false;
                 estilo: root.estilo-entrada;
                 t: root.entrada;
@@ -755,6 +834,7 @@ export component Selector inherits Window {
                 imagen: self.abierta && root.elegida-imagen.width > 0 ? root.elegida-imagen : c.miniatura;
                 elegida: self.abierta;
                 favorito: c.favorito;
+                insignia: root.insignias ? c.insignia : "";
                 estrella: self.abierta;
                 estilo: root.estilo-entrada;
                 t: root.entrada;
@@ -790,6 +870,7 @@ export component Selector inherits Window {
                 imagen: i == root.actual && root.elegida-imagen.width > 0 ? root.elegida-imagen : c.miniatura;
                 elegida: i == root.actual;
                 favorito: c.favorito;
+                insignia: root.insignias ? c.insignia : "";
                 estilo: root.estilo-entrada;
                 t: root.entrada;
                 orden: abs(self.rel);
@@ -807,7 +888,7 @@ export component Selector inherits Window {
         // Reverso de la elegida en los modos sin tarjeta grande inclinada.
         if root.modo != 0 && root.cartas.length > 0: Detalles {
             width: min(root.width - 80px, 640px) * (root.volteada ? 1 : 0.85);
-            height: min(root.height - 200px, 420px) * (root.volteada ? 1 : 0.85);
+            height: min(root.height - 160px, 560px) * (root.volteada ? 1 : 0.85);
             visible: self.opacity > 0.01;
             opacity: root.volteada ? 1 : 0;
             animate opacity, width, height { duration: 200ms; easing: ease-out; }
@@ -816,6 +897,84 @@ export component Selector inherits Window {
             z: 1000;
             titulo: root.cartas[root.actual].titulo;
             texto: root.detalles;
+            acciones: root.acciones;
+            accion: root.accion;
+        }
+
+        // Panel de etiquetas (E): escribir filtra la lista y Enter añade la etiqueta al elegido.
+        if root.etiquetando: Rectangle {
+            property <int> por-pagina: max(1, Math.floor((self.height - 150px) / 30px));
+            property <int> primera: max(0, min(root.etiqueta-actual - Math.floor(self.por-pagina / 2), root.etiquetas.length - self.por-pagina));
+            width: min(root.width - 80px, 560px);
+            height: min(root.height - 120px, 640px);
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            z: 1100;
+            background: #12151cf4;
+            border-radius: 14px;
+            border-width: 2px;
+            border-color: #ffffff60;
+            clip: true;
+            Text {
+                x: 24px;
+                y: 18px;
+                text: @tr("Etiquetas") + "  ·  " + (root.todas-etiquetas ? @tr("con todas las elegidas") : @tr("con cualquiera de las elegidas"));
+                color: white;
+                font-size: 20px;
+                font-weight: 700;
+            }
+            Rectangle {
+                x: 24px;
+                y: 56px;
+                width: parent.width - 48px;
+                height: 34px;
+                border-radius: 8px;
+                background: #ffffffe0;
+                Text {
+                    x: 12px;
+                    visible: campo-etiqueta.text == "";
+                    text: @tr("Escribe para buscar o crear una etiqueta…");
+                    color: #0b0d1280;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                    height: 100%;
+                }
+            }
+            for e[i] in root.etiquetas: Rectangle {
+                property <int> fila: i - parent.primera;
+                visible: self.fila >= 0 && self.fila < parent.por-pagina;
+                x: 24px;
+                y: 102px + self.fila * 30px;
+                width: parent.width - 48px;
+                height: 28px;
+                border-radius: 6px;
+                background: i == root.etiqueta-actual ? #ffffff30 : transparent;
+                Text {
+                    x: 10px;
+                    height: 100%;
+                    vertical-alignment: center;
+                    text: (e.elegida ? "☑ " : "☐ ") + e.nombre + (e.propia ? "  ✎" : "");
+                    color: e.elegida ? #ffd54a : white;
+                    font-size: 14px;
+                }
+                Text {
+                    x: parent.width - self.width - 10px;
+                    height: 100%;
+                    vertical-alignment: center;
+                    text: e.cuenta;
+                    color: #c0c6d2;
+                    font-size: 13px;
+                }
+            }
+            Text {
+                x: 24px;
+                y: parent.height - 40px;
+                width: parent.width - 48px;
+                text: @tr("↑ ↓ elegir  ·  Enter: filtrar por ella, o añadir lo escrito al fondo  ·  Ctrl+E: añadirla a todos los de la vista  ·  Ctrl+X: quitar ✎ del fondo  ·  Tab: todas/cualquiera  ·  Esc: cerrar");
+                color: #c0c6d2;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
         }
 
         // Lista, filtros y pantalla, arriba.
@@ -849,8 +1008,8 @@ export component Selector inherits Window {
             y: root.pie + (root.buscando || campo.text != "" ? 96px : 48px);
             tamano: 12px;
             texto: root.mensaje != "" ? root.mensaje
-                : root.buscando ? @tr("Escribe título o etiqueta; -palabra excluye   ·   Enter: listo   ·   Esc: borrar")
-                : @tr("← → ↑ ↓ elegir   ·   Ctrl+↑ ↓ lista   ·   Enter: esta pantalla   ·   Mayús+Enter: todas   ·   Esc: cerrar\n/ buscar   ·   Tab tipo   ·   Alt+← → orden   ·   R azar   ·   F favorito   ·   Mayús+F solo favoritos   ·   Espacio detalles\nM modo   ·   A animación al abrir   ·   Mayús+A animación al poner   ·   T colores (Mayús+T: claros)");
+                : root.buscando ? @tr("Título o etiqueta; -palabra excluye; a|b cualquiera; ancho:1920..3840  duracion:<30s  tamano:>=10MiB  color:azul  forma:alto   ·   Enter: listo   ·   Esc: borrar")
+                : @tr("← → ↑ ↓ elegir   ·   Ctrl+↑ ↓ lista   ·   Enter: esta pantalla   ·   Mayús+Enter: todas   ·   Esc: cerrar\n/ buscar   ·   Tab tipo   ·   Alt+← → orden   ·   R azar   ·   F favorito   ·   Mayús+F solo favoritos   ·   Espacio detalles\nM modo   ·   A animación al abrir   ·   Mayús+A animación al poner   ·   T colores (Mayús+T: claros)\nS forma   ·   C color   ·   O carpeta   ·   P perfil   ·   E etiquetas");
         }
     }
 
@@ -989,6 +1148,28 @@ export component Selector inherits Window {
                 }
             }
         }
+        // Campo del panel de etiquetas: se dibuja encima de su caja del panel.
+        campo-etiqueta := TextInput {
+            x: (root.width - min(root.width - 80px, 560px)) / 2 + 36px - foco-teclas.x;
+            y: (root.height - min(root.height - 120px, 640px)) / 2 + 56px - foco-teclas.y;
+            width: min(root.width - 80px, 560px) - 72px;
+            height: 34px;
+            visible: root.etiquetando;
+            enabled: root.etiquetando;
+            vertical-alignment: center;
+            color: #0b0d12;
+            font-size: 14px;
+            edited => { root.filtrar-etiquetas(self.text); }
+            accepted => {
+                if self.text == "" {
+                    root.alternar-etiqueta(root.etiqueta-actual);
+                } else {
+                    root.anadir-etiqueta(self.text, false);
+                    self.text = "";
+                    root.filtrar-etiquetas("");
+                }
+            }
+        }
         key-pressed(e) => {
             // Mientras se pone el fondo no se atiende nada más.
             if root.poniendo {
@@ -1005,9 +1186,36 @@ export component Selector inherits Window {
                 }
                 return reject;
             }
+            if root.etiquetando {
+                if e.text == Key.Escape {
+                    campo-etiqueta.text = "";
+                    root.etiquetando = false;
+                    foco-teclas.focus();
+                    return accept;
+                }
+                if e.text == Key.UpArrow { root.etiqueta-actual = max(0, root.etiqueta-actual - 1); return accept; }
+                if e.text == Key.DownArrow { root.etiqueta-actual = min(root.etiquetas.length - 1, root.etiqueta-actual + 1); return accept; }
+                if e.text == Key.Tab || e.text == Key.Backtab { root.cambiar-coincidencia(); return accept; }
+                if e.modifiers.control && (e.text == "e" || e.text == "E") {
+                    if campo-etiqueta.text != "" {
+                        root.anadir-etiqueta(campo-etiqueta.text, true);
+                        campo-etiqueta.text = "";
+                        root.filtrar-etiquetas("");
+                    }
+                    return accept;
+                }
+                if e.modifiers.control && (e.text == "x" || e.text == "X") { root.quitar-etiqueta(root.etiqueta-actual); return accept; }
+                return reject;
+            }
             if e.text == Key.Escape {
                 if root.volteada { root.voltear(); } else { root.cerrar(); }
                 return accept;
+            }
+            // Con la tarjeta volteada, ↑ ↓ y Enter eligen y hacen una acción del reverso.
+            if root.volteada && root.acciones.length > 0 {
+                if e.text == Key.UpArrow { root.accion = max(0, root.accion - 1); return accept; }
+                if e.text == Key.DownArrow { root.accion = min(root.acciones.length - 1, root.accion + 1); return accept; }
+                if e.text == Key.Return { root.accionar(root.accion); return accept; }
             }
             if e.modifiers.control && e.text == Key.UpArrow { root.cambiar-lista(-1); return accept; }
             if e.modifiers.control && e.text == Key.DownArrow { root.cambiar-lista(1); return accept; }
@@ -1044,6 +1252,20 @@ export component Selector inherits Window {
             if e.text == "m" { root.cambiar-modo(1); return accept; }
             if e.text == "M" { root.cambiar-modo(-1); return accept; }
             if e.text == "a" { root.cambiar-entrada(1); return accept; }
+            if e.text == "s" { root.cambiar-forma(1); return accept; }
+            if e.text == "S" { root.cambiar-forma(-1); return accept; }
+            if e.text == "c" { root.cambiar-color(1); return accept; }
+            if e.text == "C" { root.cambiar-color(-1); return accept; }
+            if e.text == "o" { root.cambiar-carpeta(1); return accept; }
+            if e.text == "O" { root.cambiar-carpeta(-1); return accept; }
+            if e.text == "p" { root.cambiar-perfil(1); return accept; }
+            if e.text == "P" { root.cambiar-perfil(-1); return accept; }
+            if e.text == "e" || e.text == "E" {
+                root.abrir-etiquetas();
+                root.etiquetando = true;
+                campo-etiqueta.focus();
+                return accept;
+            }
             if e.text == "A" { root.cambiar-al-poner(1); return accept; }
             reject
         }

@@ -1,5 +1,5 @@
 import { Button, LineEdit, ComboBox, SpinBox, ListView, Palette, ScrollView, CheckBox, Switch, Slider } from "std-widgets.slint";
-export { Selector, Carta } from "selector.slint";
+export { Selector, Carta, Etiqueta } from "selector.slint";
 
 export struct Tarjeta {
     id: string,
@@ -245,6 +245,13 @@ component TarjetaPantalla inherits Rectangle {
             }
         }
     }
+}
+
+// Un perfil de biblioteca en Ajustes: su nombre y qué esconde.
+export struct ItemPerfil {
+    nombre: string,
+    resumen: string,
+    activo: bool,
 }
 
 export struct ItemPlaylist {
@@ -564,6 +571,12 @@ export component Ventana inherits Window {
     in property <int> transparencia;
     in property <float> opacidad: 1.0;
     callback cambiar-transparencia(int);
+    // Perfiles de biblioteca (los usa el selector con P) e insignias de tipo.
+    in property <[ItemPerfil]> perfiles;
+    in property <bool> insignias: true;
+    callback crear-perfil(string /* nombre */, bool, bool, bool, bool /* carpetas */, string /* etiquetas */);
+    callback borrar-perfil(string);
+    callback cambiar-insignias(bool);
 
     callback buscar(string);
     callback filtrar-tipo(int);
@@ -886,6 +899,85 @@ export component Ventana inherits Window {
                     }
                     Apoyo {
                         text: @tr("Abre el selector de fondos a pantalla completa desde cualquier sitio.");
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: @tr("Insignias");
+                            width: root.etiqueta-ajuste;
+                            vertical-alignment: center;
+                            color: Palette.foreground;
+                        }
+                        Switch {
+                            text: @tr("Mostrar el tipo (IMG, VID, WE, WEB) en las tarjetas");
+                            checked: root.insignias;
+                            toggled => { root.cambiar-insignias(self.checked); }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+
+                    TituloGrupo { text: @tr("Perfiles de biblioteca"); }
+                    Apoyo {
+                        text: @tr("Un perfil esconde carpetas o etiquetas en el selector (tecla P para cambiar de perfil). No toca playlists ni la rotación.");
+                    }
+                    for p in root.perfiles: HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: (p.activo ? "● " : "") + p.nombre;
+                            width: root.etiqueta-ajuste;
+                            vertical-alignment: center;
+                            font-weight: 600;
+                            color: Palette.foreground;
+                        }
+                        Text {
+                            text: p.resumen;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                            color: Palette.foreground.transparentize(0.3);
+                        }
+                        Button {
+                            text: @tr("Borrar");
+                            accessible-label: @tr("Borrar perfil") + " " + p.nombre;
+                            clicked => { root.borrar-perfil(p.nombre); }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        nombre-perfil := LineEdit {
+                            width: root.etiqueta-ajuste;
+                            placeholder-text: @tr("Nombre del perfil");
+                            accessible-label: @tr("Nombre del perfil");
+                        }
+                        etiquetas-perfil := LineEdit {
+                            horizontal-stretch: 1;
+                            placeholder-text: @tr("Etiquetas que esconde, separadas por comas");
+                            accessible-label: @tr("Etiquetas que esconde el perfil");
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Text {
+                            text: @tr("Esconder");
+                            width: root.etiqueta-ajuste;
+                            vertical-alignment: center;
+                            color: Palette.foreground;
+                        }
+                        oculta-workshop := CheckBox { text: "Steam Workshop"; }
+                        oculta-propios := CheckBox { text: @tr("Mis proyectos"); }
+                        oculta-incluidos := CheckBox { text: @tr("Incluidos"); }
+                        oculta-agregados := CheckBox { text: @tr("Agregados con Wallux"); }
+                        Button {
+                            text: @tr("Crear perfil");
+                            enabled: nombre-perfil.text != "";
+                            clicked => {
+                                root.crear-perfil(nombre-perfil.text, oculta-workshop.checked, oculta-propios.checked,
+                                    oculta-incluidos.checked, oculta-agregados.checked, etiquetas-perfil.text);
+                                nombre-perfil.text = "";
+                                etiquetas-perfil.text = "";
+                            }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
                     }
 
                     TituloGrupo {

@@ -2,12 +2,15 @@
 //! rotador es otro proceso.
 
 mod ajustes;
-mod color;
 mod en_linea;
+mod escritorio;
 pub mod idioma;
+mod medidas;
 mod miniaturas;
+mod perfiles;
 mod selector;
 pub mod tema;
+mod vigilar;
 mod vivo;
 
 pub use selector::{OpcionesSelector, montar_selector};
@@ -41,7 +44,8 @@ mod interfaz {
     slint::include_modules!();
 }
 pub use interfaz::{
-    Carta, ItemPantalla, ItemPlaylist, ItemPropiedad, Selector, Tarjeta, TarjetaWallhaven, Ventana,
+    Carta, Etiqueta, ItemPantalla, ItemPerfil, ItemPlaylist, ItemPropiedad, Selector, Tarjeta,
+    TarjetaWallhaven, Ventana,
 };
 
 /// Si la ventana se abrió con un renderizador que deja ver lo de detrás. El de software (el de
@@ -570,6 +574,37 @@ fn cargar_miniaturas(ui: &Ventana, pendientes: Vec<(String, PathBuf)>, cache: Pa
         });
 }
 
+/// La biblioteca cambió en disco: se relee, se repinta y se generan las miniaturas nuevas.
+fn biblioteca_cambiada(ui: &Ventana) {
+    let pendientes = con_app(|app| {
+        app.recargar_biblioteca();
+        let mut etiquetas: Vec<SharedString> = vec![tr("Todas las etiquetas").into()];
+        etiquetas.extend(
+            app.biblioteca
+                .etiquetas()
+                .into_iter()
+                .map(|(e, n)| SharedString::from(format!("{e} ({n})"))),
+        );
+        ui.set_etiquetas(ModelRc::new(VecModel::from(etiquetas)));
+        app.pintar(ui);
+        if !app.generar_miniaturas {
+            return Vec::new();
+        }
+        app.biblioteca
+            .fondos()
+            .iter()
+            .filter(|f| !app.miniaturas.contains_key(&f.id))
+            .filter_map(|f| f.vista_previa.clone().map(|p| (f.id.clone(), p)))
+            .collect::<Vec<_>>()
+    });
+    if let Some(pendientes) = pendientes.filter(|p| !p.is_empty()) {
+        let cache = con_app(|app| app.rutas.miniaturas());
+        if let Some(cache) = cache {
+            cargar_miniaturas(ui, pendientes, cache);
+        }
+    }
+}
+
 fn iniciar_rotador() -> Resultado<String> {
     let systemd = std::process::Command::new("systemctl")
         .args(["--user", "start", "wallux.service"])
@@ -761,6 +796,7 @@ fn conectar_pantallas(ui: &Ventana) {
     ui.on_cambiar_transparencia(move |valor| {
         c(&|ui, app| mostrar(ui, cambiar_transparencia(ui, &app.rutas, valor)));
     });
+    conectar_perfiles(ui);
     let c = con_ui(ui);
     ui.on_quitar_atajo(move || {
         c(&|ui, app| {
@@ -810,6 +846,37 @@ fn conectar_pantallas(ui: &Ventana) {
                 "Cada pantalla vuelve a dibujar su fondo entero."
             });
             mostrar(ui, r.map(|()| texto.into()));
+        });
+    });
+}
+
+/// Perfiles de biblioteca e insignias (Ajustes).
+fn conectar_perfiles(ui: &Ventana) {
+    let c = con_ui(ui);
+    ui.on_crear_perfil(
+        move |nombre, workshop, propios, incluidos, agregados, etiquetas| {
+            c(&|ui, app| {
+                let carpetas = [workshop, propios, incluidos, agregados];
+                mostrar(
+                    ui,
+                    perfiles::crear(&app.rutas, &nombre, carpetas, &etiquetas),
+                );
+                perfiles::pintar(ui, &app.rutas);
+            });
+        },
+    );
+    let c = con_ui(ui);
+    ui.on_borrar_perfil(move |nombre| {
+        c(&|ui, app| {
+            mostrar(ui, perfiles::borrar(&app.rutas, &nombre));
+            perfiles::pintar(ui, &app.rutas);
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_cambiar_insignias(move |si| {
+        c(&|ui, app| {
+            mostrar(ui, perfiles::insignias(&app.rutas, si));
+            perfiles::pintar(ui, &app.rutas);
         });
     });
 }
@@ -1192,6 +1259,7 @@ fn pintar_apariencia(ui: &Ventana, rutas: &Rutas) {
             .min(nucleo::selector::MAX_TRANSPARENCIA),
     ));
     ui.set_opacidad(opacidad_visible(&apariencia));
+    perfiles::pintar(ui, rutas);
 }
 
 pub fn montar(opciones: Opciones) -> Result<(Ventana, slint::Timer), slint::PlatformError> {
@@ -1268,14 +1336,19 @@ pub fn montar(opciones: Opciones) -> Result<(Ventana, slint::Timer), slint::Plat
         cargar_miniaturas(&ui, pendientes, rutas.miniaturas());
     }
 
-    // Estado del rotador cada 2 s mientras la ventana está abierta (una petición por el socket).
+    // Estado del rotador cada 2 s mientras la ventana está abierta (una petición por el socket),
+    // y de paso si la biblioteca cambió (fondos nuevos o borrados, etiquetas).
     let temporizador = slint::Timer::default();
     let debil = ui.as_weak();
+    let mut vigilante = vigilar::Vigilante::nuevo(&rutas);
     temporizador.start(
         slint::TimerMode::Repeated,
         Duration::from_secs(2),
         move || {
             if let Some(ui) = debil.upgrade() {
+                if vigilante.cambio() {
+                    biblioteca_cambiada(&ui);
+                }
                 con_app(|app| {
                     let antes = que_suena(&app.estado);
                     if app.consultar() {

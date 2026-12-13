@@ -184,11 +184,11 @@ msgstr "Delete playlist"
 msgid "No hay fondos con estos filtros"
 msgstr "No wallpapers match these filters"
 
-msgid "Escribe título o etiqueta; -palabra excluye   ·   Enter: listo   ·   Esc: borrar"
-msgstr "Type a title or tag; -word excludes   ·   Enter: done   ·   Esc: clear"
+msgid "Título o etiqueta; -palabra excluye; a|b cualquiera; ancho:1920..3840  duracion:<30s  tamano:>=10MiB  color:azul  forma:alto   ·   Enter: listo   ·   Esc: borrar"
+msgstr "Title or tag; -word excludes; a|b either; width:1920..3840  duration:<30s  size:>=10MiB  color:blue  shape:tall   ·   Enter: done   ·   Esc: clear"
 
-msgid "← → ↑ ↓ elegir   ·   Ctrl+↑ ↓ lista   ·   Enter: esta pantalla   ·   Mayús+Enter: todas   ·   Esc: cerrar\n/ buscar   ·   Tab tipo   ·   Alt+← → orden   ·   R azar   ·   F favorito   ·   Mayús+F solo favoritos   ·   Espacio detalles\nM modo   ·   A animación al abrir   ·   Mayús+A animación al poner   ·   T colores (Mayús+T: claros)"
-msgstr "← → ↑ ↓ choose   ·   Ctrl+↑ ↓ list   ·   Enter: this screen   ·   Shift+Enter: all   ·   Esc: close\n/ search   ·   Tab type   ·   Alt+← → sort   ·   R random   ·   F favorite   ·   Shift+F favorites only   ·   Space details\nM mode   ·   A opening animation   ·   Shift+A apply animation   ·   T colors (Shift+T: light)"
+msgid "← → ↑ ↓ elegir   ·   Ctrl+↑ ↓ lista   ·   Enter: esta pantalla   ·   Mayús+Enter: todas   ·   Esc: cerrar\n/ buscar   ·   Tab tipo   ·   Alt+← → orden   ·   R azar   ·   F favorito   ·   Mayús+F solo favoritos   ·   Espacio detalles\nM modo   ·   A animación al abrir   ·   Mayús+A animación al poner   ·   T colores (Mayús+T: claros)\nS forma   ·   C color   ·   O carpeta   ·   P perfil   ·   E etiquetas"
+msgstr "← → ↑ ↓ choose   ·   Ctrl+↑ ↓ list   ·   Enter: this screen   ·   Shift+Enter: all   ·   Esc: close\n/ search   ·   Tab type   ·   Alt+← → sort   ·   R random   ·   F favorite   ·   Shift+F favorites only   ·   Space details\nM mode   ·   A opening animation   ·   Shift+A apply animation   ·   T colors (Shift+T: light)\nS shape   ·   C color   ·   O folder   ·   P profile   ·   E tags"
 
 msgid "Buscar:"
 msgstr "Search:"
@@ -396,3 +396,62 @@ msgstr "More"
 
 msgid "Más resultados"
 msgstr "More results"
+
+# --- Filtros, etiquetas y perfiles (skwd-wall) ---------------------------------------
+
+msgid "Insignias"
+msgstr "Badges"
+
+msgid "Mostrar el tipo (IMG, VID, WE, WEB) en las tarjetas"
+msgstr "Show the type (IMG, VID, WE, WEB) on cards"
+
+msgid "Perfiles de biblioteca"
+msgstr "Library profiles"
+
+msgid "Un perfil esconde carpetas o etiquetas en el selector (tecla P para cambiar de perfil). No toca playlists ni la rotación."
+msgstr "A profile hides folders or tags in the picker (P switches profile). It does not touch playlists or rotation."
+
+msgid "Borrar"
+msgstr "Delete"
+
+msgid "Borrar perfil"
+msgstr "Delete profile"
+
+msgid "Nombre del perfil"
+msgstr "Profile name"
+
+msgid "Etiquetas que esconde, separadas por comas"
+msgstr "Tags to hide, comma separated"
+
+msgid "Etiquetas que esconde el perfil"
+msgstr "Tags the profile hides"
+
+msgid "Esconder"
+msgstr "Hide"
+
+msgid "Mis proyectos"
+msgstr "My projects"
+
+msgid "Incluidos"
+msgstr "Bundled"
+
+msgid "Agregados con Wallux"
+msgstr "Added with Wallux"
+
+msgid "Crear perfil"
+msgstr "Create profile"
+
+msgid "Etiquetas"
+msgstr "Tags"
+
+msgid "con todas las elegidas"
+msgstr "with all selected"
+
+msgid "con cualquiera de las elegidas"
+msgstr "with any selected"
+
+msgid "Escribe para buscar o crear una etiqueta…"
+msgstr "Type to find or create a tag…"
+
+msgid "↑ ↓ elegir  ·  Enter: filtrar por ella, o añadir lo escrito al fondo  ·  Ctrl+E: añadirla a todos los de la vista  ·  Ctrl+X: quitar ✎ del fondo  ·  Tab: todas/cualquiera  ·  Esc: cerrar"
+msgstr "↑ ↓ choose  ·  Enter: filter by it, or add what you typed to the wallpaper  ·  Ctrl+E: add it to everything shown  ·  Ctrl+X: remove ✎ from the wallpaper  ·  Tab: all/any  ·  Esc: close"

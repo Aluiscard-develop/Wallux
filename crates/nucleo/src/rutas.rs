@@ -85,6 +85,11 @@ impl Rutas {
         self.config.join("ocultos.toml")
     }
 
+    /// Etiquetas que pone el usuario (`nucleo::etiquetas`).
+    pub fn etiquetas(&self) -> PathBuf {
+        self.config.join("etiquetas.toml")
+    }
+
     pub fn playlists_propias(&self) -> PathBuf {
         self.config.join("playlists.toml")
     }

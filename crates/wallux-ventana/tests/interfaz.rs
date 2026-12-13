@@ -249,6 +249,7 @@ fn interfaz() {
     recorrido_por_la_ventana();
     ajustes_de_un_fondo();
     selector_con_teclado();
+    selector_filtros_etiquetas_y_reverso();
     en_ingles();
 }
 
@@ -903,4 +904,90 @@ fn selector_con_teclado() {
     );
     let guardadas = nucleo::selector::Preferencias::leer(&e.rutas.selector()).unwrap();
     assert_eq!(guardadas.recientes, ["111"]);
+}
+
+/// Filtros de forma, color y carpeta, panel de etiquetas, acciones del reverso y perfiles.
+fn selector_filtros_etiquetas_y_reverso() {
+    let e = Entorno::nuevo();
+    let mut propias = nucleo::propias::Propias::default();
+    propias.crear("Mía").unwrap();
+    propias.guardar(&e.rutas.playlists_propias()).unwrap();
+    let ui = montar_selector(OpcionesSelector {
+        rutas: e.rutas.clone(),
+        shell: e.shell(),
+        pantalla: Some(1),
+        miniaturas: false,
+        colores: Rc::new(ColoresFalsos::default()),
+    })
+    .unwrap();
+    ui.window()
+        .set_size(slint::LogicalSize::new(1920.0, 1080.0));
+    ui.show().unwrap();
+    assert_eq!(ui.get_cartas().row_count(), 3);
+    assert!(ui.get_cartas().iter().any(|c| c.insignia == "WE"));
+
+    // Los fondos de prueba no tienen resolución ni vista previa: ninguno es ancho ni rojo.
+    teclear(&ui, "s");
+    assert!(
+        ui.get_filtros().contains("Forma: ancha"),
+        "{}",
+        ui.get_filtros()
+    );
+    assert_eq!(ui.get_cartas().row_count(), 0);
+    teclear(&ui, "S");
+    teclear(&ui, "c");
+    assert!(ui.get_filtros().contains("Color: rojo"));
+    teclear(&ui, "C");
+    teclear(&ui, "o");
+    assert!(ui.get_filtros().contains("Carpeta: Steam Workshop"));
+    let en_workshop = ui.get_cartas().row_count();
+    teclear(&ui, "O");
+    assert_eq!(ui.get_cartas().row_count(), 3);
+    assert!(en_workshop <= 3);
+
+    // Etiquetas: la escrita se añade al elegido y se puede filtrar por ella.
+    let elegido = ui.get_cartas().row_data(0).unwrap().id.to_string();
+    teclear(&ui, "e");
+    assert!(ui.get_etiquetando());
+    assert!(ui.get_etiquetas().iter().any(|t| t.nombre == "Anime"));
+    teclear(&ui, "Paisaje");
+    tecla(&ui, Key::Return);
+    let guardadas = nucleo::etiquetas::Etiquetas::leer(&e.rutas.etiquetas()).unwrap();
+    assert_eq!(
+        guardadas.de(&elegido).collect::<Vec<_>>(),
+        ["Paisaje"],
+        "{}",
+        ui.get_mensaje()
+    );
+    let fila = ui
+        .get_etiquetas()
+        .iter()
+        .position(|t| t.nombre == "Paisaje")
+        .unwrap();
+    assert!(ui.get_etiquetas().row_data(fila).unwrap().propia);
+    ui.set_etiqueta_actual(i32::try_from(fila).unwrap());
+    tecla(&ui, Key::Return);
+    assert!(ui.get_filtros().contains("Etiquetas: Paisaje"));
+    assert_eq!(ui.get_cartas().row_count(), 1);
+    tecla(&ui, Key::Escape);
+    assert!(!ui.get_etiquetando());
+
+    // Reverso: la última acción añade el elegido a la playlist propia.
+    teclear(&ui, " ");
+    assert!(ui.get_volteada());
+    let acciones: Vec<String> = ui.get_acciones().iter().map(|a| a.to_string()).collect();
+    assert_eq!(acciones.last().unwrap(), "Añadir a «Mía»");
+    for _ in 1..acciones.len() {
+        tecla(&ui, Key::DownArrow);
+    }
+    tecla(&ui, Key::Return);
+    assert!(ui.get_mensaje().contains("Añadido"), "{}", ui.get_mensaje());
+    let mias = nucleo::propias::Propias::leer(&e.rutas.playlists_propias()).unwrap();
+    assert_eq!(mias.buscar("Mía").unwrap().fondos, std::slice::from_ref(&elegido));
+    assert!(ui.get_detalles().contains("Puesto desde Wallux: 0 veces"));
+    tecla(&ui, Key::Escape);
+
+    teclear(&ui, "p");
+    assert!(ui.get_mensaje().contains("No hay perfiles"));
+    ui.hide().unwrap();
 }
