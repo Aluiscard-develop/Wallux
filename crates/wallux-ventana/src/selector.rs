@@ -1029,7 +1029,12 @@ fn listas(rutas: &Rutas, biblioteca: &Biblioteca) -> Vec<Lista> {
     }];
     let de_we = we::leer_playlists(&rutas.config_we()).unwrap_or_default();
     let mias = Propias::leer(&rutas.playlists_propias()).unwrap_or_default();
-    for p in propias::todas(&de_we, &mias) {
+    let mut todas = propias::todas(&de_we, &mias);
+    if todas.iter().any(|p| p.filtro.is_some()) {
+        let cache = nucleo::metadatos::Cache::leer(&rutas.cache_metadatos());
+        propias::resolver_filtros(&mut todas, biblioteca, |f| Some(cache.o_leer(f)));
+    }
+    for p in todas {
         let ids = biblioteca
             .resolver(&p.ids)
             .0
@@ -1068,9 +1073,8 @@ fn visibles(
     if !usa_medidas(vista) {
         return vista.aplicar(ids, biblioteca, preferencias, instalado);
     }
-    let medidas = medidas.get_or_insert_with(|| {
-        crate::medidas::Medidas::leer(rutas.miniaturas().join("metadatos.tsv"))
-    });
+    let medidas =
+        medidas.get_or_insert_with(|| crate::medidas::Medidas::leer(rutas.cache_metadatos()));
     medidas.completar(ids.iter().filter_map(|id| biblioteca.por_id(id)));
     let medidas = &*medidas;
     vista.aplicar_con(ids, biblioteca, preferencias, instalado, |f| {

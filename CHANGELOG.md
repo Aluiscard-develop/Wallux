@@ -7,6 +7,10 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### Español
 
+- **Playlists filtradas**: una playlist propia puede llenarse sola con los fondos que pasan un
+  filtro (el mismo texto que la búsqueda del selector, p. ej. `color:azul forma:ancha -anime`) y
+  se actualiza al instalar o borrar fondos. En la ventana («Llenar sola con») o con
+  `wallux propia filtrar <nombre> «filtro»` (`--quitar` la vuelve manual).
 - **Selector como skwd-wall (bloque A)**: órdenes por mayor resolución, contraste, colorido,
   minimalista y más usados; filtros de forma (S), color (C), carpeta (O) y perfil (P); la búsqueda
   entiende `ancho:1920..3840`, `duracion:<30s`, `tamano:>=10MiB`, `color:azul|rojo`,
@@ -46,6 +50,10 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### English
 
+- **Filtered playlists**: an own playlist can fill itself with the wallpapers that pass a filter
+  (the same text as the picker search, e.g. `color:blue shape:wide -anime`) and follows installs
+  and removals. In the window («Fill itself with») or with
+  `wallux propia filtrar <name> «filter»` (`--quitar` makes it manual again).
 - **skwd-wall-style picker (block A)**: sort by highest resolution, contrast, colorfulness,
   minimalism and most used; filters for shape (S), color (C), folder (O) and profile (P); search
   understands `width:1920..3840`, `duration:<30s`, `size:>=10MiB`, `color:blue|red`,

@@ -3,8 +3,6 @@
 //! cientos de vistas previas cuesta, así que se calculan una vez, en paralelo, y se guardan en
 //! la caché con la fecha de la vista previa y del archivo.
 
-use std::collections::HashMap;
-use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -17,33 +15,20 @@ const MUESTRA: u32 = 48;
 
 pub struct Medidas {
     ruta: PathBuf,
-    /// Por id: la marca de las fechas de la que salió y las medidas.
-    medidas: HashMap<String, (u64, Metadatos)>,
+    /// Por id: la marca de las fechas de la que salió y las medidas (la misma caché que lee el
+    /// rotador para las playlists filtradas).
+    cache: metadatos::Cache,
 }
 
 impl Medidas {
     /// Las guardadas en `ruta` (vacías si no hay archivo o no se lee).
     pub fn leer(ruta: PathBuf) -> Self {
-        let medidas = std::fs::read_to_string(&ruta)
-            .map(|texto| {
-                texto
-                    .lines()
-                    .filter_map(|linea| {
-                        let (id, resto) = linea.split_once('\t')?;
-                        let (marca, datos) = resto.split_once('\t')?;
-                        Some((
-                            id.to_owned(),
-                            (marca.parse().ok()?, Metadatos::de_linea(datos)?),
-                        ))
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        Medidas { ruta, medidas }
+        let cache = metadatos::Cache::leer(&ruta);
+        Medidas { ruta, cache }
     }
 
     pub fn de(&self, id: &str) -> Option<Metadatos> {
-        self.medidas.get(id).map(|&(_, m)| m)
+        self.cache.de(id)
     }
 
     /// Calcula las que faltan o cuyos archivos cambiaron, y guarda el archivo si hubo alguna.
@@ -52,7 +37,11 @@ impl Medidas {
             .into_iter()
             .filter_map(|f| {
                 let marca = marca(f);
-                let al_dia = self.medidas.get(&f.id).is_some_and(|&(m, _)| m == marca);
+                let al_dia = self
+                    .cache
+                    .medidas
+                    .get(&f.id)
+                    .is_some_and(|&(m, _)| m == marca);
                 (!al_dia).then_some((f, marca))
             })
             .collect();
@@ -80,22 +69,16 @@ impl Medidas {
                 .collect()
         });
         for (id, marca, m) in nuevas {
-            self.medidas.insert(id, (marca, m));
+            self.cache.medidas.insert(id, (marca, m));
         }
-        let mut texto = String::new();
-        let mut ids: Vec<&String> = self.medidas.keys().collect();
-        ids.sort();
-        for id in ids {
-            let (marca, m) = self.medidas[id];
-            let _ = writeln!(texto, "{id}\t{marca}\t{}", m.a_linea());
-        }
+        let texto = self.cache.texto();
         // Es una caché: si no se guarda, se vuelve a calcular la próxima vez.
         let _ = nucleo::escribir_atomico(&self.ruta, texto.as_bytes());
     }
 
     /// Olvida las de un fondo (por ejemplo al regenerar su miniatura).
     pub fn olvidar(&mut self, id: &str) {
-        self.medidas.remove(id);
+        self.cache.medidas.remove(id);
     }
 }
 

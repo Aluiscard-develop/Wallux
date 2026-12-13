@@ -25,6 +25,10 @@ pub struct PlaylistPropia {
     pub extender: bool,
     #[serde(default)]
     pub fondos: Vec<String>,
+    /// Playlist filtrada: se llena sola con los fondos que pasan este filtro (la sintaxis de la
+    /// búsqueda, `crate::filtro`); entonces `fondos` no se usa.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filtro: Option<String>,
 }
 
 /// Intervalo y orden propios para una playlist de Wallpaper Engine.
@@ -128,6 +132,7 @@ impl Propias {
             pantalla: None,
             extender: false,
             fondos: Vec::new(),
+            filtro: None,
         });
         Ok(())
     }
@@ -175,6 +180,13 @@ impl Propias {
         let playlist = self.buscar_mut(nombre)?;
         playlist.intervalo_min = ajustes.intervalo_min;
         playlist.orden = ajustes.orden;
+        Ok(())
+    }
+
+    /// Convierte una playlist en filtrada (o la vuelve manual con `None` o un texto vacío).
+    pub fn filtrar(&mut self, nombre: &str, filtro: Option<&str>) -> Resultado<()> {
+        let filtro = filtro.map(str::trim).filter(|f| !f.is_empty());
+        self.buscar_mut(nombre)?.filtro = filtro.map(str::to_owned);
         Ok(())
     }
 
@@ -252,6 +264,34 @@ pub struct Playlist {
     pub pantalla: Option<i32>,
     pub extender: bool,
     pub ids: Vec<String>,
+    /// Si es filtrada, su filtro; `ids` se llena con [`resolver_filtros`].
+    pub filtro: Option<String>,
+}
+
+/// Llena las playlists filtradas con los fondos de la biblioteca que pasan su filtro, en el
+/// orden de la biblioteca. `medidas` da resolución, color… de cada fondo para las condiciones de
+/// metadatos (ver [`crate::metadatos::Cache`]); solo se pide si el filtro tiene alguna.
+pub fn resolver_filtros(
+    playlists: &mut [Playlist],
+    biblioteca: &crate::we::Biblioteca,
+    medidas: impl Fn(&crate::we::Fondo) -> Option<crate::metadatos::Metadatos>,
+) {
+    for p in playlists.iter_mut() {
+        let Some(texto) = &p.filtro else {
+            continue;
+        };
+        let filtro = crate::filtro::Filtro {
+            texto: texto.clone(),
+            ..crate::filtro::Filtro::default()
+        };
+        let medir = filtro.usa_medidas();
+        p.ids = biblioteca
+            .fondos()
+            .iter()
+            .filter(|f| filtro.coincide_con(f, medir.then(|| medidas(f)).flatten().as_ref()))
+            .map(|f| f.id.clone())
+            .collect();
+    }
 }
 
 pub fn todas(we: &[PlaylistWe], propias: &Propias) -> Vec<Playlist> {
@@ -265,6 +305,7 @@ pub fn todas(we: &[PlaylistWe], propias: &Propias) -> Vec<Playlist> {
             pantalla: None,
             extender: false,
             ids: p.ids(),
+            filtro: None,
         }
     });
     let mias = propias.playlists.iter().map(|p| Playlist {
@@ -278,6 +319,7 @@ pub fn todas(we: &[PlaylistWe], propias: &Propias) -> Vec<Playlist> {
         pantalla: p.pantalla,
         extender: p.extender,
         ids: p.fondos.clone(),
+        filtro: p.filtro.clone(),
     });
     de_we.chain(mias).collect()
 }
@@ -380,6 +422,54 @@ mod pruebas {
         .unwrap();
         assert!(matches!(Propias::leer(&ruta), Err(Error::Usuario(_))));
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn playlists_filtradas_se_llenan_solas() {
+        use crate::metadatos::Metadatos;
+        use crate::we::{Biblioteca, Fondo, Tipo};
+        let fondo = |id: &str, tipo, etiqueta: &str| Fondo {
+            id: id.into(),
+            titulo: format!("Fondo {id}"),
+            tipo,
+            carpeta: std::path::PathBuf::from("/no/existe"),
+            archivo: "a".into(),
+            vista_previa: None,
+            etiquetas: vec![etiqueta.into()],
+        };
+        let bib = Biblioteca::nueva(vec![
+            fondo("1", Tipo::Video, "Anime"),
+            fondo("2", Tipo::Scene, "Paisaje"),
+            fondo("3", Tipo::Video, "Paisaje"),
+        ]);
+        let mut p = Propias::default();
+        p.crear("Videos").unwrap();
+        p.crear("Altos").unwrap();
+        p.anadir("Videos", &ids(&["2"])).unwrap();
+        p.filtrar("Videos", Some("  tipo:video -anime ")).unwrap();
+        p.filtrar("Altos", Some("forma:alto")).unwrap();
+        assert_eq!(
+            p.buscar("Videos").unwrap().filtro.as_deref(),
+            Some("tipo:video -anime")
+        );
+        let mut lista = todas(&[], &p);
+        let pedidas = std::cell::Cell::new(0);
+        resolver_filtros(&mut lista, &bib, |f| {
+            pedidas.set(pedidas.get() + 1);
+            Some(Metadatos {
+                ancho: 1080,
+                alto: if f.id == "2" { 1920 } else { 1080 },
+                ..Metadatos::default()
+            })
+        });
+        assert_eq!(lista[0].ids, ids(&["3"]));
+        assert_eq!(lista[1].ids, ids(&["2"]));
+        // Solo «Altos» pide medidas: una vez por fondo.
+        assert_eq!(pedidas.get(), 3);
+        // Vacío: vuelve a ser manual, con lo que tenía.
+        p.filtrar("Videos", Some(" ")).unwrap();
+        assert_eq!(p.buscar("Videos").unwrap().filtro, None);
+        assert_eq!(todas(&[], &p)[0].ids, ids(&["2"]));
     }
 
     #[test]

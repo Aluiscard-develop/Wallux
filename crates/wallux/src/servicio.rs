@@ -170,6 +170,7 @@ impl<S: Shell> Servicio<S> {
             Propias::default()
         });
         self.playlists = propias::todas(&de_we, &mias);
+        resolver_filtros(&mut self.playlists, &self.biblioteca, &self.rutas);
     }
 
     /// Si cambió el intervalo de una playlist en curso, el próximo cambio se recalcula desde el
@@ -641,4 +642,13 @@ impl<S: Shell> Servicio<S> {
     fn guardar(&self) -> Resultado<()> {
         self.estado.guardar(&self.rutas.archivo_estado())
     }
+}
+
+/// Llena las playlists filtradas. La caché de medidas solo se lee si alguna playlist es filtrada.
+pub fn resolver_filtros(playlists: &mut [Playlist], biblioteca: &we::Biblioteca, rutas: &Rutas) {
+    if playlists.iter().all(|p| p.filtro.is_none()) {
+        return;
+    }
+    let cache = nucleo::metadatos::Cache::leer(&rutas.cache_metadatos());
+    propias::resolver_filtros(playlists, biblioteca, |f| Some(cache.o_leer(f)));
 }

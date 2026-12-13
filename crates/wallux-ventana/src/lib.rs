@@ -246,6 +246,12 @@ impl App {
             .and_then(|i| self.playlists.get(i))
             .map(|p| (p.nombre.clone(), p.origen));
         self.playlists = propias::todas(&de_we, &mias);
+        if self.playlists.iter().any(|p| p.filtro.is_some()) {
+            let cache = nucleo::metadatos::Cache::leer(&self.rutas.cache_metadatos());
+            propias::resolver_filtros(&mut self.playlists, &self.biblioteca, |f| {
+                Some(cache.o_leer(f))
+            });
+        }
         self.vista = anterior.and_then(|(n, o)| {
             self.playlists
                 .iter()
@@ -353,6 +359,7 @@ impl App {
                 .into(),
             );
             ui.set_vista_propia(p.origen == Origen::Propia);
+            ui.set_vista_filtro(p.filtro.clone().unwrap_or_default().into());
             ui.set_vista_ajustada(p.ajustada);
             ui.set_vista_sonando(self.estado.suena(&p.nombre, p.origen));
             ui.set_vista_intervalo(i32::try_from(p.ajustes.intervalo_min).unwrap_or(30));
@@ -885,6 +892,7 @@ fn conectar(ui: &Ventana) {
     conectar_filtros(ui);
     conectar_reproduccion(ui);
     conectar_playlists(ui);
+    conectar_filtro_playlist(ui);
     conectar_desinstalar(ui);
     conectar_agregar(ui);
     conectar_pantallas(ui);
@@ -1096,6 +1104,31 @@ fn conectar_reproduccion(ui: &Ventana) {
             let r = iniciar_rotador();
             app.consultar();
             app.pintar_estado(ui);
+            mostrar(ui, r);
+        });
+    });
+}
+
+/// Playlist propia filtrada: el filtro se guarda y se llena sola.
+fn conectar_filtro_playlist(ui: &Ventana) {
+    let c = con_ui(ui);
+    ui.on_filtrar_playlist(move |filtro| {
+        c(&|ui, app| {
+            let r = app.vista_propia().and_then(|nombre| {
+                let filtro = filtro.trim().to_owned();
+                app.editar_propias(|p| p.filtrar(&nombre, Some(&filtro)))?;
+                let n = app
+                    .playlists
+                    .iter()
+                    .find(|p| p.origen == Origen::Propia && p.nombre == nombre)
+                    .map_or(0, |p| p.ids.len());
+                Ok(if filtro.is_empty() {
+                    tr("La playlist vuelve a ser manual.").to_owned()
+                } else {
+                    trf("Playlist filtrada: {} fondos.", &[&n])
+                })
+            });
+            app.pintar(ui);
             mostrar(ui, r);
         });
     });

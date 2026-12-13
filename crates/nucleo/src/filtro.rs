@@ -90,6 +90,16 @@ impl Filtro {
         })
     }
 
+    /// Si el texto tiene condiciones que necesitan medidas (color, forma, resolución, duración o
+    /// peso): sin ellas no hace falta medir ni abrir archivos.
+    pub fn usa_medidas(&self) -> bool {
+        self.texto
+            .split(|c: char| c.is_whitespace() || c == '|')
+            .map(|t| t.trim_start_matches('-'))
+            .filter_map(Condicion::leer)
+            .any(|c| !matches!(c, Condicion::Tipo(_) | Condicion::Etiqueta(_)))
+    }
+
     pub fn aplicar<'a>(&self, fondos: impl IntoIterator<Item = &'a Fondo>) -> Vec<&'a Fondo> {
         fondos.into_iter().filter(|f| self.coincide(f)).collect()
     }

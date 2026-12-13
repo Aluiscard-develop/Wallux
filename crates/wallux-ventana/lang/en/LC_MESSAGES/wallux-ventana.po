@@ -458,3 +458,15 @@ msgstr "↑ ↓ choose  ·  Enter: filter by it, or add what you typed to the wa
 
 msgid "Sin etiqueta"
 msgstr "Untagged"
+
+msgid "Llenar sola con"
+msgstr "Fill itself with"
+
+msgid "color:azul forma:ancha -anime (vacío: la eliges tú)"
+msgstr "color:blue shape:wide -anime (empty: you pick)"
+
+msgid "Filtro de la playlist"
+msgstr "Playlist filter"
+
+msgid "Aplicar filtro"
+msgstr "Apply filter"

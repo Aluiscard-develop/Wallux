@@ -132,6 +132,7 @@ mod pruebas {
             pantalla: Some(1),
             extender: false,
             ids: vec!["1".into(), "2".into()],
+            filtro: None,
         };
         let v = playlists([(&p, vec![&a], vec!["2"])]);
         assert_eq!(v[0]["nombre"], "Noche");

@@ -57,6 +57,9 @@ Playlists propias:
   wallux propia renombrar <nombre> <nuevo>
   wallux propia anadir <nombre> <id>...
   wallux propia quitar <nombre> <id>
+  wallux propia filtrar <nombre> «filtro»  se llena sola con los fondos que pasan el filtro
+                 (lo mismo que la búsqueda del selector: «color:azul forma:ancha -anime»);
+                 --quitar la vuelve manual
   wallux propia ajustar <nombre> [--intervalo MIN] [--orden aleatorio|secuencial]
                  [--pantalla N|todas|extendida]  dónde sale si no se dice otra cosa
 
@@ -463,6 +466,9 @@ fn playlists(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
                 ""
             }
         );
+        if let Some(filtro) = &p.filtro {
+            println!("    filtro: {filtro}");
+        }
         if detalle {
             for f in hay {
                 println!("    {:<12} {:<6} {}", f.id, f.tipo.nombre(), f.titulo);
@@ -826,9 +832,11 @@ fn propia(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     let mut intervalo = None;
     let mut orden = None;
     let mut donde = None;
+    let mut quitar_filtro = false;
     while let Some(arg) = args.next().map_err(error_args)? {
         match arg {
             Long("pantalla") => donde = Some(texto(args)?),
+            Long("quitar") => quitar_filtro = true,
             Long("intervalo") => intervalo = Some(minutos(&texto(args)?)?),
             Long("orden") => orden = Some(orden_de(&texto(args)?)?),
             Value(v) => valores.push(v.string().map_err(error_args)?),
@@ -862,6 +870,22 @@ fn propia(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
             let n = propias.anadir(&nombre, ids)?;
             format!("{n} fondos añadidos a «{nombre}».")
         }
+        ("filtrar", []) if quitar_filtro => {
+            propias.filtrar(&nombre, None)?;
+            format!("«{nombre}» vuelve a ser manual (con los fondos que tenía guardados).")
+        }
+        ("filtrar", [filtro]) => {
+            propias.filtrar(&nombre, Some(filtro))?;
+            // Se cuenta con la playlist ya filtrada (aún no está guardada).
+            let mut lista = nucleo::propias::todas(&[], &propias);
+            let biblioteca = nucleo::desinstalar::biblioteca_visible(rutas);
+            wallux::servicio::resolver_filtros(&mut lista, &biblioteca, rutas);
+            let n = lista
+                .iter()
+                .find(|p| p.nombre == nombre)
+                .map_or(0, |p| p.ids.len());
+            format!("«{nombre}» ahora es filtrada: «{filtro}» ({n} fondos hoy).")
+        }
         ("quitar", [id]) => {
             propias.quitar(&nombre, id)?;
             format!("Fondo {id} quitado de «{nombre}».")
@@ -889,7 +913,7 @@ fn propia(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
         }
         _ => {
             return Err(Error::usuario(
-                "uso: wallux propia crear|borrar|renombrar|anadir|quitar|ajustar … (mira: wallux --ayuda)",
+                "uso: wallux propia crear|borrar|renombrar|anadir|quitar|filtrar|ajustar … (mira: wallux --ayuda)",
             ));
         }
     };

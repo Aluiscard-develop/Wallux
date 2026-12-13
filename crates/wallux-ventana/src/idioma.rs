@@ -338,6 +338,14 @@ const INGLES_DE: &[(&str, &str)] = &[
         "Playlist “{}” created: add wallpapers from the library.",
     ),
     ("Playlist renombrada.", "Playlist renamed."),
+    (
+        "La playlist vuelve a ser manual.",
+        "The playlist is manual again.",
+    ),
+    (
+        "Playlist filtrada: {} fondos.",
+        "Filtered playlist: {} wallpapers.",
+    ),
     ("Playlist «{}» borrada.", "Playlist “{}” deleted."),
     ("Ajustes guardados.", "Settings saved."),
     (

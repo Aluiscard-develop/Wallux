@@ -122,6 +122,11 @@ impl Rutas {
         self.cache.join("miniaturas")
     }
 
+    /// Medidas de cada fondo (`nucleo::metadatos::Cache`).
+    pub fn cache_metadatos(&self) -> PathBuf {
+        self.miniaturas().join("metadatos.tsv")
+    }
+
     /// Imágenes de Wallhaven a medio agregar (se borran al terminar).
     pub fn cache_wallhaven(&self) -> PathBuf {
         self.cache.join("wallhaven")

@@ -102,6 +102,65 @@ impl Metadatos {
     }
 }
 
+/// Las medidas guardadas por la interfaz (`metadatos.tsv` en la caché de miniaturas: id, marca
+/// y [`Metadatos::a_linea`]). Las que faltan se leen del archivo al pedirlas (sin color).
+#[derive(Debug, Default, Clone)]
+pub struct Cache {
+    pub medidas: std::collections::HashMap<String, (u64, Metadatos)>,
+}
+
+impl Cache {
+    pub fn leer(ruta: &Path) -> Self {
+        let medidas = std::fs::read_to_string(ruta)
+            .map(|texto| {
+                texto
+                    .lines()
+                    .filter_map(|linea| {
+                        let (id, resto) = linea.split_once('\t')?;
+                        let (marca, datos) = resto.split_once('\t')?;
+                        Some((
+                            id.to_owned(),
+                            (marca.parse().ok()?, Metadatos::de_linea(datos)?),
+                        ))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        Self { medidas }
+    }
+
+    pub fn de(&self, id: &str) -> Option<Metadatos> {
+        self.medidas.get(id).map(|&(_, m)| m)
+    }
+
+    /// Las guardadas o, si no hay, las del archivo (resolución, peso, duración; color gris).
+    pub fn o_leer(&self, fondo: &Fondo) -> Metadatos {
+        self.de(&fondo.id).unwrap_or_else(|| {
+            let (ancho, alto, bytes, duracion_ms) = leer_archivo(fondo);
+            Metadatos {
+                ancho,
+                alto,
+                bytes,
+                duracion_ms,
+                color: u16::MAX,
+                ..Metadatos::default()
+            }
+        })
+    }
+
+    pub fn texto(&self) -> String {
+        use std::fmt::Write as _;
+        let mut ids: Vec<&String> = self.medidas.keys().collect();
+        ids.sort();
+        let mut texto = String::new();
+        for id in ids {
+            let (marca, m) = self.medidas[id];
+            let _ = writeln!(texto, "{id}\t{marca}\t{}", m.a_linea());
+        }
+        texto
+    }
+}
+
 /// Familia de color para filtrar, a partir de la clave de color.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Familia {
