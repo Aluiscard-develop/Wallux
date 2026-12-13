@@ -17,11 +17,20 @@ import QtQuick
 import QtQuick.Effects
 import org.kde.plasma.plasmoid
 import "pausa.js" as Pausa
+import "pantalla.js" as PorPantalla
 
 WallpaperItem {
     id: raiz
 
-    readonly property string pedida: raiz.configuration.WallpaperSource || ""
+    // Pantalla de bloqueo con «cada pantalla con su fondo» (wallux bloqueo --por-pantalla): la
+    // lista trae el fondo de cada una y aquí se elige el de la pantalla donde está esta ventana.
+    // En el escritorio la lista está vacía y manda WallpaperSource.
+    readonly property var deEstaPantalla: PorPantalla.elegir(
+        PorPantalla.leer(raiz.configuration.PorPantalla || ""),
+        { nombre: Screen.name, x: Screen.virtualX, y: Screen.virtualY,
+          ancho: Screen.width, alto: Screen.height })
+    readonly property string pedida: deEstaPantalla && deEstaPantalla.fuente
+        ? deEstaPantalla.fuente : (raiz.configuration.WallpaperSource || "")
     // La que está cargada; va detrás de `pedida` mientras se congela la imagen de antes.
     property string mostrada: ""
     readonly property int corte: mostrada.lastIndexOf("+")
@@ -239,7 +248,8 @@ WallpaperItem {
             height: raiz.conjunto.height
             source: raiz.tipo === "scene" ? "Escena.qml"
                   : raiz.tipo === "video" ? "Video.qml"
-                  : raiz.tipo === "web" ? "Web.qml" : ""
+                  : raiz.tipo === "web" ? "Web.qml"
+                  : raiz.tipo === "imagen" ? "Imagen.qml" : ""
             onLoaded: {
                 item.archivo = Qt.binding(() => raiz.archivo);
                 item.configuracion = Qt.binding(() => raiz.configuration);

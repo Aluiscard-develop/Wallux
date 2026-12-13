@@ -36,7 +36,13 @@ them with its own Vulkan renderer and manages them, with no other plugin to inst
 - **Lock screen** with your wallpaper: right-click a card → «Put on the lock screen», or «Same as
   the main screen» in «Screens»; also `wallux bloqueo <id>`, or `wallux bloqueo --igual` so it
   follows the main screen (playlists too). Videos play as they are; scenes and web show their
-  preview. `wallux bloqueo --quitar` (or `restaurar`) puts it back as it was.
+  preview. `wallux bloqueo --quitar` (or `restaurar`) puts it back as it was. With several
+  screens, `wallux bloqueo --por-pantalla` gives each one the last wallpaper it had and keeps
+  following them.
+- **Login screen (SDDM)** with each screen's wallpaper: `wallux inicio --instalar` (asks for the
+  admin password) installs the «wallux» theme, which is Breeze with the preview of each screen's
+  last wallpaper; it updates by itself when the wallpaper changes. `wallux inicio --quitar` goes
+  back to the previous theme.
 - **Screens like in Wallpaper Engine:** each monitor with its resolution and orientation, and how
   the wallpaper fits (fit, fill or stretch, with a preview), FPS, sound and volume; or one
   wallpaper spanned across all of them. `wallux pantallas`,
@@ -107,6 +113,8 @@ wallux agregar ~/Pictures/beach.jpg --etiqueta Beach   # image, video or web fol
 wallux workshop                                # opens the Workshop in Steam to subscribe
 wallux restaurar
 wallux bloqueo --igual                         # lock screen, like the main screen
+wallux bloqueo --por-pantalla                  # each lock screen with its last wallpaper
+wallux inicio --instalar                       # the same on the login screen (SDDM)
 wallux pantallas --json                        # fondos, playlists, pantallas and estado also as JSON
 ```
 

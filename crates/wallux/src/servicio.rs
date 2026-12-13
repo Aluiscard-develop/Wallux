@@ -3,6 +3,9 @@
 //! usan directamente cuando el rotador no está en marcha.
 
 use kde::{Plasma, Shell};
+use std::path::PathBuf;
+
+use nucleo::bloqueo::Pantalla;
 use nucleo::estado::{CambioPantalla, Estado, Reproduccion};
 use nucleo::propias::{self, Origen, Playlist, Propias};
 use nucleo::protocolo::{EstadoRotador, FondoActual, InfoReproduccion, Peticion};
@@ -41,6 +44,8 @@ pub struct Servicio<S: Shell> {
     avisos: Vec<String>,
     /// Pantalla de bloqueo, por si sigue al escritorio (`wallux bloqueo --igual`).
     bloqueo: Box<dyn kde::bloqueo::Bloqueo + Send>,
+    /// Carpeta que lee el tema de SDDM (`nucleo::inicio`); si no existe, el inicio no es nuestro.
+    inicio: PathBuf,
 }
 
 impl<S: Shell> Servicio<S> {
@@ -57,6 +62,7 @@ impl<S: Shell> Servicio<S> {
             ultimo: None,
             avisos: aviso.map(|e| e.to_string()).into_iter().collect(),
             bloqueo: Box::new(kde::bloqueo::BloqueoKde),
+            inicio: PathBuf::from(nucleo::inicio::CARPETA),
         };
         servicio.recargar();
         servicio
@@ -67,6 +73,72 @@ impl<S: Shell> Servicio<S> {
     pub fn con_bloqueo(mut self, bloqueo: Box<dyn kde::bloqueo::Bloqueo + Send>) -> Self {
         self.bloqueo = bloqueo;
         self
+    }
+
+    /// Otra carpeta para el inicio de sesión (las pruebas no tocan la del sistema).
+    #[must_use]
+    pub fn con_inicio(mut self, carpeta: PathBuf) -> Self {
+        self.inicio = carpeta;
+        self
+    }
+
+    /// Cada pantalla con un fondo de Wallux y ese fondo (los que ya no están en la biblioteca se
+    /// saltan).
+    pub fn pantallas_con_fondo(&self) -> Resultado<Vec<(Pantalla, Fondo)>> {
+        Ok(self
+            .plasma
+            .pantallas_con_fondo()?
+            .into_iter()
+            .filter_map(|(p, id)| Some((p, self.biblioteca.por_id(&id)?.clone())))
+            .collect())
+    }
+
+    /// Copia al inicio de sesión la vista previa del fondo de cada pantalla. `Ok(false)` si el
+    /// inicio de sesión no es de Wallux. Los avisos (pantallas sin vista previa) van a
+    /// [`Self::tomar_avisos`].
+    pub fn actualizar_inicio(&mut self, pantallas: &[(Pantalla, Fondo)]) -> Resultado<bool> {
+        let mut lista = Vec::with_capacity(pantallas.len());
+        for (p, f) in pantallas {
+            match &f.vista_previa {
+                Some(v) => lista.push((p.clone(), f.id.clone(), v.clone())),
+                None => self.avisos.push(format!(
+                    "inicio de sesión: «{}» (pantalla {}) no trae vista previa",
+                    f.titulo, p.numero
+                )),
+            }
+        }
+        nucleo::inicio::actualizar(&self.inicio, &lista)
+    }
+
+    /// Si la pantalla de bloqueo o el inicio de sesión llevan el fondo de cada pantalla, los pone
+    /// al día con lo que hay ahora en el escritorio. Solo avisa si falla: el fondo ya está puesto.
+    fn al_dia_por_pantalla(&mut self) {
+        let respaldo = self.rutas.respaldo_bloqueo();
+        let bloqueo = kde::bloqueo::por_pantalla(&respaldo);
+        if !bloqueo && !nucleo::inicio::activo(&self.inicio) {
+            return;
+        }
+        let pantallas = match self.pantallas_con_fondo() {
+            Ok(p) => p,
+            Err(e) => {
+                self.avisos.push(format!("fondo de cada pantalla: {e}"));
+                return;
+            }
+        };
+        if bloqueo {
+            match kde::bloqueo::seguir_pantallas(&*self.bloqueo, &respaldo, &pantallas) {
+                Ok(avisos) => self.avisos.extend(
+                    avisos
+                        .into_iter()
+                        .flatten()
+                        .map(|a| format!("pantalla de bloqueo: {a}")),
+                ),
+                Err(e) => self.avisos.push(format!("pantalla de bloqueo: {e}")),
+            }
+        }
+        if let Err(e) = self.actualizar_inicio(&pantallas) {
+            self.avisos.push(format!("inicio de sesión: {e}"));
+        }
     }
 
     /// Avisos no fatales acumulados (archivo dañado, playlists ilegibles…); se vacían al leerlos.
@@ -274,6 +346,7 @@ impl<S: Shell> Servicio<S> {
         }
         if cambio {
             self.guardar_posicion()?;
+            self.al_dia_por_pantalla();
         }
         Ok(())
     }
@@ -392,6 +465,7 @@ impl<S: Shell> Servicio<S> {
         {
             self.avisos.push(format!("pantalla de bloqueo: {e}"));
         }
+        self.al_dia_por_pantalla();
         self.ultimo = Some(fondo.id);
         Ok(())
     }

@@ -5,7 +5,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use nucleo::bloqueo::{self, Clave, RespaldoBloqueo};
+use nucleo::bloqueo::{self, Clave, Pantalla, RespaldoBloqueo};
 use nucleo::we::Fondo;
 use nucleo::{Error, Resultado};
 
@@ -33,6 +33,7 @@ pub fn dejar_de_seguir(respaldo: &Path) -> Resultado<bool> {
         return Ok(false);
     };
     r.sigue = false;
+    r.por_pantalla = false;
     r.guardar(respaldo)?;
     Ok(true)
 }
@@ -92,22 +93,92 @@ pub fn poner(
     sigue: Option<bool>,
 ) -> Resultado<()> {
     let claves = bloqueo::claves_para(fondo, &crate::fuente_para(fondo))?;
-    let mut r = if let Some(r) = RespaldoBloqueo::leer(respaldo)? {
-        r
-    } else {
-        let [plugin, imagen, vista] = bloqueo::respaldadas();
-        RespaldoBloqueo {
-            plugin: b.leer(&plugin)?,
-            imagen: b.leer(&imagen)?,
-            vista: b.leer(&vista)?,
-            sigue: false,
-        }
-    };
+    let mut r = respaldo_o_nuevo(b, respaldo)?;
     if let Some(s) = sigue {
         r.sigue = s;
     }
+    r.por_pantalla = false;
     r.guardar(respaldo)?;
     claves.iter().try_for_each(|c| b.escribir(c))
+}
+
+/// El respaldo que hay o, antes del primer cambio, lo que hay ahora en la pantalla de bloqueo.
+fn respaldo_o_nuevo(b: &dyn Bloqueo, respaldo: &Path) -> Resultado<RespaldoBloqueo> {
+    if let Some(r) = RespaldoBloqueo::leer(respaldo)? {
+        return Ok(r);
+    }
+    let [plugin, imagen, vista] = bloqueo::respaldadas();
+    Ok(RespaldoBloqueo {
+        plugin: b.leer(&plugin)?,
+        imagen: b.leer(&imagen)?,
+        vista: b.leer(&vista)?,
+        sigue: false,
+        por_pantalla: false,
+    })
+}
+
+/// `WallpaperSource` del fondo «Wallux» para la pantalla de bloqueo: el vídeo tal cual; escena y
+/// web, su vista previa como imagen.
+pub fn fuente_de_bloqueo(fondo: &Fondo) -> Resultado<String> {
+    if fondo.tipo == nucleo::we::Tipo::Video {
+        return Ok(crate::fuente_para(fondo));
+    }
+    let vista = fondo.vista_previa.as_ref().ok_or_else(|| {
+        Error::usuario(format!(
+            "«{}» no trae vista previa: en la pantalla de bloqueo solo van vídeos o fondos con \
+             vista previa",
+            fondo.titulo
+        ))
+    })?;
+    Ok(format!(
+        "file://{}+imagen",
+        crate::codificar_ruta(&vista.to_string_lossy())
+    ))
+}
+
+/// Pone en cada pantalla de bloqueo el fondo de su pantalla. Las que no pueden (sin vista previa)
+/// se saltan y vuelven como avisos; el greeter les da el de la primera.
+pub fn poner_por_pantalla(
+    b: &dyn Bloqueo,
+    respaldo: &Path,
+    pantallas: &[(Pantalla, Fondo)],
+) -> Resultado<Vec<String>> {
+    let mut avisos = Vec::new();
+    let mut lista = Vec::with_capacity(pantallas.len());
+    for (p, fondo) in pantallas {
+        match fuente_de_bloqueo(fondo) {
+            Ok(fuente) => {
+                let mut p = p.clone();
+                p.fuente = fuente;
+                lista.push(p);
+            }
+            Err(e) => avisos.push(format!("pantalla {}: {e}", p.numero)),
+        }
+    }
+    let claves = bloqueo::claves_por_pantalla(&lista)?;
+    let mut r = respaldo_o_nuevo(b, respaldo)?;
+    r.sigue = false;
+    r.por_pantalla = true;
+    r.guardar(respaldo)?;
+    claves.iter().try_for_each(|c| b.escribir(c))?;
+    Ok(avisos)
+}
+
+/// Si la pantalla de bloqueo lleva el fondo de cada pantalla, lo pone al día. `Ok(None)` si no.
+pub fn seguir_pantallas(
+    b: &dyn Bloqueo,
+    respaldo: &Path,
+    pantallas: &[(Pantalla, Fondo)],
+) -> Resultado<Option<Vec<String>>> {
+    match RespaldoBloqueo::leer(respaldo)? {
+        Some(r) if r.por_pantalla => poner_por_pantalla(b, respaldo, pantallas).map(Some),
+        _ => Ok(None),
+    }
+}
+
+/// Si la pantalla de bloqueo lleva el fondo de cada pantalla (`--por-pantalla`).
+pub fn por_pantalla(respaldo: &Path) -> bool {
+    RespaldoBloqueo::leer(respaldo).is_ok_and(|r| r.is_some_and(|r| r.por_pantalla))
 }
 
 /// Si la pantalla de bloqueo sigue al escritorio, le pone `fondo`. `Ok(false)` si no sigue.
@@ -214,6 +285,56 @@ mod pruebas {
         assert!(quitar(&d, &respaldo).unwrap());
         assert_eq!(*d.0.borrow(), antes);
         assert!(!quitar(&d, &respaldo).unwrap());
+    }
+
+    #[test]
+    fn cada_pantalla_con_su_fondo_y_quitar_lo_deja_como_estaba() {
+        let dir = tempfile::tempdir().unwrap();
+        let respaldo = dir.path().join("bloqueo.toml");
+        let d = Doble::default();
+        d.0.borrow_mut()
+            .insert(IMAGEN.into(), "file:///mio.png".into());
+        let antes = d.0.borrow().clone();
+        let mut sin_vista = fondo(Tipo::Web);
+        sin_vista.vista_previa = None;
+        let pantallas = [
+            (
+                Pantalla::nueva(0, Some("DP-1".into()), Some((0, 0)), Some((1920, 1080))),
+                fondo(Tipo::Video),
+            ),
+            (
+                Pantalla::nueva(1, Some("DP-2".into()), Some((1920, 0)), Some((1080, 1920))),
+                fondo(Tipo::Scene),
+            ),
+            (Pantalla::nueva(2, None, None, None), sin_vista),
+        ];
+        assert_eq!(seguir_pantallas(&d, &respaldo, &pantallas).unwrap(), None);
+        assert!(d.0.borrow().get(PLUGIN).is_none(), "sin pedirlo no se toca");
+
+        let avisos = poner_por_pantalla(&d, &respaldo, &pantallas).unwrap();
+        assert_eq!(avisos.len(), 1, "la web sin vista previa se salta");
+        assert!(por_pantalla(&respaldo));
+        let lista =
+            d.0.borrow()
+                .get("Greeter/Wallpaper/com.github.aluiscard.wallux/General/PorPantalla")
+                .cloned()
+                .unwrap();
+        assert!(lista.contains("v.mp4+video") && lista.contains("preview.gif+imagen"));
+        assert!(
+            !seguir(&d, &respaldo, &fondo(Tipo::Scene)).unwrap(),
+            "no es «igual»"
+        );
+        assert!(
+            seguir_pantallas(&d, &respaldo, &pantallas)
+                .unwrap()
+                .is_some()
+        );
+
+        // Volver a un solo fondo deja de seguir a cada pantalla.
+        poner(&d, &respaldo, &fondo(Tipo::Video), None).unwrap();
+        assert!(!por_pantalla(&respaldo));
+        assert!(quitar(&d, &respaldo).unwrap());
+        assert_eq!(*d.0.borrow(), antes);
     }
 
     #[test]

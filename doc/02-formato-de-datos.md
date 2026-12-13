@@ -76,7 +76,28 @@ plugin = "org.kde.image"                       # [Greeter] WallpaperPlugin
 imagen = "file:///usr/share/wallpapers/x.png"  # [Greeter][Wallpaper][org.kde.image][General] Image
 vista = "file:///usr/share/wallpapers/x.png"   # … PreviewImage
 sigue = true                                   # cambia con la pantalla principal (--igual)
+por_pantalla = true                            # cada pantalla con su último fondo (--por-pantalla)
 ```
+
+Con `--por-pantalla` el greeter usa el fondo «Wallux» y su clave `PorPantalla` (en
+`[Greeter][Wallpaper][com.github.aluiscard.wallux][General]`) lleva la lista en JSON. Cada ventana
+del greeter elige la suya con `ui/pantalla.js`: por nombre de salida, luego por posición y tamaño,
+luego por tamaño, luego por posición y, si nada casa, la primera.
+
+```json
+[{"numero": 0, "nombre": "DP-1", "x": 0, "y": 0, "ancho": 1920, "alto": 1080,
+  "fuente": "file:///…/mi%20video.mp4+video"},
+ {"numero": 1, "nombre": "DP-2", "x": 1920, "y": 0, "ancho": 1080, "alto": 1920,
+  "fuente": "file:///…/preview.gif+imagen"}]
+```
+
+## Inicio de sesión (SDDM)
+
+ADR 0006. `/var/lib/wallux/inicio/` (del usuario, la crea `wallux inicio --instalar`): una copia de
+la vista previa del fondo de cada pantalla (`<pantalla>-<id>.<ext>`, permisos 644) y
+`pantallas.js`, la misma lista de arriba con `imagen` en vez de `fuente`. El tema
+`/usr/share/sddm/themes/wallux` (Breeze con dos líneas cambiadas) la lee por un enlace;
+`/etc/sddm.conf.d/zz-wallux.conf` lo elige. `wallux inicio --quitar` borra las tres cosas.
 
 ## Tema de color
 

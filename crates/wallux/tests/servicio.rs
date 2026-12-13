@@ -804,3 +804,70 @@ fn la_pantalla_de_bloqueo_sigue_a_la_principal_si_se_pidio() {
         Some("org.kde.image")
     );
 }
+
+#[test]
+fn bloqueo_e_inicio_llevan_el_ultimo_fondo_de_cada_pantalla() {
+    let e = Entorno::nuevo();
+    let bloqueo = BloqueoFalso::default();
+    let inicio = e.rutas.estado.with_file_name("inicio");
+    let mut s = e
+        .servicio()
+        .con_bloqueo(Box::new(bloqueo.clone()))
+        .con_inicio(inicio.clone());
+    let lista = |b: &BloqueoFalso| -> Value {
+        let texto =
+            b.0.lock()
+                .unwrap()
+                .get("Greeter/Wallpaper/com.github.aluiscard.wallux/General/PorPantalla")
+                .cloned()
+                .unwrap_or_else(|| "null".into());
+        serde_json::from_str(&texto).unwrap()
+    };
+    let poner = |s: &mut Servicio<PlasmaFalso>, id: &str, pantalla: i32| {
+        s.atender(
+            Peticion::Poner {
+                fondo: id.into(),
+                pantalla: Some(pantalla),
+            },
+            0,
+        )
+        .unwrap();
+    };
+
+    poner(&mut s, "222", 0);
+    assert_eq!(lista(&bloqueo), Value::Null, "sin pedirlo no se toca");
+    let respaldo = e.rutas.respaldo_bloqueo();
+    let pantallas = s.pantallas_con_fondo().unwrap();
+    assert_eq!(pantallas.len(), 1, "la 1 aún no tiene un fondo de Wallux");
+    kde::bloqueo::poner_por_pantalla(&bloqueo, &respaldo, &pantallas).unwrap();
+    std::fs::create_dir(&inicio).unwrap();
+
+    let carpeta = s.biblioteca().por_id("333").unwrap().carpeta.clone();
+    std::fs::write(carpeta.join("preview.gif"), "gif").unwrap();
+    let datos =
+        json!({"title": "Azul", "type": "web", "file": "index.html", "preview": "preview.gif"});
+    std::fs::write(carpeta.join("project.json"), datos.to_string()).unwrap();
+    s.atender(Peticion::Recargar, 0).unwrap();
+    s.tomar_avisos();
+    poner(&mut s, "333", 1);
+
+    let l = lista(&bloqueo);
+    assert_eq!(l.as_array().unwrap().len(), 2);
+    assert_eq!(l[0]["numero"], 0);
+    assert!(l[0]["fuente"].as_str().unwrap().ends_with("+video"));
+    assert!(
+        l[1]["fuente"]
+            .as_str()
+            .unwrap()
+            .ends_with("/preview.gif+imagen")
+    );
+    assert!(inicio.join("1-333.gif").is_file());
+    let texto = std::fs::read_to_string(inicio.join("pantallas.js")).unwrap();
+    assert!(texto.contains("1-333.gif"));
+    assert!(
+        s.tomar_avisos()
+            .iter()
+            .any(|a| a.contains("inicio de sesión") && a.contains("pantalla 0")),
+        "el vídeo sin vista previa no puede ir al inicio"
+    );
+}

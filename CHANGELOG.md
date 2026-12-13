@@ -16,6 +16,9 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 - **Modo Triángulos** en el selector (M): un mosaico que alterna la punta arriba y abajo; la elegida
   crece y se asoma hacia donde apunta.
 - La ventana va siempre en **oscuro**, como el selector, aunque el sistema esté en claro.
+- **Cada pantalla con su fondo al bloquear y al iniciar sesión**: `wallux bloqueo --por-pantalla`
+  y `wallux inicio --instalar` (tema «wallux» de SDDM) ponen en cada pantalla el último fondo que
+  tuvo y lo siguen al cambiar.
 
 ### English
 
@@ -29,6 +32,9 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 - **Triangles layout** in the picker (M): a mosaic that alternates points up and down; the chosen
   one grows and leans the way it points.
 - The window is always **dark**, like the picker, even when the system uses a light theme.
+- **Each screen with its own wallpaper on the lock and login screens**: `wallux bloqueo
+  --por-pantalla` and `wallux inicio --instalar` (the «wallux» SDDM theme) give each screen the
+  last wallpaper it had and follow it when it changes.
 
 ## [0.3.0] — sin publicar / unreleased
 
