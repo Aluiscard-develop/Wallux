@@ -822,12 +822,17 @@ fn vista_del_selector(ui: &wallux_ventana::Selector, rutas: &Rutas) {
         "Biblioteca",
         "en la rejilla ↑ ↓ no cambian de lista"
     );
-    // Profundidad, abanico, rueda, panal (con filas otra vez), pila, triángulos (con filas) y
-    // rebanadas; de vuelta al carrusel.
-    for modo in 2..=8 {
+    // Profundidad, abanico, rueda, panal (con filas otra vez), pila, triángulos (con filas),
+    // rebanadas, muro (con filas), colección, arena y diamantes (con filas); de vuelta al
+    // carrusel.
+    for modo in 2..=12 {
         teclear(ui, "m");
         assert_eq!(ui.get_modo(), modo);
-        assert_eq!(ui.get_cuadricula(), modo == 5 || modo == 7);
+        assert_eq!(
+            ui.get_cuadricula(),
+            matches!(modo, 5 | 7 | 9 | 12),
+            "modo {modo}"
+        );
         tecla(ui, Key::RightArrow);
         tecla(ui, Key::LeftArrow);
         assert_eq!(ui.get_actual(), 0);
@@ -983,11 +988,52 @@ fn selector_filtros_etiquetas_y_reverso() {
     tecla(&ui, Key::Return);
     assert!(ui.get_mensaje().contains("Añadido"), "{}", ui.get_mensaje());
     let mias = nucleo::propias::Propias::leer(&e.rutas.playlists_propias()).unwrap();
-    assert_eq!(mias.buscar("Mía").unwrap().fondos, std::slice::from_ref(&elegido));
+    assert_eq!(
+        mias.buscar("Mía").unwrap().fondos,
+        std::slice::from_ref(&elegido)
+    );
     assert!(ui.get_detalles().contains("Puesto desde Wallux: 0 veces"));
     tecla(&ui, Key::Escape);
 
     teclear(&ui, "p");
     assert!(ui.get_mensaje().contains("No hay perfiles"));
+
+    coleccion_y_curva(&ui);
     ui.hide().unwrap();
+}
+
+/// Quita el filtro de etiqueta y recorre los estantes de Colección y la curva (tecla K).
+fn coleccion_y_curva(ui: &wallux_ventana::Selector) {
+    // Se quita el filtro de etiqueta.
+    teclear(ui, "e");
+    let fila = ui
+        .get_etiquetas()
+        .iter()
+        .position(|t| t.nombre == "Paisaje")
+        .unwrap();
+    ui.set_etiqueta_actual(i32::try_from(fila).unwrap());
+    tecla(ui, Key::Return);
+    tecla(ui, Key::Escape);
+    assert_eq!(ui.get_cartas().row_count(), 3);
+
+    // Colección: estantes por etiqueta; ↑ ↓ saltan de estante.
+    while ui.get_modo() != 10 {
+        teclear(ui, "m");
+    }
+    let grupos: Vec<String> = ui.get_grupos().iter().map(|g| g.to_string()).collect();
+    assert!(grupos.len() >= 2, "{grupos:?}");
+    tecla(ui, Key::Home);
+    tecla(ui, Key::DownArrow);
+    let actual = usize::try_from(ui.get_actual()).unwrap();
+    let carta = ui.get_cartas().row_data(actual).unwrap();
+    assert_eq!((carta.grupo, carta.en_grupo), (1, 0));
+    assert_eq!(
+        ui.get_lista(),
+        "Biblioteca",
+        "en Colección ↓ no cambia de lista"
+    );
+    teclear(ui, "k");
+    assert!(ui.get_mensaje().contains("arco"), "{}", ui.get_mensaje());
+    assert_eq!(ui.get_curva(), 1);
+    teclear(ui, "K");
 }

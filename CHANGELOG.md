@@ -7,6 +7,18 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### Español
 
+- **Selector como skwd-wall (bloque A)**: órdenes por mayor resolución, contraste, colorido,
+  minimalista y más usados; filtros de forma (S), color (C), carpeta (O) y perfil (P); la búsqueda
+  entiende `ancho:1920..3840`, `duracion:<30s`, `tamano:>=10MiB`, `color:azul|rojo`,
+  `forma:alto` y `a|b`. Etiquetas propias con un panel (E): filtrar con todas o cualquiera, añadir
+  al elegido o a todos los de la vista. El reverso (Espacio) muestra resolución, tamaño, duración y
+  veces puesto, y tiene acciones: copiar imagen o ruta, abrir la carpeta, regenerar la miniatura y
+  añadir a una playlist propia. Insignias de tipo en las tarjetas, perfiles de biblioteca en
+  Ajustes y la biblioteca se actualiza sola al instalar o borrar fondos. La resolución se lee del
+  `scene.json` (también dentro de `scene.pkg`) y de las cajas del MP4, sin abrir procesos.
+- **Modos nuevos**: Muro (pared sin huecos), Colección (un estante por etiqueta, ↑ ↓ cambian de
+  estante), Arena (la elegida se arma con granos que caen) y Diamantes; las cuadrículas pueden ir
+  planas, en arco, en cinta, en S o en cilindro (K).
 - **Ventana reordenada**: la barra lateral queda en Biblioteca, Pantallas y Ajustes (nueva: atajo,
   transparencia y pantalla de bloqueo); Pantallas solo tiene lo de cada monitor. «Poner» va siempre
   el último con su pantalla al lado, y lo que se usa menos (desinstalar, quitar, bloqueo) está en
@@ -34,6 +46,17 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### English
 
+- **skwd-wall-style picker (block A)**: sort by highest resolution, contrast, colorfulness,
+  minimalism and most used; filters for shape (S), color (C), folder (O) and profile (P); search
+  understands `width:1920..3840`, `duration:<30s`, `size:>=10MiB`, `color:blue|red`,
+  `shape:tall` and `a|b`. Your own tags with a panel (E): match all or any, add to the chosen
+  wallpaper or to everything shown. The card back (Space) shows resolution, size, duration and
+  times set, with actions: copy image or path, open folder, regenerate thumbnail and add to a
+  playlist. Type badges, library profiles in Settings, and the library refreshes itself when
+  wallpapers are installed or removed. Resolution comes from `scene.json` (also inside
+  `scene.pkg`) and MP4 boxes, without spawning processes.
+- **New modes**: Wall, Collection (one shelf per tag, ↑ ↓ change shelf), Sand (the chosen one
+  builds up from falling grains) and Diamonds; grids can be flat, arc, ribbon, S or cylinder (K).
 - **Reorganized window**: the sidebar is now Library, Screens and Settings (new: shortcut,
   transparency and lock screen); Screens only has per-monitor options. “Set” is always last, next to
   its screen, and the less common actions (uninstall, remove, lock screen) live under “More ▾”. The

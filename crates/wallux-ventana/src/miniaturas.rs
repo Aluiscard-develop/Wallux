@@ -36,6 +36,8 @@ pub enum Forma {
     /// punta hacia abajo (`LADO` de ancho, cada mitad `alto_triangulo`), para el mosaico que los
     /// alterna sin girar la imagen.
     Triangulo,
+    /// Rombo con las puntas en el centro de cada lado (`LADO`), el modo Diamantes.
+    Diamante,
 }
 
 /// Alto de un triángulo equilátero de base `LADO`.
@@ -55,6 +57,7 @@ impl Forma {
             Forma::Plana => cache.join("planas"),
             Forma::Hexagono => cache.join("hexagonos"),
             Forma::Triangulo => cache.join("triangulos"),
+            Forma::Diamante => cache.join("diamantes"),
         }
     }
 
@@ -83,6 +86,13 @@ impl Forma {
                 image::imageops::replace(&mut salida, &base, 0, 0);
                 image::imageops::replace(&mut salida, &base, 0, i64::from(alto));
                 recortar_triangulos(&mut salida);
+                salida
+            }
+            Forma::Diamante => {
+                let mut salida = imagen
+                    .resize_to_fill(LADO, LADO, FilterType::Triangle)
+                    .to_rgba8();
+                recortar_diamante(&mut salida);
                 salida
             }
         }
@@ -143,6 +153,27 @@ pub fn recortar_hexagono(salida: &mut RgbaImage) {
     }
 }
 
+/// Deja transparente lo que queda fuera del rombo que toca el centro de cada lado, con el borde
+/// suavizado.
+pub fn recortar_diamante(salida: &mut RgbaImage) {
+    #[allow(clippy::cast_precision_loss)]
+    let (w, h) = (salida.width() as f32, salida.height() as f32);
+    let norma = (1.0 / (w / 2.0)).hypot(1.0 / (h / 2.0));
+    for (x, y, pixel) in salida.enumerate_pixels_mut() {
+        #[allow(clippy::cast_precision_loss)]
+        let (dx, dy) = (
+            (x as f32 + 0.5 - w / 2.0).abs(),
+            (y as f32 + 0.5 - h / 2.0).abs(),
+        );
+        // Dentro si dx/(w/2) + dy/(h/2) ≤ 1; la distancia al borde, en píxeles.
+        let dentro = (1.0 - dx / (w / 2.0) - dy / (h / 2.0)) / norma;
+        let cobertura = (dentro + 0.5).clamp(0.0, 1.0);
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // 0..=255
+        let alfa = (f32::from(pixel[3]) * cobertura).round() as u8;
+        pixel[3] = alfa;
+    }
+}
+
 /// Deja transparente lo que queda fuera de los dos triángulos de `Forma::Triangulo`: en la mitad
 /// de arriba la punta va arriba, en la de abajo va abajo. Borde suavizado.
 pub fn recortar_triangulos(salida: &mut RgbaImage) {
@@ -193,6 +224,7 @@ pub fn olvidar(cache: &Path, id: &str) -> usize {
         Forma::Plana,
         Forma::Hexagono,
         Forma::Triangulo,
+        Forma::Diamante,
     ];
     for forma in formas {
         let Ok(entradas) = std::fs::read_dir(forma.cache(cache)) else {
@@ -336,5 +368,15 @@ mod pruebas {
         assert_eq!(alfa(LADO - 3, LADO - 3), 0);
         assert_eq!(alfa(4, c), 0, "los lados quedan un poco hacia dentro");
         assert_eq!(Forma::Plana.hacer(&original).dimensions(), PLANA);
+    }
+
+    #[test]
+    fn el_diamante_deja_las_esquinas_transparentes() {
+        let mut imagen = RgbaImage::from_pixel(100, 100, image::Rgba([255, 0, 0, 255]));
+        recortar_diamante(&mut imagen);
+        assert_eq!(imagen.get_pixel(2, 2)[3], 0);
+        assert_eq!(imagen.get_pixel(97, 97)[3], 0);
+        assert_eq!(imagen.get_pixel(50, 50)[3], 255);
+        assert_eq!(imagen.get_pixel(50, 3)[3], 255);
     }
 }

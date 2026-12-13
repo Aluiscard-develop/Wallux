@@ -97,6 +97,17 @@ pub fn trf(es: &'static str, argumentos: &[&dyn Display]) -> String {
 /// Los textos que pone Rust, en español y en inglés. Los `{}` van en el mismo orden.
 const INGLES_DE: &[(&str, &str)] = &[
     // Filtros, etiquetas, reverso y perfiles (ideas de skwd-wall).
+    ("Sin etiqueta", "Untagged"),
+    ("Curva de la cuadrícula: {}", "Grid curve: {}"),
+    ("plana", "flat"),
+    ("arco", "arc"),
+    ("cinta", "ribbon"),
+    ("curva S", "S curve"),
+    ("cilindro", "cylinder"),
+    ("Muro", "Wall"),
+    ("Colección", "Collection"),
+    ("Arena", "Sand"),
+    ("Diamantes", "Diamonds"),
     ("  ·  Forma: {}", "  ·  Shape: {}"),
     ("  ·  Color: {}", "  ·  Color: {}"),
     ("  ·  Carpeta: {}", "  ·  Folder: {}"),

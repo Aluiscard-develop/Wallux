@@ -40,10 +40,18 @@ pub enum Modo {
     /// Tiras verticales una al lado de otra; la elegida se abre a lo ancho (como «Slices» de
     /// skwd-wall).
     Rebanadas,
+    /// Pared de miniaturas 16:9 sin huecos que llena la pantalla («Wall» de skwd-wall).
+    Muro,
+    /// Estantes: una fila por etiqueta; ↑ ↓ cambian de estante («Collection»).
+    Coleccion,
+    /// La elegida en grande se arma con granos que caen («Sandy»), con una tira debajo.
+    Arena,
+    /// Mosaico de rombos («Geometric» con diamantes).
+    Diamantes,
 }
 
 impl Modo {
-    pub const TODOS: [Modo; 9] = [
+    pub const TODOS: [Modo; 13] = [
         Modo::Carrusel,
         Modo::Rejilla,
         Modo::Profundidad,
@@ -53,6 +61,10 @@ impl Modo {
         Modo::Pila,
         Modo::Triangulos,
         Modo::Rebanadas,
+        Modo::Muro,
+        Modo::Coleccion,
+        Modo::Arena,
+        Modo::Diamantes,
     ];
 
     pub fn nombre(self) -> &'static str {
@@ -66,12 +78,19 @@ impl Modo {
             Modo::Pila => "Pila",
             Modo::Triangulos => "Triángulos",
             Modo::Rebanadas => "Rebanadas",
+            Modo::Muro => "Muro",
+            Modo::Coleccion => "Colección",
+            Modo::Arena => "Arena",
+            Modo::Diamantes => "Diamantes",
         }
     }
 
     /// Filas y columnas: ↑ ↓ mueven una fila en vez de cambiar de lista.
     pub fn es_cuadricula(self) -> bool {
-        matches!(self, Modo::Rejilla | Modo::Panal | Modo::Triangulos)
+        matches!(
+            self,
+            Modo::Rejilla | Modo::Panal | Modo::Triangulos | Modo::Muro | Modo::Diamantes
+        )
     }
 
     /// Posición en `TODOS`, que es el número que usa la interfaz.
@@ -84,6 +103,84 @@ impl Modo {
     pub fn mover(self, paso: i32) -> Self {
         mover_en(&Self::TODOS, &self, paso)
     }
+}
+
+/// Curva de los modos en cuadrícula (como el modo «Geometric» de skwd-wall): cómo se desplazan
+/// las columnas.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Curva {
+    #[default]
+    Plana,
+    /// Las del centro, más arriba.
+    Arco,
+    /// Ondas que suben y bajan.
+    Cinta,
+    /// Baja a la izquierda y sube a la derecha.
+    Ese,
+    /// Como un cilindro: las de los lados, más chicas.
+    Cilindro,
+}
+
+impl Curva {
+    pub const TODAS: [Curva; 5] = [
+        Curva::Plana,
+        Curva::Arco,
+        Curva::Cinta,
+        Curva::Ese,
+        Curva::Cilindro,
+    ];
+
+    pub fn nombre(self) -> &'static str {
+        match self {
+            Curva::Plana => "plana",
+            Curva::Arco => "arco",
+            Curva::Cinta => "cinta",
+            Curva::Ese => "curva S",
+            Curva::Cilindro => "cilindro",
+        }
+    }
+
+    pub fn indice(self) -> usize {
+        Self::TODAS.iter().position(|&c| c == self).unwrap_or(0)
+    }
+
+    #[must_use]
+    pub fn mover(self, paso: i32) -> Self {
+        mover_en(&Self::TODAS, &self, paso)
+    }
+}
+
+/// Ordena los ids en estantes por su primera etiqueta (los estantes por nombre y los sin etiqueta
+/// al final), respetando el orden de dentro. Devuelve los ids y, por estante, su nombre y dónde
+/// empieza.
+pub fn agrupar(ids: &[String], biblioteca: &Biblioteca) -> (Vec<String>, Vec<(String, usize)>) {
+    let mut grupos: BTreeMap<(bool, String), (String, Vec<String>)> = BTreeMap::new();
+    for id in ids {
+        let etiqueta = biblioteca
+            .por_id(id)
+            .and_then(|f| f.etiquetas.first())
+            .cloned();
+        let clave = (
+            etiqueta.is_none(),
+            etiqueta
+                .as_deref()
+                .map(crate::filtro::normalizar)
+                .unwrap_or_default(),
+        );
+        grupos
+            .entry(clave)
+            .or_insert_with(|| (etiqueta.unwrap_or_default(), Vec::new()))
+            .1
+            .push(id.clone());
+    }
+    let mut salida = Vec::with_capacity(ids.len());
+    let mut estantes = Vec::with_capacity(grupos.len());
+    for (nombre, miembros) in grupos.into_values() {
+        estantes.push((nombre, salida.len()));
+        salida.extend(miembros);
+    }
+    (salida, estantes)
 }
 
 /// Cómo llegan las tarjetas al abrir el selector, cambiar de modo o de lista.
@@ -340,6 +437,9 @@ pub struct Preferencias {
     /// No mostrar las insignias de tipo (IMG, VID, WE, WEB) en las tarjetas.
     #[serde(default)]
     pub sin_insignias: bool,
+    /// Curva de los modos en cuadrícula.
+    #[serde(default)]
+    pub curva: Curva,
 }
 
 /// Un perfil de biblioteca (como los de skwd-wall): esconde fondos de ciertas carpetas o con
@@ -775,9 +875,13 @@ mod pruebas {
     #[test]
     fn recorre_modos_ordenes_y_tipos() {
         assert_eq!(Modo::Carrusel.mover(1), Modo::Rejilla);
-        assert_eq!(Modo::Carrusel.mover(-1), Modo::Rebanadas);
+        assert_eq!(Modo::Carrusel.mover(-1), Modo::Diamantes);
         assert_eq!(Modo::Rebanadas.indice(), 8);
+        assert_eq!(Modo::Diamantes.indice(), 12);
         assert!(Modo::Triangulos.es_cuadricula() && !Modo::Rebanadas.es_cuadricula());
+        assert!(Modo::Muro.es_cuadricula() && !Modo::Arena.es_cuadricula());
+        assert_eq!(Curva::Plana.mover(-1), Curva::Cilindro);
+        assert_eq!(Curva::Cilindro.indice(), 4);
         assert_eq!(Modo::Pila.indice(), 6);
         assert!(Modo::Panal.es_cuadricula() && !Modo::Rueda.es_cuadricula());
         assert_eq!(Entrada::Acercar.mover(1), Entrada::Azar);
@@ -967,5 +1071,21 @@ mod pruebas {
         assert!(p.borrar_perfil("Nada"));
         assert!(p.perfil().is_none() && p.perfil_activo.is_none());
         assert!(!p.borrar_perfil("Nada"));
+    }
+
+    #[test]
+    fn agrupa_por_la_primera_etiqueta() {
+        let b = biblioteca();
+        let (ids_, estantes) = agrupar(&ids(&["3", "1", "2", "4"]), &b);
+        assert_eq!(ids_, ids(&["2", "4", "1", "3"]));
+        assert_eq!(
+            estantes,
+            [
+                ("Anime".to_owned(), 0),
+                ("Cyberpunk".to_owned(), 2),
+                (String::new(), 3)
+            ]
+        );
+        assert_eq!(agrupar(&[], &b), (Vec::new(), Vec::new()));
     }
 }
