@@ -913,7 +913,10 @@ hacer = "detener"
     assert_eq!(e.plasma.clave(500, "workshop"), "111");
     // Sigue cumpliéndose: no se repite (lo que haga la persona a mano se respeta).
     s.atender(Peticion::Siguiente, 200).unwrap();
-    assert!(s.aplicar_reglas(a_las(2131), 200).unwrap().is_empty());
+    assert_eq!(
+        s.aplicar_reglas(a_las(2131), 200).unwrap(),
+        Vec::<String>::new()
+    );
     assert_eq!(e.plasma.clave(500, "workshop"), "222");
     // De día, con dos pantallas: pone el fondo y para la playlist.
     assert_eq!(

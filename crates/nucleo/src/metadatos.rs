@@ -268,7 +268,7 @@ pub fn medir_pixeles(pixeles: &[[u8; 3]], ancho: usize) -> (u16, u8, u8, u8) {
     let (mut srg, mut syb, mut srg2, mut syb2) = (0.0, 0.0, 0.0, 0.0);
     for &[r, g, b] in pixeles {
         let rg = f64::from(r) - f64::from(g);
-        let yb = 0.5 * (f64::from(r) + f64::from(g)) - f64::from(b);
+        let yb = f64::midpoint(f64::from(r), f64::from(g)) - f64::from(b);
         srg += rg;
         syb += yb;
         srg2 += rg * rg;

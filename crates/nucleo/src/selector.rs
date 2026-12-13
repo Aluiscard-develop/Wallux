@@ -1010,12 +1010,12 @@ mod pruebas {
             todas_las_etiquetas: true,
             ..cualquiera
         };
-        assert!(ver(&todas, &p).is_empty());
+        assert_eq!(ver(&todas, &p), Vec::<String>::new());
         let carpeta = Vista {
             carpeta: Some(PathBuf::from("/otra")),
             ..Vista::default()
         };
-        assert!(ver(&carpeta, &p).is_empty());
+        assert_eq!(ver(&carpeta, &p), Vec::<String>::new());
     }
 
     #[test]
@@ -1050,7 +1050,10 @@ mod pruebas {
             perfil: p.perfil().cloned(),
             ..Vista::default()
         };
-        assert!(vista.aplicar(&lista, &b, &p, |_| None).is_empty());
+        assert_eq!(
+            vista.aplicar(&lista, &b, &p, |_| None),
+            Vec::<String>::new()
+        );
         p.cambiar_perfil(1);
         assert!(p.perfil().is_none());
         p.cambiar_perfil(-1);
