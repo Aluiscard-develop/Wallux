@@ -7,6 +7,9 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### Español
 
+- **Vista previa de vídeo por la gráfica**: el selector decodifica y reduce el vídeo con NVDEC
+  (NVIDIA) o VA-API (Intel, AMD) y solo cae al procesador si la gráfica no puede.
+  `WALLUX_VIDEO=cpu` obliga a usar el procesador.
 - **Pantallas fijadas**: una pantalla fijada no cambia con lo que va «a todas» (playlists, reglas,
   poner sin elegir pantalla); pedirla por su número sí la cambia. En Pantallas o con
   `wallux fijar N` / `wallux soltar N`.
@@ -64,6 +67,9 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### English
 
+- **Video preview on the GPU**: the picker decodes and downscales the video with NVDEC (NVIDIA) or
+  VA-API (Intel, AMD) and only falls back to the CPU if the GPU can't. `WALLUX_VIDEO=cpu` forces
+  the CPU.
 - **Pinned screens**: a pinned screen is not changed by what goes to «every screen» (playlists,
   rules, setting without a screen); asking for it by number still does. In Screens or with
   `wallux fijar N` / `wallux soltar N`.

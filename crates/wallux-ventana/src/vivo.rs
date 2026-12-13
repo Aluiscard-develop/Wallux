@@ -1,5 +1,6 @@
 //! Vista previa animada de la tarjeta elegida en el selector: unos segundos del vídeo (con
-//! `ffmpeg`, como el renderizador) o la vista previa si es un GIF animado. Corre en un hilo que se
+//! `ffmpeg`, decodificado y reducido en la gráfica si se puede) o la vista previa si es un GIF
+//! animado. Corre en un hilo que se
 //! para solo al soltar el [`Vivo`]; los cuadros salen ya del tamaño de la tarjeta grande.
 
 use std::io::{BufReader, Read};
@@ -77,42 +78,155 @@ pub fn arrancar(
     Some(Vivo { parar })
 }
 
-/// Decodifica el vídeo en bucle al ritmo real.
-fn video(ruta: &Path, parar: &AtomicBool, seguir: &mut impl FnMut(RgbaImage) -> bool) {
-    let filtro = format!(
-        "scale={ANCHO}:{ALTO}:force_original_aspect_ratio=increase,crop={ANCHO}:{ALTO},fps={FPS}"
-    );
-    let Ok(mut proceso) = Command::new("ffmpeg")
-        .args(["-nostdin", "-hide_banner", "-loglevel", "error", "-re"])
-        .args(["-stream_loop", "-1", "-i"])
-        .arg(ruta)
-        .args([
-            "-an", "-vf", &filtro, "-pix_fmt", "rgba", "-f", "rawvideo", "pipe:1",
-        ])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-    else {
-        return;
-    };
-    if let Some(mut salida) = proceso.stdout.take() {
-        let tam = (ANCHO * ALTO * 4) as usize;
-        loop {
-            let mut datos = vec![0; tam];
-            if salida.read_exact(&mut datos).is_err() || parar.load(Ordering::Relaxed) {
-                break;
-            }
-            let Some(cuadro) = RgbaImage::from_raw(ANCHO, ALTO, datos) else {
-                break;
-            };
-            if !seguir(cuadro) {
-                break;
-            }
+/// Cómo se decodifica el vídeo. La gráfica decodifica y reduce el cuadro (de 4K a 640×360) sin
+/// gastar procesador; si no puede, `ffmpeg` lo hace en el procesador como antes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Via {
+    /// NVDEC (`*_cuvid`): recorta a 16:9 y reduce en la gráfica.
+    Nvidia(&'static str),
+    /// VA-API (Intel, AMD): reduce en la gráfica y recorta el cuadro ya pequeño.
+    Vaapi,
+    Procesador,
+}
+
+const RENDER_DRI: &str = "/dev/dri/renderD128";
+
+/// Las vías que se probarán, en orden. `WALLUX_VIDEO=cpu` obliga a usar el procesador.
+fn vias(ruta: &Path) -> Vec<Via> {
+    let mut vias = Vec::new();
+    let forzado = std::env::var("WALLUX_VIDEO").unwrap_or_default();
+    if forzado != "cpu" {
+        let codec = nucleo::metadatos::codec_mp4(ruta);
+        let cuvid = match codec.as_ref() {
+            Some(b"avc1" | b"avc3") => Some("h264_cuvid"),
+            Some(b"hvc1" | b"hev1") => Some("hevc_cuvid"),
+            Some(b"av01") => Some("av1_cuvid"),
+            Some(b"vp09") => Some("vp9_cuvid"),
+            _ => None,
+        };
+        if let Some(d) = cuvid
+            && Path::new("/proc/driver/nvidia/version").exists()
+        {
+            vias.push(Via::Nvidia(d));
+        }
+        if Path::new(RENDER_DRI).exists() {
+            vias.push(Via::Vaapi);
         }
     }
-    let _ = proceso.kill();
-    let _ = proceso.wait();
+    vias.push(Via::Procesador);
+    vias
+}
+
+/// Lado par más cercano por arriba (los formatos 4:2:0 lo piden).
+fn par(v: f64) -> u32 {
+    // Tamaños de vídeo: caben de sobra en u32.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let v = v.ceil() as u32;
+    v + v % 2
+}
+
+/// Par más cercano por abajo (para recortar sin pasarse).
+fn par_abajo(v: f64) -> u32 {
+    // Recortes de vídeo: caben de sobra en u32 y no son negativos.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let v = v.max(0.0).floor() as u32;
+    v - v % 2
+}
+
+/// La orden de `ffmpeg` para esa vía. `tam` es el del vídeo (hace falta para las de la gráfica).
+fn orden(ruta: &Path, via: Via, tam: (u32, u32)) -> Command {
+    let mut c = Command::new("ffmpeg");
+    c.args(["-nostdin", "-hide_banner", "-loglevel", "error", "-re"]);
+    let (vw, vh) = (f64::from(tam.0), f64::from(tam.1));
+    let filtro = match via {
+        Via::Nvidia(decodificador) => {
+            // Recorte a 16:9 en píxeles del vídeo: arriba, abajo, izquierda, derecha.
+            let (arriba, lado) = if vw * f64::from(ALTO) > vh * f64::from(ANCHO) {
+                (
+                    0,
+                    par_abajo((vw - vh * f64::from(ANCHO) / f64::from(ALTO)) / 2.0),
+                )
+            } else {
+                (
+                    par_abajo((vh - vw * f64::from(ALTO) / f64::from(ANCHO)) / 2.0),
+                    0,
+                )
+            };
+            c.args(["-hwaccel", "cuda", "-c:v", decodificador]);
+            c.args(["-crop", &format!("{arriba}x{arriba}x{lado}x{lado}")]);
+            c.args(["-resize", &format!("{ANCHO}x{ALTO}")]);
+            format!("fps={FPS}")
+        }
+        Via::Vaapi => {
+            let escala = (f64::from(ANCHO) / vw).max(f64::from(ALTO) / vh);
+            let (sw, sh) = (par(vw * escala).max(ANCHO), par(vh * escala).max(ALTO));
+            c.args(["-hwaccel", "vaapi", "-hwaccel_device", RENDER_DRI]);
+            c.args(["-hwaccel_output_format", "vaapi"]);
+            format!(
+                "scale_vaapi=w={sw}:h={sh},hwdownload,format=nv12,crop={ANCHO}:{ALTO},fps={FPS}"
+            )
+        }
+        Via::Procesador => format!(
+            "scale={ANCHO}:{ALTO}:force_original_aspect_ratio=increase,crop={ANCHO}:{ALTO},fps={FPS}"
+        ),
+    };
+    // El vídeo viene del fondo: si trae una lista que apunta a la red, ffmpeg no la sigue.
+    c.args(["-protocol_whitelist", "file", "-stream_loop", "-1", "-i"]);
+    c.arg(ruta);
+    c.args([
+        "-an", "-vf", &filtro, "-pix_fmt", "rgba", "-f", "rawvideo", "pipe:1",
+    ]);
+    c.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    c
+}
+
+/// Decodifica el vídeo en bucle al ritmo real, por la gráfica si se puede: si una vía no da ni
+/// el primer cuadro, prueba la siguiente.
+fn video(ruta: &Path, parar: &AtomicBool, seguir: &mut impl FnMut(RgbaImage) -> bool) {
+    video_por(ruta, &vias(ruta), parar, seguir);
+}
+
+fn video_por(
+    ruta: &Path,
+    vias: &[Via],
+    parar: &AtomicBool,
+    seguir: &mut impl FnMut(RgbaImage) -> bool,
+) {
+    let tam = nucleo::metadatos::mp4(ruta)
+        .map(|(w, h, _)| (w, h))
+        .filter(|&(w, h)| w > 0 && h > 0);
+    let tam_cuadro = (ANCHO * ALTO * 4) as usize;
+    for &via in vias {
+        let Some(tam) = tam.or((via == Via::Procesador).then_some((ANCHO, ALTO))) else {
+            continue;
+        };
+        let Ok(mut proceso) = orden(ruta, via, tam).spawn() else {
+            return;
+        };
+        let mut primero = true;
+        if let Some(mut salida) = proceso.stdout.take() {
+            loop {
+                let mut datos = vec![0; tam_cuadro];
+                if salida.read_exact(&mut datos).is_err() || parar.load(Ordering::Relaxed) {
+                    break;
+                }
+                primero = false;
+                let Some(cuadro) = RgbaImage::from_raw(ANCHO, ALTO, datos) else {
+                    break;
+                };
+                if !seguir(cuadro) {
+                    break;
+                }
+            }
+        }
+        let _ = proceso.kill();
+        let _ = proceso.wait();
+        if !primero || parar.load(Ordering::Relaxed) {
+            return;
+        }
+    }
 }
 
 /// Reproduce un GIF en bucle con sus tiempos. Se vuelve a leer en cada vuelta para no tener
@@ -166,6 +280,73 @@ fn dormir(tiempo: Duration, parar: &AtomicBool) -> bool {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    fn texto(c: &Command) -> String {
+        c.get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    #[test]
+    fn ordenes_por_la_grafica() {
+        let ruta = Path::new("/v.mp4");
+        // 4K ancho: NVDEC recorta los lados hasta 16:9… que ya lo es; un 21:9, sí.
+        let nv = texto(&orden(ruta, Via::Nvidia("hevc_cuvid"), (3840, 2160)));
+        assert!(
+            nv.contains("-c:v hevc_cuvid -crop 0x0x0x0 -resize 640x360"),
+            "{nv}"
+        );
+        let ancho = texto(&orden(ruta, Via::Nvidia("h264_cuvid"), (2560, 1080)));
+        assert!(ancho.contains("-crop 0x0x320x320"), "{ancho}");
+        // Vertical (su pantalla 1): recorta arriba y abajo.
+        let alto = texto(&orden(ruta, Via::Nvidia("h264_cuvid"), (1080, 1920)));
+        assert!(alto.contains("-crop 656x656x0x0"), "{alto}");
+        let va = texto(&orden(ruta, Via::Vaapi, (1080, 1920)));
+        assert!(
+            va.contains("scale_vaapi=w=640:h=1138,hwdownload,format=nv12,crop=640:360"),
+            "{va}"
+        );
+        let cpu = texto(&orden(ruta, Via::Procesador, (1, 1)));
+        assert!(cpu.contains("force_original_aspect_ratio=increase") && !cpu.contains("hwaccel"));
+        assert!(cpu.contains("-protocol_whitelist file"));
+    }
+
+    #[test]
+    fn si_la_grafica_no_puede_sigue_con_el_procesador() {
+        if Command::new("ffmpeg").arg("-version").output().is_err() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let ruta = dir.path().join("v.mp4");
+        let hecho = Command::new("ffmpeg")
+            .args(["-loglevel", "error", "-f", "lavfi", "-i"])
+            .args([
+                "testsrc=size=320x240:rate=24",
+                "-t",
+                "1",
+                "-pix_fmt",
+                "yuv420p",
+            ])
+            .arg(&ruta)
+            .status()
+            .unwrap();
+        assert!(hecho.success());
+        let parar = AtomicBool::new(false);
+        let mut cuadros = 0;
+        // Aquí no hay NVIDIA: la primera vía no da cuadros y se usa el procesador.
+        video_por(
+            &ruta,
+            &[Via::Nvidia("h264_cuvid"), Via::Procesador],
+            &parar,
+            &mut |c| {
+                assert_eq!(c.dimensions(), (ANCHO, ALTO));
+                cuadros += 1;
+                cuadros < 3
+            },
+        );
+        assert_eq!(cuadros, 3);
+    }
     use std::sync::mpsc;
 
     fn fondo(dir: &Path, tipo: nucleo::we::Tipo, archivo: &str, previa: &str) -> nucleo::we::Fondo {

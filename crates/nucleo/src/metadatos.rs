@@ -412,6 +412,35 @@ fn archivo_de_paquete(paquete: &Path, nombre: &str) -> Option<Vec<u8>> {
 }
 
 /// Ancho, alto y duración de un MP4/MOV: la primera pista con tamaño (`tkhd`) y `mvhd`.
+/// Códec de la pista de vídeo de un MP4 (`avc1`, `hvc1`, `hev1`, `av01`, `vp09`…): la primera
+/// entrada de `stsd` de la pista con `vmhd`. Solo lee las cabeceras.
+pub fn codec_mp4(ruta: &Path) -> Option<[u8; 4]> {
+    let mut f = File::open(ruta).ok()?;
+    let largo = f.metadata().ok()?.len();
+    let moov = buscar_caja(&mut f, 0, largo, *b"moov")?;
+    let mut pos = moov.0;
+    while let Some((inicio, fin)) = buscar_caja(&mut f, pos, moov.1, *b"trak") {
+        pos = fin;
+        let Some(mdia) = buscar_caja(&mut f, inicio, fin, *b"mdia") else {
+            continue;
+        };
+        let Some(minf) = buscar_caja(&mut f, mdia.0, mdia.1, *b"minf") else {
+            continue;
+        };
+        if buscar_caja(&mut f, minf.0, minf.1, *b"vmhd").is_none() {
+            continue;
+        }
+        let stbl = buscar_caja(&mut f, minf.0, minf.1, *b"stbl")?;
+        let stsd = buscar_caja(&mut f, stbl.0, stbl.1, *b"stsd")?;
+        // versión y banderas (4) y número de entradas (4); luego la primera entrada: tamaño y tipo.
+        f.seek(SeekFrom::Start(stsd.0 + 12)).ok()?;
+        let mut tipo = [0u8; 4];
+        f.read_exact(&mut tipo).ok()?;
+        return Some(tipo);
+    }
+    None
+}
+
 pub fn mp4(ruta: &Path) -> Option<(u32, u32, Option<u64>)> {
     let mut f = File::open(ruta).ok()?;
     let largo = f.metadata().ok()?.len();
@@ -524,7 +553,14 @@ mod pruebas {
         tkhd.extend_from_slice(&(alto << 16).to_be_bytes());
         // Una pista de audio (sin tamaño) antes de la de vídeo.
         let audio = caja(*b"trak", &caja(*b"tkhd", &[0u8; 4 + 20 + 52 + 8]));
-        let video = caja(*b"trak", &caja(*b"tkhd", &tkhd));
+        let mut stsd = vec![0, 0, 0, 0, 0, 0, 0, 1];
+        stsd.extend(caja(*b"hvc1", &[0u8; 8]));
+        let stbl = caja(*b"stbl", &caja(*b"stsd", &stsd));
+        let mut minf = caja(*b"vmhd", &[0u8; 12]);
+        minf.extend(stbl);
+        let mut video = caja(*b"tkhd", &tkhd);
+        video.extend(caja(*b"mdia", &caja(*b"minf", &minf)));
+        let video = caja(*b"trak", &video);
         let mut moov = caja(*b"mvhd", &mvhd);
         moov.extend(audio);
         moov.extend(video);
@@ -541,8 +577,10 @@ mod pruebas {
         let ruta = dir.join("v.mp4");
         std::fs::write(&ruta, mp4_falso(3840, 2160, 600, 18_000)).unwrap();
         assert_eq!(mp4(&ruta), Some((3840, 2160, Some(30_000))));
+        assert_eq!(codec_mp4(&ruta), Some(*b"hvc1"));
         std::fs::write(&ruta, b"no es un mp4").unwrap();
         assert_eq!(mp4(&ruta), None);
+        assert_eq!(codec_mp4(&ruta), None);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
