@@ -30,6 +30,9 @@ Item {
         }
     }
 
+    // Sigue moviéndose, pero callada (pausa automática con «silenciar»).
+    property bool silenciado: false
+
     // La página nueva ya cargó (para la transición de main.qml).
     signal listo()
 
@@ -45,7 +48,7 @@ Item {
         anchors.fill: parent
         url: raiz.archivo
         backgroundColor: "black"
-        audioMuted: raiz.configuracion ? raiz.configuracion.MuteAudio : true
+        audioMuted: raiz.silenciado || (raiz.configuracion ? raiz.configuracion.MuteAudio : true)
         settings.localContentCanAccessFileUrls: true
         settings.localContentCanAccessRemoteUrls: true
         settings.playbackRequiresUserGesture: false

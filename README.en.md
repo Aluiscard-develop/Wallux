@@ -29,6 +29,10 @@ them with its own Vulkan renderer and manages them, with no other plugin to inst
   Engine playlists it's stored in Wallux, without touching its `config.json`, and applies right
   away if the playlist is playing. Each screen can play its own at the same time, or one can span
   them all: `wallux propia ajustar Noches --pantalla 1` (or `todas` = all, `extendida` = spanned).
+- **Automatic pause** (settings of the «Wallux» wallpaper): it stops with a fullscreen, maximized or
+  any window on that screen (except the ones you exclude), with the screen locked, and on battery or
+  with GameMode it stops or just mutes. It waits a moment before resuming and can blur the
+  wallpaper while paused.
 - **Screens like in Wallpaper Engine:** each monitor with its resolution and orientation, and how
   the wallpaper fits (fit, fill or stretch, with a preview), FPS, sound and volume; or one
   wallpaper spanned across all of them. `wallux pantallas`,
