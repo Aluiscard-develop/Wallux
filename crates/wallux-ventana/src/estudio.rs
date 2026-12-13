@@ -244,12 +244,8 @@ impl EnEstudio {
             .to_rgb8()
             .save(&temporal)
             .map_err(|e| Error::sistema(format!("{}: {e}", temporal.display())))?;
-        let r = nucleo::agregar::agregar(
-            &temporal,
-            &rutas.fondos_agregados(),
-            Some(&titulo),
-            &["Estudio".to_owned()],
-        );
+        let r =
+            wallux::optimizar::agregar(rutas, &temporal, Some(&titulo), &["Estudio".to_owned()]);
         let _ = std::fs::remove_file(&temporal);
         self.guardar_receta(rutas)?;
         r

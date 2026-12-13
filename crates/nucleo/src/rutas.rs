@@ -96,6 +96,11 @@ impl Rutas {
     }
 
     /// Comandos que se lanzan al poner un fondo (`nucleo::comandos`).
+    /// Cómo se optimizan las imágenes al agregarlas.
+    pub fn agregar(&self) -> PathBuf {
+        self.config.join("agregar.toml")
+    }
+
     pub fn comandos(&self) -> PathBuf {
         self.config.join("comandos.toml")
     }

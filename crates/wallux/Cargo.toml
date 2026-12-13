@@ -21,6 +21,8 @@ serde_json.workspace = true
 lexopt = "0.3.2"
 # Hora local para las reglas (lee la zona de /etc/localtime sin código inseguro).
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+# Optimizar las imágenes al agregarlas (solo `wallux agregar` y la ventana; el rotador no lo usa).
+image = { version = "0.25.10", default-features = false, features = ["bmp", "jpeg", "png", "webp"] }
 
 [lints]
 workspace = true

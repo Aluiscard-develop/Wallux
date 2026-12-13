@@ -587,3 +587,12 @@ msgstr "On hover"
 
 msgid "Animar vídeos y GIF de la biblioteca al dejar el ratón encima"
 msgstr "Play library videos and GIFs when the mouse rests on them"
+
+msgid "Imágenes nuevas"
+msgstr "New images"
+
+msgid "Reducir y comprimir al agregarlas, hasta"
+msgstr "Shrink and compress when adding them, up to"
+
+msgid "Lado máximo de las imágenes nuevas"
+msgstr "Longest side of new images"

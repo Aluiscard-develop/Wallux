@@ -2315,6 +2315,7 @@ dependencies = [
  "byteorder-lite",
  "color_quant",
  "gif",
+ "image-webp",
  "moxcms",
  "num-traits",
  "png",
@@ -5231,6 +5232,7 @@ name = "wallux"
 version = "0.3.0"
 dependencies = [
  "chrono",
+ "image",
  "kde",
  "lexopt",
  "nucleo",

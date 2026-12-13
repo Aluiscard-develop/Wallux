@@ -829,6 +829,14 @@ fn recorrido_por_la_ventana() {
         preferencias.contains("sin_previa_al_pasar = true"),
         "{preferencias}"
     );
+
+    // Optimizar imágenes al agregarlas.
+    assert!(ui.get_optimizar_activo());
+    assert_eq!(ui.get_optimizar_lado(), 2, "3840 px por defecto");
+    ui.invoke_cambiar_optimizar(true, 1);
+    assert_eq!(ui.get_optimizar_lado(), 1);
+    let agregar = std::fs::read_to_string(rutas.agregar()).unwrap();
+    assert!(agregar.contains("lado_maximo = 2560"), "{agregar}");
 }
 
 fn tecla(ui: &wallux_ventana::Selector, tecla: Key) {

@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use nucleo::Resultado;
+use nucleo::agregar::{LADOS, Optimizar};
 use nucleo::rutas::Rutas;
 use nucleo::selector::{Perfil, Preferencias};
 use slint::{ModelRc, VecModel};
@@ -59,6 +60,25 @@ pub(crate) fn pintar(ui: &Ventana, rutas: &Rutas) {
     ui.set_perfiles(ModelRc::new(VecModel::from(filas)));
     ui.set_insignias(!p.sin_insignias);
     ui.set_previa_al_pasar(!p.sin_previa_al_pasar);
+    let o = Optimizar::leer(&rutas.agregar()).unwrap_or_default();
+    ui.set_optimizar_activo(o.activo);
+    let lado = LADOS
+        .iter()
+        .position(|&l| l >= o.lado_maximo)
+        .unwrap_or(LADOS.len() - 1);
+    ui.set_optimizar_lado(i32::try_from(lado).unwrap_or(2));
+}
+
+/// Optimizar imágenes al agregarlas (`agregar.toml`).
+pub(crate) fn optimizar(rutas: &Rutas, activo: bool, lado: i32) -> Resultado<String> {
+    let ruta = rutas.agregar();
+    let mut o = Optimizar::leer(&ruta)?;
+    o.activo = activo;
+    if let Some(&l) = usize::try_from(lado).ok().and_then(|i| LADOS.get(i)) {
+        o.lado_maximo = l;
+    }
+    o.guardar(&ruta)?;
+    Ok(String::new())
 }
 
 pub(crate) fn crear(

@@ -616,6 +616,10 @@ export component Ventana inherits Window {
     in property <string> vivo-id;
     in property <image> vivo-imagen;
     callback cambiar-previa-al-pasar(bool);
+    // Optimizar las imágenes al agregarlas: activo y lado máximo (índice en 1920…7680).
+    in property <bool> optimizar-activo: true;
+    in property <int> optimizar-lado: 2;
+    callback cambiar-optimizar(bool, int);
     callback pasar-por(string /* id */, bool /* dentro */);
     callback crear-perfil(string /* nombre */, bool, bool, bool, bool /* carpetas */, string /* etiquetas */);
     callback borrar-perfil(string);
@@ -1003,6 +1007,29 @@ export component Ventana inherits Window {
                             text: @tr("Animar vídeos y GIF de la biblioteca al dejar el ratón encima");
                             checked: root.previa-al-pasar;
                             toggled => { root.cambiar-previa-al-pasar(self.checked); }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: @tr("Imágenes nuevas");
+                            width: root.etiqueta-ajuste;
+                            vertical-alignment: center;
+                            color: Palette.foreground;
+                        }
+                        Switch {
+                            text: @tr("Reducir y comprimir al agregarlas, hasta");
+                            checked: root.optimizar-activo;
+                            toggled => { root.cambiar-optimizar(self.checked, root.optimizar-lado); }
+                        }
+                        ComboBox {
+                            width: 110px;
+                            enabled: root.optimizar-activo;
+                            model: ["1920 px", "2560 px", "3840 px", "5120 px", "7680 px"];
+                            current-index: root.optimizar-lado;
+                            accessible-label: @tr("Lado máximo de las imágenes nuevas");
+                            selected => { root.cambiar-optimizar(root.optimizar-activo, self.current-index); }
                         }
                         Rectangle { horizontal-stretch: 1; }
                     }

@@ -8,6 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 #[cfg(test)]
@@ -20,6 +21,54 @@ pub const PREFIJO: &str = "wallux-";
 
 const VIDEOS: [&str; 6] = ["mp4", "webm", "mkv", "mov", "avi", "m4v"];
 const IMAGENES: [&str; 6] = ["png", "jpg", "jpeg", "webp", "gif", "bmp"];
+
+/// Cómo se optimizan las imágenes al agregarlas (`agregar.toml`, idea de skwd-wall): se reducen a
+/// `lado_maximo` y se guardan en JPEG (o PNG si tienen transparencia) solo si así ocupan menos o
+/// había que reducirlas. Los GIF no se tocan (pueden ser animados). El trabajo con píxeles lo hace
+/// quien llama (ver [`agregar_con`]): este módulo no decodifica imágenes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Optimizar {
+    pub activo: bool,
+    /// Lado mayor en píxeles.
+    pub lado_maximo: u32,
+    /// Calidad JPEG (1–100).
+    pub calidad: u8,
+}
+
+impl Default for Optimizar {
+    fn default() -> Self {
+        Self {
+            activo: true,
+            lado_maximo: 3840,
+            calidad: 90,
+        }
+    }
+}
+
+/// Lados que se ofrecen en la ventana.
+pub const LADOS: [u32; 5] = [1920, 2560, 3840, 5120, 7680];
+
+impl Optimizar {
+    pub fn leer(ruta: &Path) -> Resultado<Self> {
+        match std::fs::read_to_string(ruta) {
+            Ok(texto) => toml::from_str(&texto)
+                .map_err(|e| Error::usuario(format!("{} no es válido: {e}", ruta.display()))),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(e) => Err(Error::io(ruta, &e)),
+        }
+    }
+
+    pub fn guardar(&self, ruta: &Path) -> Resultado<()> {
+        let texto = toml::to_string_pretty(self)
+            .map_err(|e| Error::sistema(format!("no se pudo escribir {}: {e}", ruta.display())))?;
+        escribir_atomico(ruta, texto.as_bytes())
+    }
+}
+
+/// Recibe los bytes de una imagen y su extensión; devuelve la versión optimizada y su extensión
+/// nueva, o `None` para dejarla como está.
+pub type Ajuste<'a> = &'a dyn Fn(&[u8], &str) -> Option<(Vec<u8>, String)>;
 
 /// Qué se va a agregar, según la ruta de origen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -236,6 +285,7 @@ fn preparar(
     temporal: &Path,
     titulo: &str,
     etiquetas: &[String],
+    ajuste: Ajuste,
 ) -> Resultado<()> {
     let mut proyecto = match clase {
         Clase::Proyecto => {
@@ -268,6 +318,7 @@ fn preparar(
             std::fs::create_dir_all(temporal).map_err(|e| Error::io(temporal, &e))?;
             let ext = extension(origen);
             let datos = std::fs::read(origen).map_err(|e| Error::io(origen, &e))?;
+            let (datos, ext) = ajuste(&datos, &ext).unwrap_or((datos, ext));
             let previa = format!("preview.{ext}");
             std::fs::write(temporal.join(&previa), &datos)
                 .map_err(|e| Error::io(&temporal.join(&previa), &e))?;
@@ -300,6 +351,17 @@ pub fn agregar(
     titulo: Option<&str>,
     etiquetas: &[String],
 ) -> Resultado<Fondo> {
+    agregar_con(origen, destino, titulo, etiquetas, &|_, _| None)
+}
+
+/// Como [`agregar`], pasando una imagen por `ajuste` antes de guardarla.
+pub fn agregar_con(
+    origen: &Path,
+    destino: &Path,
+    titulo: Option<&str>,
+    etiquetas: &[String],
+    ajuste: Ajuste,
+) -> Resultado<Fondo> {
     let clase = clasificar(origen)?;
     let origen = normalizar(origen);
     let origen_real = origen.canonicalize().map_err(|e| Error::io(origen, &e))?;
@@ -326,7 +388,7 @@ pub fn agregar(
     let id = id_libre(destino, &titulo);
     let temporal = destino.join(format!(".{id}.tmp"));
     let final_ = destino.join(&id);
-    let hecho = preparar(&origen_real, clase, &temporal, &titulo, etiquetas)
+    let hecho = preparar(&origen_real, clase, &temporal, &titulo, etiquetas, ajuste)
         .and_then(|()| std::fs::rename(&temporal, &final_).map_err(|e| Error::io(&final_, &e)));
     if let Err(e) = hecho {
         let _ = std::fs::remove_dir_all(&temporal);
@@ -427,6 +489,36 @@ mod pruebas {
         let otro = agregar(&origen, &destino, Some(" "), &[]).unwrap();
         assert_eq!(otro.id, "wallux-mi-playa-2");
         assert!(!destino.join(".wallux-mi-playa-2.tmp").exists());
+
+        // Con ajuste: se guarda lo que devuelve, con su extensión.
+        let ajustada = agregar_con(&origen, &destino, Some("Ajustada"), &[], &|datos, ext| {
+            assert_eq!((datos, ext), (&b"PNG!"[..], "png"));
+            Some((b"JPG".to_vec(), "jpg".into()))
+        })
+        .unwrap();
+        assert_eq!(
+            ajustada.vista_previa,
+            Some(destino.join("wallux-ajustada/preview.jpg"))
+        );
+        let html = std::fs::read_to_string(ajustada.ruta_archivo()).unwrap();
+        assert!(html.contains("data:image/jpeg;base64,SlBH"), "{html}");
+    }
+
+    #[test]
+    fn ajustes_de_optimizar() {
+        let d = Dir::nuevo("optimizar");
+        let ruta = d.0.join("agregar.toml");
+        assert_eq!(Optimizar::leer(&ruta).unwrap(), Optimizar::default());
+        let o = Optimizar {
+            activo: false,
+            lado_maximo: 2560,
+            calidad: 80,
+        };
+        o.guardar(&ruta).unwrap();
+        assert_eq!(Optimizar::leer(&ruta).unwrap(), o);
+        std::fs::write(&ruta, "lado_maximo = 1920\n").unwrap();
+        let parcial = Optimizar::leer(&ruta).unwrap();
+        assert!(parcial.activo && parcial.lado_maximo == 1920 && parcial.calidad == 90);
     }
 
     #[test]

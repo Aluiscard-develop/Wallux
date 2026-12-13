@@ -37,9 +37,12 @@ Biblioteca:
   wallux desinstalar <id> [--si]           Workshop: lo oculta y abre Steam para desuscribirte;
                                              proyecto propio: a la papelera (pide --si)
   wallux mostrar <id>                      vuelve a mostrar un fondo oculto
-  wallux agregar <ruta> [--titulo T] [--etiqueta E]...
+  wallux agregar <ruta> [--titulo T] [--etiqueta E]... [--sin-optimizar]
                                            copia a Wallux una imagen, un vídeo, una carpeta web
                                              (con index.html) o un proyecto (con project.json)
+  wallux optimizar [si|no] [--lado N] [--calidad N]
+                                           cómo se reducen las imágenes al agregarlas
+                                             (por defecto: sí, 3840 px, calidad 90)
   wallux workshop                          abre el Workshop de Wallpaper Engine en Steam
 
 Playlists (necesitan el rotador en marcha):
@@ -274,6 +277,7 @@ fn ejecutar() -> Resultado<()> {
         "desinstalar" => desinstalar(&rutas, &mut args),
         "mostrar" => mostrar(&rutas, &mut args),
         "agregar" => agregar(&rutas, &mut args),
+        "optimizar" => optimizar(&rutas, &mut args),
         "workshop" => sin_argumentos(&mut args, || {
             use wallux::desinstalar::Sistema;
             wallux::desinstalar::SistemaReal.abrir(wallux::desinstalar::WORKSHOP)?;
@@ -1343,25 +1347,62 @@ fn desinstalar(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     Ok(())
 }
 
+fn optimizar(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
+    let ruta = rutas.agregar();
+    let mut ajustes = nucleo::agregar::Optimizar::leer(&ruta)?;
+    let mut cambio = false;
+    while let Some(arg) = args.next().map_err(error_args)? {
+        cambio = true;
+        match arg {
+            Value(v) if v == "si" || v == "sí" => ajustes.activo = true,
+            Value(v) if v == "no" => ajustes.activo = false,
+            Long("lado") => ajustes.lado_maximo = numero(&texto(args)?)?.max(320),
+            Long("calidad") => {
+                ajustes.calidad = u8::try_from(numero(&texto(args)?)?.clamp(1, 100)).unwrap_or(90);
+            }
+            otro => return Err(error_args(otro.unexpected())),
+        }
+    }
+    if cambio {
+        ajustes.guardar(&ruta)?;
+    }
+    if ajustes.activo {
+        println!(
+            "Las imágenes nuevas se reducen a {} px de lado y se guardan en JPEG con calidad {} \
+             (PNG si tienen transparencia).",
+            ajustes.lado_maximo, ajustes.calidad
+        );
+    } else {
+        println!("Las imágenes nuevas se copian tal cual.");
+    }
+    Ok(())
+}
+
 fn agregar(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     let mut ruta = None;
     let mut titulo = None;
     let mut etiquetas = Vec::new();
+    let mut optimizar = true;
     while let Some(arg) = args.next().map_err(error_args)? {
         match arg {
             Long("titulo" | "título") => titulo = Some(texto(args)?),
+            Long("sin-optimizar") => optimizar = false,
             Long("etiqueta") => etiquetas.push(texto(args)?),
             Value(v) if ruta.is_none() => ruta = Some(std::path::PathBuf::from(v)),
             otro => return Err(error_args(otro.unexpected())),
         }
     }
     let ruta = ruta.ok_or_else(|| Error::usuario("falta la ruta del fondo que quieres agregar"))?;
-    let fondo = nucleo::agregar::agregar(
-        &ruta,
-        &rutas.fondos_agregados(),
-        titulo.as_deref(),
-        &etiquetas,
-    )?;
+    let fondo = if optimizar {
+        wallux::optimizar::agregar(rutas, &ruta, titulo.as_deref(), &etiquetas)?
+    } else {
+        nucleo::agregar::agregar(
+            &ruta,
+            &rutas.fondos_agregados(),
+            titulo.as_deref(),
+            &etiquetas,
+        )?
+    };
     let _ = cliente::pedir(&rutas.socket(), Peticion::Recargar);
     println!(
         "Agregado «{}» ({}) con id {}. Ponlo con: wallux poner {}",

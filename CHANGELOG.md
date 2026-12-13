@@ -7,6 +7,10 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### Español
 
+- **Optimizar imágenes al agregarlas**: las imágenes nuevas (también las del Estudio y Wallhaven) se
+  reducen a 3840 px de lado y se guardan en JPEG (PNG si tienen transparencia) cuando así ocupan
+  menos. Se ajusta en Ajustes o con `wallux optimizar [si|no] [--lado N] [--calidad N]`;
+  `wallux agregar --sin-optimizar` las copia tal cual.
 - **Vista previa al pasar el ratón**: en la biblioteca, dejar el ratón medio segundo sobre un vídeo
   o un GIF lo reproduce en su tarjeta (por la gráfica si se puede); al salir se para. Se apaga en
   Ajustes.
@@ -80,6 +84,10 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### English
 
+- **Optimize images when adding them**: new images (also from the Studio and Wallhaven) are scaled
+  down to 3840 px on the long side and stored as JPEG (PNG if they have transparency) when that
+  makes them smaller. Set it in Settings or with `wallux optimizar [si|no] [--lado N]
+  [--calidad N]`; `wallux agregar --sin-optimizar` copies them as they are.
 - **Hover preview**: in the library, resting the mouse on a video or GIF for half a second plays it
   in its card (on the GPU when possible); it stops when the mouse leaves. Can be turned off in
   Settings.

@@ -294,9 +294,9 @@ fn bajar_y_agregar(
     let carpeta = rutas.cache_wallhaven();
     let ruta = wallhaven::bajar_imagen(red, fondo, &carpeta)
         .map_err(|e| nucleo::Error::usuario(e.to_string()))?;
-    let r = nucleo::agregar::agregar(
+    let r = wallux::optimizar::agregar(
+        rutas,
         &ruta,
-        &rutas.fondos_agregados(),
         Some(&fondo.titulo()),
         &["Wallhaven".to_owned()],
     );

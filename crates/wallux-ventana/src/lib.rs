@@ -1062,6 +1062,13 @@ fn conectar_perfiles(ui: &Ventana) {
         });
     });
     let c = con_ui(ui);
+    ui.on_cambiar_optimizar(move |activo, lado| {
+        c(&|ui, app| {
+            mostrar(ui, perfiles::optimizar(&app.rutas, activo, lado));
+            perfiles::pintar(ui, &app.rutas);
+        });
+    });
+    let c = con_ui(ui);
     ui.on_cambiar_previa_al_pasar(move |si| {
         c(&|ui, app| {
             if !si {
@@ -1115,7 +1122,7 @@ fn conectar_agregar(ui: &Ventana) {
                 Ok(None) => return,
                 Err(e) => return mostrar(ui, Err(e)),
             };
-            let r = nucleo::agregar::agregar(&ruta, &app.rutas.fondos_agregados(), None, &[]);
+            let r = wallux::optimizar::agregar(&app.rutas, &ruta, None, &[]);
             let r = r.map(|fondo| {
                 let _ = cliente::pedir(&app.rutas.socket(), Peticion::Recargar);
                 app.recargar_biblioteca();
