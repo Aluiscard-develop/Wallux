@@ -3,9 +3,11 @@
 //!
 //! El selector usa el renderizador por software de Slint, que no gira ni recorta en diagonal, así
 //! que el abanico se pinta aquí entero en una imagen: para cada píxel se mira en qué cuña cae
-//! (por su ángulo desde el centro del abanico) y se toma el píxel de la imagen de esa tarjeta,
-//! recortada para cubrir la cuña. Las posiciones dependen de `foco`, un número con decimales,
-//! para que el abanico gire suave al cambiar de tarjeta.
+//! (por su ángulo desde el centro del abanico) y se toma el píxel de la imagen de esa tarjeta
+//! puesta a pantalla completa: cada cuña es una ventana a su fondo, y al girar el abanico la ventana
+//! se mueve sobre la imagen quieta. Las posiciones dependen de `foco`, un número con decimales, para
+//! que el abanico gire suave al cambiar de tarjeta. El ángulo y la distancia de cada píxel al centro
+//! no cambian mientras no cambie el tamaño: se calculan una vez ([`Mapa`]).
 
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 
@@ -21,10 +23,9 @@ const RAYA: f32 = 1.6;
 /// Cuánto se oscurecen las cuñas que no son la elegida (1 = nada).
 const LUZ_ESTRECHA: u32 = 210;
 
-/// Donde nace el abanico, en proporción del ancho y el alto: pegado al borde derecho, a media
-/// altura.
+/// Donde nace el abanico: en el mismo borde derecho, a media altura.
 pub fn centro(ancho: f32, alto: f32) -> (f32, f32) {
-    (ancho - alto * 0.035, alto * 0.5)
+    (ancho, alto * 0.5)
 }
 
 /// Grados acumulados desde el centro de la elegida hasta la posición `x` (en tarjetas): cerca de
@@ -68,155 +69,146 @@ pub fn tarjeta_en(a: f32, foco: f32, total: usize) -> Option<usize> {
     (bajo < total && bordes(bajo, foco).0 <= a).then_some(bajo)
 }
 
-/// Rectángulo (x0, y0, x1, y1) que ocupa la cuña entre los ángulos `a` y `b` dentro de la
-/// pantalla, para recortar la imagen de modo que la cubra.
-fn caja(desde: f32, hasta: f32, nace: (f32, f32), alto: f32) -> (f32, f32, f32, f32) {
-    let mut puntos = vec![nace];
-    // Dónde sale de la pantalla un rayo desde el centro con ese ángulo.
-    let salida = |grados: f32| {
-        let (seno, coseno) = grados.to_radians().sin_cos();
-        let (dx, dy) = (-coseno, seno);
-        let mut largo = f32::INFINITY;
-        if dx < 0.0 {
-            largo = largo.min(-nace.0 / dx);
-        }
-        if dy < 0.0 {
-            largo = largo.min(-nace.1 / dy);
-        } else if dy > 0.0 {
-            largo = largo.min((alto - nace.1) / dy);
-        }
-        (nace.0 + dx * largo, nace.1 + dy * largo)
-    };
-    let (desde, hasta) = (desde.clamp(-90.0, 90.0), hasta.clamp(-90.0, 90.0));
-    puntos.push(salida(desde));
-    puntos.push(salida(hasta));
-    // Las esquinas de la izquierda que quedan dentro de la cuña.
-    for esquina in [(0.0, 0.0), (0.0, alto)] {
-        if let Some(e) = angulo(esquina, nace)
-            && (desde..=hasta).contains(&e)
-        {
-            puntos.push(esquina);
-        }
-    }
-    let x0 = puntos.iter().map(|p| p.0).fold(f32::INFINITY, f32::min);
-    let x1 = puntos.iter().map(|p| p.0).fold(f32::NEG_INFINITY, f32::max);
-    let y0 = puntos.iter().map(|p| p.1).fold(f32::INFINITY, f32::min);
-    let y1 = puntos.iter().map(|p| p.1).fold(f32::NEG_INFINITY, f32::max);
-    (x0, y0, x1.max(x0 + 1.0), y1.max(y0 + 1.0))
+/// Ángulo y distancia al centro del abanico de cada píxel, para un tamaño. Fuera del abanico
+/// (a la derecha del centro), ángulo `NAN`.
+pub struct Mapa {
+    ancho: u32,
+    alto: u32,
+    angulos: Vec<f32>,
+    distancias: Vec<f32>,
 }
 
-/// Una cuña lista para pintar: sus bordes, su imagen y cómo se recorta.
+impl Mapa {
+    pub fn nuevo(ancho: u32, alto: u32) -> Self {
+        #[allow(clippy::cast_precision_loss)] // tamaños de pantalla
+        let nace = centro(ancho as f32, alto as f32);
+        let total = (ancho * alto) as usize;
+        let (mut angulos, mut distancias) = (Vec::with_capacity(total), Vec::with_capacity(total));
+        for y in 0..alto {
+            for x in 0..ancho {
+                #[allow(clippy::cast_precision_loss)]
+                let punto = (x as f32 + 0.5, y as f32 + 0.5);
+                angulos.push(angulo(punto, nace).unwrap_or(f32::NAN));
+                distancias.push((punto.0 - nace.0).hypot(punto.1 - nace.1));
+            }
+        }
+        Self {
+            ancho,
+            alto,
+            angulos,
+            distancias,
+        }
+    }
+
+    pub fn tamano(&self) -> (u32, u32) {
+        (self.ancho, self.alto)
+    }
+}
+
+/// Una cuña lista para pintar: sus bordes, su imagen y cómo se pone a pantalla completa.
 struct Cuna<'a> {
     a: f32,
     b: f32,
     imagen: Option<&'a SharedPixelBuffer<Rgba8Pixel>>,
-    // Píxel de la imagen = (punto − origen) · escala + desplazamiento.
-    origen: (f32, f32),
+    // Píxel de la imagen = punto · escala + desplazamiento (cubre la pantalla sin deformar).
     escala: f32,
     desplazamiento: (f32, f32),
     elegida: bool,
 }
 
-/// Pinta el abanico de `ancho`×`alto`. `imagen(i)` da la imagen de la tarjeta `i` (o nada, y
-/// queda oscura). Fuera del abanico, transparente.
+/// Mezcla `p` con la raya oscura según `cuanto` (0 nada, 1 todo raya).
+fn con_raya(p: Rgba8Pixel, cuanto: f32) -> Rgba8Pixel {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // 0..=255
+    let mezcla =
+        |v: u8, r: u8| (f32::from(v) * (1.0 - cuanto) + f32::from(r) * cuanto).round() as u8;
+    Rgba8Pixel::new(mezcla(p.r, 8), mezcla(p.g, 9), mezcla(p.b, 13), 255)
+}
+
+/// Pinta el abanico del tamaño del `mapa`. `imagen(i)` da la imagen de la tarjeta `i` (o nada,
+/// y queda oscura). Fuera del abanico, transparente.
 pub fn pintar<'a>(
-    ancho: u32,
-    alto: u32,
+    mapa: &Mapa,
     foco: f32,
     actual: usize,
     total: usize,
     imagen: impl Fn(usize) -> Option<&'a SharedPixelBuffer<Rgba8Pixel>>,
 ) -> SharedPixelBuffer<Rgba8Pixel> {
+    let (ancho, alto) = mapa.tamano();
     let mut salida = SharedPixelBuffer::<Rgba8Pixel>::new(ancho, alto);
     #[allow(clippy::cast_precision_loss)] // tamaños de pantalla
     let (anchof, altof) = (ancho as f32, alto as f32);
-    let nace = centro(anchof, altof);
     // Solo las cuñas que se ven: de −90° a 90°.
-    let mut cunas: Vec<(usize, Cuna)> = Vec::new();
+    let mut cunas: Vec<Cuna> = Vec::new();
     for i in 0..total {
         let (desde, hasta) = bordes(i, foco);
         if hasta < -90.0 || desde > 90.0 {
             continue;
         }
-        let (x0, y0, x1, y1) = caja(desde, hasta, nace, altof);
         let img = imagen(i);
         let (escala, desplazamiento) = img.map_or((1.0, (0.0, 0.0)), |img| {
             #[allow(clippy::cast_precision_loss)]
             let (iw, ih) = (img.width() as f32, img.height() as f32);
-            // Cubrir la caja sin deformar: sobra por un lado y se centra.
-            let escala = (iw / (x1 - x0)).min(ih / (y1 - y0));
-            let sobra = (
-                (iw - (x1 - x0) * escala) / 2.0,
-                (ih - (y1 - y0) * escala) / 2.0,
-            );
-            (escala, sobra)
-        });
-        cunas.push((
-            i,
-            Cuna {
-                a: desde,
-                b: hasta,
-                imagen: img,
-                origen: (x0, y0),
+            let escala = (iw / anchof).min(ih / altof);
+            (
                 escala,
-                desplazamiento,
-                elegida: i == actual,
-            },
-        ));
+                ((iw - anchof * escala) / 2.0, (ih - altof * escala) / 2.0),
+            )
+        });
+        cunas.push(Cuna {
+            a: desde,
+            b: hasta,
+            imagen: img,
+            escala,
+            desplazamiento,
+            elegida: i == actual,
+        });
     }
     if cunas.is_empty() {
         return salida;
     }
     let pixeles = salida.make_mut_slice();
     let mut ultima = 0;
-    for y in 0..alto {
-        #[allow(clippy::cast_precision_loss)]
-        let py = y as f32 + 0.5;
-        for x in 0..ancho {
-            #[allow(clippy::cast_precision_loss)]
-            let px = x as f32 + 0.5;
-            let Some(ang) = angulo((px, py), nace) else {
-                continue;
-            };
-            // La cuña del píxel de al lado casi siempre es la misma o la vecina.
-            let k = if (cunas[ultima].1.a..cunas[ultima].1.b).contains(&ang) {
-                ultima
-            } else if let Some(k) = cunas.iter().position(|(_, q)| (q.a..q.b).contains(&ang)) {
-                k
-            } else {
-                continue;
-            };
-            ultima = k;
-            let q = &cunas[k].1;
-            let distancia = (px - nace.0).hypot(py - nace.1);
-            let borde = (ang - q.a).min(q.b - ang).to_radians() * distancia;
-            let indice = (y * ancho + x) as usize;
-            if borde < RAYA {
-                pixeles[indice] = Rgba8Pixel::new(8, 9, 13, 255);
-                continue;
-            }
-            let Some(img) = q.imagen else {
-                pixeles[indice] = Rgba8Pixel::new(28, 32, 41, 255);
-                continue;
-            };
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            // dentro de la imagen
-            let (ix, iy) = (
-                (((px - q.origen.0) * q.escala + q.desplazamiento.0).max(0.0) as u32)
-                    .min(img.width() - 1),
-                (((py - q.origen.1) * q.escala + q.desplazamiento.1).max(0.0) as u32)
-                    .min(img.height() - 1),
-            );
-            let mut p = img.as_slice()[(iy * img.width() + ix) as usize];
-            if q.elegida {
-                p.a = 255;
-            } else {
-                #[allow(clippy::cast_possible_truncation)] // ≤ 255
-                let luz = |v: u8| (u32::from(v) * LUZ_ESTRECHA / 255) as u8;
-                p = Rgba8Pixel::new(luz(p.r), luz(p.g), luz(p.b), 255);
-            }
-            pixeles[indice] = p;
+    for (indice, (&ang, &distancia)) in mapa.angulos.iter().zip(&mapa.distancias).enumerate() {
+        // `NAN` no está en ningún rango: a la derecha del centro no se pinta.
+        let cual = if (cunas[ultima].a..cunas[ultima].b).contains(&ang) {
+            ultima
+        } else if let Some(otra) = cunas.iter().position(|q| (q.a..q.b).contains(&ang)) {
+            otra
+        } else {
+            continue;
+        };
+        ultima = cual;
+        let q = &cunas[cual];
+        // Distancia al borde más cercano de la cuña, en píxeles: la raya, con el borde suavizado.
+        let borde = (ang - q.a).min(q.b - ang).to_radians() * distancia;
+        let raya = (RAYA + 0.5 - borde).clamp(0.0, 1.0);
+        if raya >= 1.0 {
+            pixeles[indice] = Rgba8Pixel::new(8, 9, 13, 255);
+            continue;
         }
+        let p = match q.imagen {
+            None => Rgba8Pixel::new(28, 32, 41, 255),
+            Some(img) => {
+                let columna = indice % ancho as usize;
+                let fila = indice / ancho as usize;
+                #[allow(clippy::cast_precision_loss)] // dentro de la pantalla
+                let (px, py) = (columna as f32 + 0.5, fila as f32 + 0.5);
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // dentro
+                let (ix, iy) = (
+                    ((px * q.escala + q.desplazamiento.0).max(0.0) as u32).min(img.width() - 1),
+                    ((py * q.escala + q.desplazamiento.1).max(0.0) as u32).min(img.height() - 1),
+                );
+                let p = img.as_slice()[(iy * img.width() + ix) as usize];
+                if q.elegida {
+                    Rgba8Pixel::new(p.r, p.g, p.b, 255)
+                } else {
+                    #[allow(clippy::cast_possible_truncation)] // ≤ 255
+                    let luz = |v: u8| (u32::from(v) * LUZ_ESTRECHA / 255) as u8;
+                    Rgba8Pixel::new(luz(p.r), luz(p.g), luz(p.b), 255)
+                }
+            }
+        };
+        pixeles[indice] = if raya > 0.0 { con_raya(p, raya) } else { p };
     }
     salida
 }
@@ -255,7 +247,7 @@ mod pruebas {
         let abajo = angulo((1500.0, 1075.0), c).unwrap();
         assert!(tarjeta_en(abajo, 3.0, 20).unwrap() > 3);
         // A la derecha del centro no hay nada.
-        assert_eq!(angulo((1919.0, 540.0), c), None);
+        assert_eq!(angulo((1921.0, 540.0), c), None);
         assert_eq!(tarjeta_en(a, 3.0, 0), None);
     }
 
@@ -269,12 +261,12 @@ mod pruebas {
             b
         };
         let imagenes: Vec<_> = (0..6).map(|i| lisa(100 + i * 20)).collect();
-        let salida = pintar(320, 180, 2.0, 2, 6, |i| imagenes.get(i));
+        let salida = pintar(&Mapa::nuevo(320, 180), 2.0, 2, 6, |i| imagenes.get(i));
         let px = |x: u32, y: u32| salida.as_slice()[(y * 320 + x) as usize];
         // La elegida (2) a la izquierda, sin oscurecer.
         assert_eq!(px(20, 95).r, 140);
-        // A la derecha del centro, transparente.
-        assert_eq!(px(318, 90).a, 0);
+        // El abanico llega hasta el borde derecho.
+        assert_eq!(px(318, 93).a, 255);
         // Una cuña de abajo trae la imagen de una siguiente, oscurecida.
         let abajo = px(250, 178);
         assert!(abajo.a == 255 && abajo.r < 200);

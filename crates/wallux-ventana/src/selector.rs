@@ -28,6 +28,9 @@ use crate::{Fabrica, atender_local, miniaturas, plasma};
 /// Tarjetas a cada lado del centro que tienen imagen cargada en el carrusel (el .slint muestra 8).
 const ALCANCE: usize = 9;
 /// Tiempo quieto en una tarjeta antes de que empiece su vista previa animada.
+/// Lo que tarda el abanico de Rebanadas en girar a la elegida, y cada cuánto se pinta.
+const GIRO: std::time::Duration = std::time::Duration::from_millis(480);
+const CUADRO: std::time::Duration = std::time::Duration::from_millis(16);
 const ESPERA_VIVO: std::time::Duration = std::time::Duration::from_millis(350);
 /// Lo que dura la animación al poner un fondo (`salida` en el .slint) antes de cerrar.
 const DURA_PONER: std::time::Duration = std::time::Duration::from_millis(720);
@@ -126,6 +129,10 @@ struct Estado {
     foco: f32,
     reloj_abanico: slint::Timer,
     pixeles: HashMap<String, SharedPixelBuffer<Rgba8Pixel>>,
+    /// Giro en curso: desde dónde y cuándo empezó.
+    giro: Option<(f32, std::time::Instant)>,
+    /// Ángulos de cada píxel para los tamaños en uso (el de mientras gira y el de reposo).
+    mapas: Vec<abanico::Mapa>,
 }
 
 thread_local! {
@@ -334,10 +341,22 @@ impl Estado {
         if self.pixeles.len() > 64 {
             self.pixeles.clear();
         }
-        let buffer = abanico::pintar(ancho, alto, self.foco, self.actual, total, |i| {
+        let mapa = if let Some(k) = self.mapas.iter().position(|m| m.tamano() == (ancho, alto)) {
+            k
+        } else {
+            if self.mapas.len() >= 2 {
+                self.mapas.remove(0);
+            }
+            self.mapas.push(abanico::Mapa::nuevo(ancho, alto));
+            self.mapas.len() - 1
+        };
+        let buffer = abanico::pintar(&self.mapas[mapa], self.foco, self.actual, total, |i| {
             fuentes.get(&i)
         });
         ui.set_abanico(Image::from_rgba8(buffer));
+        // El círculo dice qué fondo ocupa la cuña grande ahora, también a medio giro.
+        #[allow(clippy::cast_possible_truncation)] // índice de tarjeta
+        ui.set_numero_abanico(self.foco.round() as i32);
     }
 
     /// Repinta el abanico dentro de un momento (juntando las imágenes que llegan seguidas).
@@ -357,40 +376,55 @@ impl Estado {
         );
     }
 
-    /// Gira el abanico hasta la elegida, unos 60 cuadros por segundo con freno al final.
+    /// Gira el abanico hasta la elegida: en `GIRO`, acelerando y frenando, sin importar cuántas
+    /// tarjetas salte. Si se pulsa otra vez a medio giro, sigue desde donde va.
     fn girar_abanico(&mut self, ui: &Selector) {
         if self.modo() != Modo::Rebanadas {
             return;
         }
         #[allow(clippy::cast_precision_loss)]
         let objetivo = self.actual as f32;
-        if (self.foco - objetivo).abs() < 0.01 || !self.miniaturas() {
+        if (self.foco - objetivo).abs() < 0.001 || !self.miniaturas() {
             self.foco = objetivo;
+            self.giro = None;
             self.reloj_abanico.stop();
             self.pintar_abanico(ui, false);
             return;
         }
+        self.giro = Some((self.foco, std::time::Instant::now()));
+        if self.reloj_abanico.running() && self.reloj_abanico.interval() == CUADRO {
+            return;
+        }
         let debil = ui.as_weak();
-        self.reloj_abanico.start(
-            slint::TimerMode::Repeated,
-            std::time::Duration::from_millis(16),
-            move || {
+        self.reloj_abanico
+            .start(slint::TimerMode::Repeated, CUADRO, move || {
                 let Some(ui) = debil.upgrade() else { return };
-                con_estado(|e| {
-                    #[allow(clippy::cast_precision_loss)]
-                    let objetivo = e.actual as f32;
-                    let falta = objetivo - e.foco;
-                    if falta.abs() < 0.01 {
-                        e.foco = objetivo;
-                        e.reloj_abanico.stop();
-                        e.pintar_abanico(&ui, false);
-                    } else {
-                        e.foco += falta * 0.25;
-                        e.pintar_abanico(&ui, true);
-                    }
-                });
-            },
-        );
+                con_estado(|e| e.paso_de_giro(&ui));
+            });
+    }
+
+    fn paso_de_giro(&mut self, ui: &Selector) {
+        let Some((desde, inicio)) = self.giro else {
+            self.reloj_abanico.stop();
+            return;
+        };
+        #[allow(clippy::cast_precision_loss)]
+        let objetivo = self.actual as f32;
+        let t = (inicio.elapsed().as_secs_f32() / GIRO.as_secs_f32()).min(1.0);
+        // Acelera y frena (cúbica de entrada y salida).
+        let suave = if t < 0.5 {
+            4.0 * t * t * t
+        } else {
+            1.0 - (-2.0 * t + 2.0).powi(3) / 2.0
+        };
+        self.foco = desde + (objetivo - desde) * suave;
+        if t >= 1.0 {
+            self.giro = None;
+            self.reloj_abanico.stop();
+            self.pintar_abanico(ui, false);
+        } else {
+            self.pintar_abanico(ui, true);
+        }
     }
 
     /// Clic en el abanico (en proporción del ancho y el alto): va a la cuña que tocó.
@@ -901,6 +935,8 @@ pub fn montar_selector(opciones: OpcionesSelector) -> Result<Selector, slint::Pl
         foco: actual as f32,
         reloj_abanico: slint::Timer::default(),
         pixeles: HashMap::new(),
+        giro: None,
+        mapas: Vec::new(),
     };
     ui.set_cartas(ModelRc::from(estado.cartas.clone()));
     estado.pintar_lista(&ui);
