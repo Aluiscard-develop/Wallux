@@ -12,6 +12,7 @@ use wallux_ventana::{Opciones, OpcionesSelector, montar, montar_selector};
 const AYUDA: &str = "\
 wallux-ventana                      abre el gestor de fondos
 wallux-ventana --pantallas          abre el gestor en la sección «Pantallas»
+wallux-ventana --ajustes            abre el gestor en la sección «Ajustes»
 wallux-ventana --selector [--pantalla N]
                                       selector a pantalla completa para la pantalla activa
 wallux-ventana --tema <id> [--claro]  pone los colores de ese fondo como esquema de Plasma
@@ -33,6 +34,7 @@ fn main() -> ExitCode {
 fn ejecutar() -> Result<(), Box<dyn std::error::Error>> {
     let mut selector = false;
     let mut en_pantallas = false;
+    let mut en_ajustes = false;
     let mut pantalla = None;
     let mut tema: Option<String> = None;
     let mut claro = false;
@@ -49,6 +51,7 @@ fn ejecutar() -> Result<(), Box<dyn std::error::Error>> {
             }
             "--selector" => selector = true,
             "--pantallas" => en_pantallas = true,
+            "--ajustes" => en_ajustes = true,
             "--tema" => tema = Some(args.next().ok_or("--tema espera el id de un fondo")?),
             "--claro" => claro = true,
             "--pantalla" => {
@@ -89,7 +92,7 @@ fn ejecutar() -> Result<(), Box<dyn std::error::Error>> {
 
     // El renderizador por software no crea un contexto OpenGL: con el driver de NVIDIA la ventana
     // ocupa ~50 MB en vez de ~256 MB más VRAM (medido en R4). Pero en Wayland pinta sin alfa, así
-    // que con la transparencia puesta (Pantallas → Transparencia) se usa femtovg (OpenGL), que sí
+    // que con la transparencia puesta (Ajustes → Transparencia) se usa femtovg (OpenGL), que sí
     // deja ver el escritorio: se paga esa memoria solo si la pides. SLINT_BACKEND sigue mandando.
     if std::env::var_os("SLINT_BACKEND").is_none() {
         let transparente = nucleo::selector::Preferencias::leer(&rutas.selector())
@@ -134,6 +137,8 @@ fn ejecutar() -> Result<(), Box<dyn std::error::Error>> {
     })?;
     if en_pantallas {
         ventana.invoke_abrir_pantallas();
+    } else if en_ajustes {
+        ventana.invoke_abrir_preferencias();
     }
     ventana.run()?;
     Ok(())

@@ -215,3 +215,137 @@ msgstr "Back to the previous one"
 
 msgid "Para un fondo concreto: clic derecho en su tarjeta → «Poner en la pantalla de bloqueo». Los vídeos se ven tal cual; escenas y web, con su vista previa."
 msgstr "For a specific wallpaper: right-click its card → «Put on the lock screen». Videos play as they are; scenes and web show their preview."
+
+# --- Orden nuevo de la ventana (revisión de UI/UX) ---------------------------------------
+
+msgid "Original"
+msgstr "Default"
+
+msgid "{} a su valor original"
+msgstr "Reset {} to default"
+
+msgid "Sonando"
+msgstr "Playing"
+
+msgid "Ajustes"
+msgstr "Settings"
+
+msgid "Atajo, transparencia, bloqueo"
+msgstr "Shortcut, transparency, lock screen"
+
+msgid "Cancelar"
+msgstr "Cancel"
+
+msgid "Nombre de la playlist"
+msgstr "Playlist name"
+
+msgid "No se pudieron leer las pantallas"
+msgstr "Couldn't read the screens"
+
+msgid "Wallux las lee de KDE Plasma. Abre Wallux dentro de tu sesión de Plasma y vuelve a intentarlo."
+msgstr "Wallux reads them from KDE Plasma. Open Wallux inside your Plasma session and try again."
+
+msgid "Reintentar"
+msgstr "Try again"
+
+msgid "Selector"
+msgstr "Picker"
+
+msgid "Atajo de teclado"
+msgstr "Keyboard shortcut"
+
+msgid "Guardar"
+msgstr "Save"
+
+msgid "Quitar atajo"
+msgstr "Remove shortcut"
+
+msgid "Abre el selector de fondos a pantalla completa desde cualquier sitio."
+msgstr "Opens the full-screen wallpaper picker from anywhere."
+
+msgid "Apariencia"
+msgstr "Appearance"
+
+msgid "Fondo"
+msgstr "Wallpaper"
+
+msgid "← Volver"
+msgstr "← Back"
+
+msgid "Todo como venía"
+msgstr "Reset all"
+
+msgid "Este fondo no tiene ajustes"
+msgstr "This wallpaper has no settings"
+
+msgid "Su autor no le puso opciones en Wallpaper Engine."
+msgstr "Its author didn't add any options in Wallpaper Engine."
+
+msgid "Se aplican al momento si el fondo está puesto. Se guardan en Wallux: los archivos de Wallpaper Engine no se tocan."
+msgstr "Applied right away if the wallpaper is on screen. Saved in Wallux: Wallpaper Engine's files are never touched."
+
+msgid "Minutos por fondo"
+msgstr "Minutes per wallpaper"
+
+msgid "Orden"
+msgstr "Order"
+
+msgid "Renombrar…"
+msgstr "Rename…"
+
+msgid "Tipo"
+msgstr "Type"
+
+msgid "Etiqueta"
+msgstr "Tag"
+
+msgid "Quitar filtros"
+msgstr "Clear filters"
+
+msgid " · doble clic o Intro para ponerlo; clic derecho para más"
+msgstr " · double-click or Enter to set it; right-click for more"
+
+msgid "No hay fondos que coincidan"
+msgstr "No matching wallpapers"
+
+msgid "Esta playlist está vacía"
+msgstr "This playlist is empty"
+
+msgid "No hay fondos instalados"
+msgstr "No wallpapers installed"
+
+msgid "Prueba con otra búsqueda o quita los filtros."
+msgstr "Try another search or clear the filters."
+
+msgid "Elige un fondo en la Biblioteca y usa «Añadir a…»."
+msgstr "Pick a wallpaper in the Library and use “Add to…”."
+
+msgid "Suscríbete a fondos en el Workshop de Steam o agrega uno desde una carpeta."
+msgstr "Subscribe to wallpapers in the Steam Workshop or add one from a folder."
+
+msgid "¿Desinstalar este fondo? Se manda a la papelera."
+msgstr "Uninstall this wallpaper? It goes to the trash."
+
+msgid "Elige un fondo"
+msgstr "Pick a wallpaper"
+
+msgid "Más ▾"
+msgstr "More ▾"
+
+msgid "Más acciones"
+msgstr "More actions"
+
+msgid "Propiedades"
+msgstr "Properties"
+
+msgid "Propiedades del fondo"
+msgstr "Wallpaper properties"
+
+msgid "Añadir a… ▾"
+msgstr "Add to… ▾"
+
+msgid "Añadir a una playlist"
+msgstr "Add to a playlist"
+
+msgid "Poner en"
+msgstr "Set on"
