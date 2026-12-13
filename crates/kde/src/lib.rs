@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
+use nucleo::bloqueo::Pantalla;
 use nucleo::estado::{AjustesPantalla, CambioPantalla, Encaje, Escritorio};
 use nucleo::we::Fondo;
 use nucleo::{Error, Resultado};
@@ -50,6 +51,12 @@ pub trait Shell {
 
     /// Deja en marcha el servicio que pinta las escenas, si está instalado.
     fn arrancar_render(&self) {}
+
+    /// Salidas de kscreen (`kscreen-doctor -j`), para saber el nombre de cada pantalla. `None` si
+    /// no se puede saber (y en las pruebas).
+    fn salidas(&self) -> Option<Value> {
+        None
+    }
 }
 
 impl<T: Shell + ?Sized> Shell for Box<T> {
@@ -60,6 +67,10 @@ impl<T: Shell + ?Sized> Shell for Box<T> {
     fn arrancar_render(&self) {
         (**self).arrancar_render();
     }
+
+    fn salidas(&self) -> Option<Value> {
+        (**self).salidas()
+    }
 }
 
 /// Habla con plasmashell por el bus de sesión. Abre una conexión por llamada: los cambios son
@@ -68,6 +79,10 @@ impl<T: Shell + ?Sized> Shell for Box<T> {
 pub struct PlasmaDbus;
 
 impl Shell for PlasmaDbus {
+    fn salidas(&self) -> Option<Value> {
+        salidas_kscreen().ok()
+    }
+
     fn evaluar(&self, script: &str) -> Resultado<String> {
         zbus::block_on(async {
             let conexion = zbus::Connection::session().await?;
@@ -142,7 +157,7 @@ fn codificar_segmento(segmento: &str) -> String {
     salida
 }
 
-fn codificar_ruta(ruta: &str) -> String {
+pub(crate) fn codificar_ruta(ruta: &str) -> String {
     ruta.split('/')
         .map(codificar_segmento)
         .collect::<Vec<_>>()
@@ -343,6 +358,21 @@ pub fn pantalla_de(salida: &str, kscreen: &Value, geometrias: &Value) -> Option<
         })
 }
 
+/// Nombre de la salida de kscreen que está en `posicion` (la esquina de una pantalla de Plasma).
+pub fn salida_en(posicion: (i32, i32), kscreen: &Value) -> Option<String> {
+    kscreen.get("outputs")?.as_array()?.iter().find_map(|o| {
+        if o.get("enabled").and_then(Value::as_bool) == Some(false) {
+            return None;
+        }
+        let pos = o.get("pos")?;
+        let en = (
+            i32::try_from(pos.get("x")?.as_i64()?).ok()?,
+            i32::try_from(pos.get("y")?.as_i64()?).ok()?,
+        );
+        (en == posicion).then(|| o.get("name")?.as_str().map(str::to_owned))?
+    })
+}
+
 /// Nombre de la salida con el foco (la del ratón o la ventana activa), por D-Bus a KWin.
 pub fn salida_activa() -> Resultado<String> {
     zbus::block_on(async {
@@ -521,6 +551,33 @@ impl<S: Shell> Plasma<S> {
             .iter()
             .filter(|e| es_nuestro(&e.plugin))
             .filter_map(id_de)
+            .collect())
+    }
+
+    /// Cada pantalla con un fondo nuestro y el id de ese fondo, en orden de pantalla. Para la
+    /// pantalla de bloqueo y el inicio de sesión «cada pantalla con su fondo».
+    pub fn pantallas_con_fondo(&self) -> Resultado<Vec<(Pantalla, String)>> {
+        let mut escritorios: Vec<Escritorio> = self
+            .escritorios()?
+            .into_iter()
+            .filter(|e| e.pantalla >= 0 && es_nuestro(&e.plugin))
+            .collect();
+        escritorios.sort_by_key(|e| e.pantalla);
+        let kscreen = if escritorios.is_empty() {
+            None
+        } else {
+            self.shell.salidas()
+        };
+        Ok(escritorios
+            .iter()
+            .filter_map(|e| {
+                let nombre = e
+                    .posicion
+                    .zip(kscreen.as_ref())
+                    .and_then(|(p, k)| salida_en(p, k));
+                let pantalla = Pantalla::nueva(e.pantalla, nombre, e.posicion, e.tamano);
+                Some((pantalla, id_de(e)?))
+            })
             .collect())
     }
 
@@ -811,6 +868,18 @@ mod pruebas {
         assert_eq!(pantalla_de("DP-3", &kscreen, &geometrias), Some(1));
         assert_eq!(pantalla_de("HDMI-1", &kscreen, &geometrias), None);
         assert_eq!(pantalla_de("DP-2", &kscreen, &json!([[0, 5, 5]])), None);
+    }
+
+    #[test]
+    fn salida_por_posicion_sin_las_apagadas() {
+        let k = json!({"outputs": [
+            {"name": "HDMI-A-1", "enabled": false, "pos": {"x": 0, "y": 0}},
+            {"name": "DP-1", "enabled": true, "pos": {"x": 0, "y": 0}},
+            {"name": "DP-2", "enabled": true, "pos": {"x": 1920, "y": 0}},
+        ]});
+        assert_eq!(salida_en((0, 0), &k).as_deref(), Some("DP-1"));
+        assert_eq!(salida_en((1920, 0), &k).as_deref(), Some("DP-2"));
+        assert_eq!(salida_en((5, 5), &k), None);
     }
 
     #[test]

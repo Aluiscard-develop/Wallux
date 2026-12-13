@@ -84,6 +84,13 @@ else
   rm -rf "$DESTINO" && mkdir -p "$DESTINO" && cp -r "$FONDO/." "$DESTINO/"
 fi
 
+# Tema de SDDM «wallux» (cada pantalla con su fondo al iniciar sesión). Solo se deja a mano: lo
+# instala «wallux inicio --instalar», que pide la contraseña de administrador.
+SDDM="${XDG_DATA_HOME:-$HOME/.local/share}/wallux/sddm"
+mkdir -p "$SDDM"
+cp "$RAIZ/empaquetado/sddm/inicio.sh" "$RAIZ/empaquetado/sddm/wallux.js" \
+  "$FONDO/contents/ui/pantalla.js" "$SDDM/"
+
 # Script de KWin que pasa el ratón al renderizador (Plasma no se lo da al fondo): parallax.
 if [ "$RENDER" = si ] && command -v kpackagetool6 >/dev/null 2>&1; then
   RATON="$RAIZ/empaquetado/kwin/wallux-raton"

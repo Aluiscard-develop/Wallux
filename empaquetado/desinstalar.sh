@@ -32,6 +32,12 @@ if [ -x "$BIN/wallux" ]; then
   esac
 fi
 
+# El tema de SDDM necesita la contraseña de administrador: no se quita sin preguntar.
+if [ -d /var/lib/wallux/inicio ]; then
+  echo "El inicio de sesión sigue con el tema «wallux» de SDDM. Para quitarlo:" >&2
+  echo "  sudo bash ${XDG_DATA_HOME:-$HOME/.local/share}/wallux/sddm/inicio.sh quitar $USER" >&2
+fi
+
 # 2. Rotador, renderizador, fondo de Plasma, atajo, binarios, lanzadores e icono.
 for s in wallux wallux-render; do
   if [ -f "$UNIDADES/$s.service" ]; then
