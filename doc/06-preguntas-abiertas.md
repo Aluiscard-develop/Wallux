@@ -11,3 +11,4 @@
 | P-07 | Guía de prácticas de Rust en `Normas/practicas/` | Mientras tanto, reglas en el `CLAUDE.md` del proyecto | abierta |
 | P-08 | ¿Arrancar el rotador con la sesión? | `instalar.sh` lo instala sin activarlo; se activa con `systemctl --user enable --now wallux` | abierta |
 | P-09 | Selector con más estilos (rejilla, hexágonos) | Solo carrusel de tarjetas inclinadas en el MVP | abierta |
+| P-10 | ¿Qué ideas de waywallen se hacen? (`09-ideas-de-waywallen.md`) | W1 (pausa automática con más condiciones y retardo al reanudar) primero; luego W3 (`--json`). W2 (pantalla de bloqueo) necesita ADR | abierta |

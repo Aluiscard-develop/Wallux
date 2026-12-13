@@ -1,0 +1,91 @@
+# Ideas de waywallen
+
+Revisión del 2026-12-12 de [waywallen](https://github.com/waywallen/waywallen) (commit `28092f5`,
+versión 0.6.3), del autor del plugin de Wallpaper Engine para KDE. Licencia **MIT**: se pueden tomar
+ideas y trozos citando el origen, como con skwd-wall en R19. Aquí se rehacen en Wallux, en español y
+con sus reglas; no se copia código tal cual.
+
+waywallen es un daemon con tokio, SQLite (sea-orm), plugins en Lua, API por WebSocket y una
+interfaz en Qt/C++. Pinta en su propio proceso y lo manda al escritorio con un protocolo propio
+(`waywallen-display`). Es otra arquitectura: lo que sirve son sus **reglas**, no su estructura.
+
+## Lo que Wallux ya tiene (no hace falta copiar)
+
+| waywallen | Wallux |
+|---|---|
+| Aleatorio por rondas sin repetir, evitando el actual al empezar ronda (`playback/queue.rs`) | La «bolsa» de `nucleo::reproductor`, con el azar inyectado |
+| Pausa con ventana a pantalla completa | `Tapado.qml` → `quieto` en `main.qml` (escena, vídeo y web) |
+| Música que suena por MPRIS | `Musica.qml` |
+| Vídeo con decodificación por hardware (`vulkan → vaapi → sw`) | `ffmpeg -hwaccel auto` en `wallux-render/src/video.rs` |
+| CLI que controla el daemon (`waywallen-switch`) | `wallux siguiente/anterior/ir/estado/poner …` |
+| Varias pantallas, FPS, encaje | R14 |
+
+## Propuestas, por orden de valor
+
+### W1 — Pausa automática con más condiciones (valor alto, coste medio)
+
+waywallen (`wallframe/routing/auto_replay.rs`, `settings/schema.rs`) decide la pausa con una tabla
+**condición → acción**:
+
+| Condición | Ámbito | Acción por defecto |
+|---|---|---|
+| Alguna ventana sin minimizar | esta pantalla o todas | nada |
+| Ventana con foco | esta pantalla o todas | nada |
+| Ventana maximizada | esta pantalla o todas | nada |
+| Ventana a pantalla completa | esta pantalla o todas | pausar |
+| Pantalla bloqueada | todas | parar |
+| Sesión inactiva (cambio de usuario) | todas | parar |
+| GameMode activo | todas | nada |
+| Con batería | todas | nada |
+
+Acciones: nada, pausar, parar (soltar el fondo) o **silenciar**. Dos detalles buenos:
+
+- **Retardo al reanudar** (`resume_delay_ms`): cada condición guarda su propio plazo; al
+  desaparecer, la pausa sigue hasta que vence. Evita que el fondo arranque y pare al cambiar de
+  ventana con Alt+Tab.
+- **Ventanas excluidas** por id de aplicación o título (exacto o patrón): no cuentan para la pausa
+  (p. ej., un widget o un reproductor que se quiere ver encima).
+
+Cómo encajaría en Wallux sin romper sus reglas:
+
+- **Regla pura en `nucleo`** (`pausa_auto.rs`): `Hechos` (banderas de ventanas de la pantalla,
+  bloqueo, batería, GameMode) + política + reloj inyectado → `Efecto { pausar, silenciar }` y el
+  próximo plazo. Se prueba con casos borde sin D-Bus ni hora real.
+- **Ventanas**: `Tapado.qml` ya recorre `TasksModel`; añadir `IsMaximized`, `IsActive` y el
+  `appId` para las exclusiones cuesta poco y no toca Rust.
+- **Bloqueo, batería y GameMode**: `org.freedesktop.ScreenSaver.ActiveChanged`,
+  `org.freedesktop.UPower` `OnBattery` y `com.feralinteractive.GameMode` `ClientCount`. Irían en
+  `wallux-render` (ya usa zbus) o en QML; **nunca en el rotador** (subiría su RSS).
+- Ajustes en «Pantallas» de la ventana y en `wallux ajustar`; entran en el respaldo como el resto.
+
+Sin comprobar: si Plasma 6 sigue pintando el fondo detrás de la pantalla de bloqueo (si no lo hace,
+la condición de bloqueo no ahorra nada).
+
+### W2 — Fondo de Wallux en la pantalla de bloqueo (valor medio, coste medio)
+
+waywallen tiene un papel de pantalla `LockScreen` con sus propias reglas de pausa (allí no cuentan
+las ventanas ni el propio bloqueo). En KDE la pantalla de bloqueo acepta plugins de fondo
+(`kscreenlockerrc`, grupo `[Greeter]`). Wallux podría poner ahí el fondo «Wallux» con el mismo
+respaldo y `wallux restaurar`. Necesita decisión y un ADR: es otro archivo de KDE que se toca.
+
+### W3 — Salida `--json` en la CLI (valor medio, coste bajo)
+
+`waywallen-switch --json display list`. En Wallux, `fondos`, `playlists`, `pantallas` y `estado`
+con `--json` dejarían usar Wallux desde scripts y widgets sin leer texto en español. Pura, con
+pruebas en `nucleo`/`wallux`.
+
+### W4 — Efecto al pausar (valor bajo, coste medio)
+
+waywallen puede desenfocar el último cuadro al pausar (`PauseEffectConfig`, radio acotado). En
+Wallux sería una capa en `main.qml` sobre el fondo quieto; sin coste en reposo.
+
+## Lo que no se copia
+
+- **tokio, SQLite, WebSocket y plugins Lua**: van contra «el rotador no lanza hilos ni runtimes
+  que no necesite» y su ~4 MB.
+- **Fuentes en línea** (Wallhaven, Pixiv, Sketchfab): necesitan red; `nucleo` es puro y Wallux es
+  un gestor de la biblioteca local. Sería otro alcance.
+- **Bandeja**: descartada en P-06.
+- **Registro a archivo con rotación** (`logging/`): los servicios de Wallux van a journald, que ya
+  rota.
+- **Flatpak y AppImage**: el camino elegido es la Release y AUR (versión 0.3.0).
