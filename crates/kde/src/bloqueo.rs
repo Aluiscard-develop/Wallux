@@ -17,6 +17,26 @@ pub trait Bloqueo {
     fn escribir(&self, clave: &Clave) -> Resultado<()>;
 }
 
+/// Para compartir un mismo `kscreenlockerrc` (o su doble) entre la ventana y su servicio local.
+impl<T: Bloqueo + ?Sized> Bloqueo for std::sync::Arc<T> {
+    fn leer(&self, clave: &Clave) -> Resultado<Option<String>> {
+        (**self).leer(clave)
+    }
+    fn escribir(&self, clave: &Clave) -> Resultado<()> {
+        (**self).escribir(clave)
+    }
+}
+
+/// Deja de cambiar con el escritorio, sin tocar lo que hay puesto. `Ok(false)` si no era de Wallux.
+pub fn dejar_de_seguir(respaldo: &Path) -> Resultado<bool> {
+    let Some(mut r) = RespaldoBloqueo::leer(respaldo)? else {
+        return Ok(false);
+    };
+    r.sigue = false;
+    r.guardar(respaldo)?;
+    Ok(true)
+}
+
 /// El escritorio de verdad.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct BloqueoKde;
@@ -221,5 +241,10 @@ mod pruebas {
             describir(&d, &respaldo).unwrap(),
             (Some(bloqueo::PLUGIN_IMAGEN.into()), Some(true))
         );
+        assert!(dejar_de_seguir(&respaldo).unwrap());
+        assert_eq!(describir(&d, &respaldo).unwrap().1, Some(false));
+        assert!(!seguir(&d, &respaldo, &fondo(Tipo::Video)).unwrap());
+        quitar(&d, &respaldo).unwrap();
+        assert!(!dejar_de_seguir(&respaldo).unwrap());
     }
 }

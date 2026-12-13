@@ -130,6 +130,7 @@ fn ejecutar() -> Result<(), Box<dyn std::error::Error>> {
         miniaturas: true,
         sistema: Rc::new(wallux::desinstalar::SistemaReal),
         atajos: Rc::new(kde::atajo::KGlobalAccelDbus),
+        bloqueo: std::sync::Arc::new(kde::bloqueo::BloqueoKde),
     })?;
     if en_pantallas {
         ventana.invoke_abrir_pantallas();

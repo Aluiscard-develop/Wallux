@@ -40,7 +40,8 @@ pinta con su propio renderizador (Vulkan) y los gestiona, sin instalar ningún o
   completa, maximizada o cualquiera en esa pantalla (menos las que excluyas), con la pantalla
   bloqueada, y con batería o GameMode se para o solo se calla. Espera un momento antes de seguir y,
   si quieres, desenfoca el fondo mientras está en pausa.
-- **Pantalla de bloqueo** con tu fondo: `wallux bloqueo <id>`, o `wallux bloqueo --igual` para que
+- **Pantalla de bloqueo** con tu fondo: clic derecho en una tarjeta → «Poner en la pantalla de
+  bloqueo», o «Igual que la pantalla principal» en «Pantallas»; también `wallux bloqueo <id>`, o `wallux bloqueo --igual` para que
   cambie con la pantalla principal (también con la playlist). Los vídeos se ven tal cual; escenas y
   web, con su vista previa. `wallux bloqueo --quitar` (o `restaurar`) la deja como estaba.
 - **Desinstalar fondos** desde la ventana (menú de la tarjeta o botón, con confirmación) o con

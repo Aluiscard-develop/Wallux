@@ -65,6 +65,10 @@ pub(crate) fn opacidad_visible(preferencias: &nucleo::selector::Preferencias) ->
 /// Crea el acceso a plasmashell. En la ventana real, D-Bus; en las pruebas, un doble.
 pub type Fabrica = Rc<dyn Fn() -> Box<dyn Shell>>;
 
+/// `kscreenlockerrc`: el de verdad o, en las pruebas, un doble. Se comparte con el servicio local
+/// para que la pantalla de bloqueo que sigue al escritorio use el mismo.
+pub type Bloqueos = std::sync::Arc<dyn kde::bloqueo::Bloqueo + Send + Sync>;
+
 pub struct Opciones {
     pub rutas: Rutas,
     pub shell: Fabrica,
@@ -74,6 +78,8 @@ pub struct Opciones {
     pub sistema: Rc<dyn Sistema>,
     /// Atajo del selector en kglobalaccel (las pruebas pasan un doble).
     pub atajos: Rc<dyn GlobalAccel>,
+    /// Pantalla de bloqueo (las pruebas pasan un doble).
+    pub bloqueo: Bloqueos,
 }
 
 struct App {
@@ -100,6 +106,7 @@ struct App {
     rotador: bool,
     sistema: Rc<dyn Sistema>,
     atajos: Rc<dyn GlobalAccel>,
+    bloqueo: Bloqueos,
 }
 
 thread_local! {
@@ -120,13 +127,22 @@ fn plasma(rutas: &Rutas, shell: &Fabrica) -> Plasma<Box<dyn Shell>> {
     Plasma::nuevo(shell(), rutas.global_del_plugin(), home())
 }
 
-/// Atiende una petición sin rotador (sirve para `poner` y `restaurar`).
-fn atender_local(rutas: &Rutas, shell: &Fabrica, peticion: Peticion) -> Resultado<EstadoRotador> {
+/// Atiende una petición sin rotador (sirve para `poner` y `restaurar`). `bloqueo`: si no es el de
+/// verdad (pruebas).
+fn atender_local(
+    rutas: &Rutas,
+    shell: &Fabrica,
+    bloqueo: Option<&Bloqueos>,
+    peticion: Peticion,
+) -> Resultado<EstadoRotador> {
     let mut servicio = Servicio::nuevo(
         rutas.clone(),
         plasma(rutas, shell),
         Box::new(Xorshift::nuevo(semilla())),
     );
+    if let Some(b) = bloqueo {
+        servicio = servicio.con_bloqueo(Box::new(b.clone()));
+    }
     servicio.atender(peticion, segundos_monotonos())
 }
 
@@ -149,6 +165,7 @@ impl App {
         shell: Fabrica,
         sistema: Rc<dyn Sistema>,
         atajos: Rc<dyn GlobalAccel>,
+        bloqueo: Bloqueos,
     ) -> Self {
         let mut app = Self {
             generar_miniaturas: false,
@@ -170,6 +187,7 @@ impl App {
             rotador: false,
             sistema,
             atajos,
+            bloqueo,
         };
         app.recargar_biblioteca();
         app
@@ -398,8 +416,52 @@ impl App {
                 "el rotador no está en marcha: pulsa «Iniciar rotador»",
             )));
         }
-        self.estado = atender_local(&self.rutas, &self.shell, peticion)?;
+        self.estado = atender_local(&self.rutas, &self.shell, Some(&self.bloqueo), peticion)?;
         Ok(())
+    }
+
+    /// Qué hay en la pantalla de bloqueo (al abrir «Pantallas» o al cambiarla).
+    fn pintar_bloqueo(&self, ui: &Ventana) {
+        let estado = kde::bloqueo::describir(&self.bloqueo, &self.rutas.respaldo_bloqueo());
+        let (texto, igual, nuestra) = match estado {
+            // Ya lo dice el interruptor.
+            Ok((_, Some(true))) => ("", true, true),
+            Ok((_, Some(false))) => (tr("Un fondo puesto con Wallux"), false, true),
+            Ok((_, None)) => (tr("La de KDE (Wallux no la ha tocado)"), false, false),
+            Err(_) => (tr("No se pudo leer"), false, false),
+        };
+        ui.set_bloqueo_estado(texto.into());
+        ui.set_bloqueo_igual(igual);
+        ui.set_bloqueo_nuestra(nuestra);
+    }
+
+    /// Pone un fondo en la pantalla de bloqueo; `igual`: que siga a la pantalla principal.
+    fn poner_en_bloqueo(&self, id: &str, igual: bool) -> Resultado<String> {
+        let fondo = self
+            .biblioteca
+            .por_id(id)
+            .ok_or_else(|| Error::usuario(format!("no hay ningún fondo con id «{id}»")))?;
+        kde::bloqueo::poner(
+            &self.bloqueo,
+            &self.rutas.respaldo_bloqueo(),
+            fondo,
+            Some(igual),
+        )?;
+        Ok(trf(
+            "Pantalla de bloqueo: «{}». Se verá la próxima vez que bloquees.",
+            &[&fondo.titulo],
+        ))
+    }
+
+    /// Id del fondo de Wallux en la pantalla principal (la 0).
+    fn fondo_principal(&self) -> Resultado<String> {
+        plasma(&self.rutas, &self.shell)
+            .escritorios()?
+            .iter()
+            .find(|e| e.pantalla == 0 && kde::es_nuestro(&e.plugin))
+            .and_then(kde::id_de)
+            .filter(|id| self.biblioteca.por_id(id).is_some())
+            .ok_or_else(|| Error::usuario(tr("la pantalla principal no tiene un fondo de Wallux")))
     }
 
     fn editar_propias(
@@ -605,7 +667,36 @@ fn cambiar_transparencia(ui: &Ventana, rutas: &Rutas, valor: i32) -> Resultado<S
     )
 }
 
+/// «Igual que la pantalla principal» y «Volver a la de antes» de la sección «Pantallas».
+fn conectar_bloqueo(ui: &Ventana) {
+    let c = con_ui(ui);
+    ui.on_bloqueo_seguir(move |si| {
+        c(&|ui, app| {
+            let r = if si {
+                app.fondo_principal()
+                    .and_then(|id| app.poner_en_bloqueo(&id, true))
+            } else {
+                kde::bloqueo::dejar_de_seguir(&app.rutas.respaldo_bloqueo()).map(|_| {
+                    tr("La pantalla de bloqueo se queda con el fondo que tiene.").to_owned()
+                })
+            };
+            app.pintar_bloqueo(ui);
+            mostrar(ui, r);
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_quitar_bloqueo(move || {
+        c(&|ui, app| {
+            let r = kde::bloqueo::quitar(&app.bloqueo, &app.rutas.respaldo_bloqueo())
+                .map(|_| tr("Pantalla de bloqueo como estaba antes de Wallux.").to_owned());
+            app.pintar_bloqueo(ui);
+            mostrar(ui, r);
+        });
+    });
+}
+
 fn conectar_pantallas(ui: &Ventana) {
+    conectar_bloqueo(ui);
     let c = con_ui(ui);
     ui.on_abrir_pantallas(move || {
         c(&|ui, app| {
@@ -614,6 +705,7 @@ fn conectar_pantallas(ui: &Ventana) {
             ui.set_vista(-2);
             ui.set_mensaje("".into());
             app.pintar_atajo(ui);
+            app.pintar_bloqueo(ui);
             if let Err(e) = app.pintar_pantallas(ui) {
                 mostrar(ui, Err(e));
             }
@@ -821,6 +913,14 @@ fn conectar_filtros(ui: &Ventana) {
 fn conectar_reproduccion(ui: &Ventana) {
     let con_ui = con_ui(ui);
     let c = con_ui.clone();
+    ui.on_poner_en_bloqueo(move |id| {
+        c(&|ui, app| {
+            let r = app.poner_en_bloqueo(&id, false);
+            app.pintar_bloqueo(ui);
+            mostrar(ui, r);
+        });
+    });
+    let c = con_ui.clone();
     ui.on_poner(move |id| {
         c(&|ui, app| {
             let pantalla = app.pantalla;
@@ -874,7 +974,13 @@ fn conectar_reproduccion(ui: &Ventana) {
         let c = con_ui.clone();
         registrar(ui, move || {
             c(&|ui, app| {
-                let r = app.pedir(peticion.clone());
+                let mut r = app.pedir(peticion.clone());
+                // La pantalla de bloqueo va aparte del fondo, como en `wallux restaurar`.
+                if peticion == Peticion::Restaurar {
+                    r = r.and(
+                        kde::bloqueo::quitar(&app.bloqueo, &app.rutas.respaldo_bloqueo()).map(drop),
+                    );
+                }
                 app.pintar(ui);
                 mostrar(ui, r.map(|()| texto.to_owned()));
             });
@@ -1047,10 +1153,11 @@ pub fn montar(opciones: Opciones) -> Result<(Ventana, slint::Timer), slint::Plat
         miniaturas: con_miniaturas,
         sistema,
         atajos,
+        bloqueo,
     } = opciones;
     let ui = Ventana::new()?;
     idioma::aplicar_a_slint();
-    let mut app = App::nueva(rutas.clone(), shell.clone(), sistema, atajos);
+    let mut app = App::nueva(rutas.clone(), shell.clone(), sistema, atajos, bloqueo);
     app.generar_miniaturas = con_miniaturas;
     let aviso = app.recargar_playlists();
     app.consultar();
