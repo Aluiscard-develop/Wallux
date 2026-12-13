@@ -45,8 +45,8 @@ mínimo en segundo plano:
    scripting.
 3. **Reversible.** Antes de tocar el escritorio se guarda su configuración; `wallux restaurar` la
    devuelve tal cual (fondo, rotación al azar). `detener` solo para la playlist.
-4. **Consumo mínimo.** Sin telemetría; red solo en la sección «Wallhaven» de la ventana, al
-   buscar (ADR 0006). Objetivos medibles, cumplidos en R8 (ver `estado-implementacion.md`): rotador < 5 MB de RSS y ~0 % de CPU en reposo; ventana < 100 MB con
+4. **Consumo mínimo.** Sin red, sin telemetría. Objetivos medibles, cumplidos en R8 (ver
+   `estado-implementacion.md`): rotador < 5 MB de RSS y ~0 % de CPU en reposo; ventana < 100 MB con
    la biblioteca completa; nada residente de la ventana al cerrarla.
 5. **Sin colores ni widgets.** El recoloreado de Plasma, el reloj y el VTuber de la versión Python
    quedan fuera.

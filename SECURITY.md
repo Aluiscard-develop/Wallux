@@ -3,9 +3,7 @@
 Wallux lee fondos del Workshop de Steam, que puede subir cualquiera, así que trata sus archivos
 como no fiables: los lectores rechazan los datos rotos en vez de caerse, los guiones de las escenas
 corren con límite de tiempo, memoria y pila, y los servicios de systemd van con permisos mínimos.
-No envía datos. La única red es la sección «Wallhaven» de la ventana, al buscar o agregar: va
-solo por HTTPS a wallhaven.cc con `curl`, con topes de tamaño, y comprueba que lo bajado sea una
-imagen (ADR 0006).
+No usa la red ni envía datos.
 
 ## Avisar de un fallo de seguridad
 

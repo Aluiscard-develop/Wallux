@@ -243,6 +243,8 @@ export component Selector inherits Window {
     in property <image> vivo;
     in property <image> vivo-carta;
     in property <bool> hay-vivo;
+    // Modo Rebanadas: el abanico ya pintado (abanico.rs).
+    in property <image> abanico;
     // Animación de entrada (ver `Tarjeta`) y al poner un fondo (0 expandir, 1 destello,
     // 2 cortina, 3 círculo, 4 persiana).
     in property <int> estilo-entrada;
@@ -266,6 +268,8 @@ export component Selector inherits Window {
     callback tema(bool);
     // Cambiaron las columnas o filas a la vista: hay que cargar más (o menos) imágenes.
     callback medir();
+    // Clic en el abanico, en proporción del ancho y el alto.
+    callback tocar-abanico(float, float);
 
     property <length> ancho-grande: min(root.width * 0.46, root.height * 1.1, 860px);
     property <length> alto-grande: self.ancho-grande * 9 / 16;
@@ -349,20 +353,10 @@ export component Selector inherits Window {
     }
     property <image> elegida-imagen: root.hay-vivo ? root.vivo : root.fondo;
 
-    // Rebanadas: tiras del alto de la elegida, que se abre a lo ancho; las demás, finas y juntas.
-    property <length> alto-rebanada: min(root.height * 0.62, 760px);
-    property <length> ancho-abierta: min(self.alto-rebanada * 16 / 9, root.width * 0.52);
-    property <length> ancho-rebanada: max(56px, min(110px, root.width / 22));
-    property <length> hueco-rebanada: 8px;
-    // La elegida crece un 3,5 % al quedar elegida (`realce` de `Tarjeta`): se deja ese margen.
-    property <length> margen-abierta: self.ancho-abierta * 0.02 + self.hueco-rebanada;
-    // Cuántas caben a cada lado (y no más de las que se cargan: ALCANCE en selector.rs).
-    property <int> rebanadas-lado: min(9, max(1, Math.floor((root.width / 2 - self.ancho-abierta / 2 - self.margen-abierta + self.hueco-rebanada - 24px) / (self.ancho-rebanada + self.hueco-rebanada))));
-
     // Donde van la pastilla del título y la ayuda, según el modo.
     property <length> pie: root.cuadricula ? self.abajo-rejilla + 6px
         : root.modo == 3 ? root.height * 0.66
-        : root.modo == 8 ? self.centro-y + self.alto-rebanada / 2 + 28px
+        : root.modo == 8 ? root.height - 130px
         : self.centro-y + self.alto-grande / 2 + 28px;
 
     // Fondo: la vista previa elegida (animada si hay), oscurecida. Con transparencia se aclara
@@ -734,39 +728,49 @@ export component Selector inherits Window {
             }
         }
 
-        // Rebanadas: tiras verticales una al lado de otra, del mismo alto; la elegida se abre a lo
-        // ancho y las de su lado se corren. Cada tira enseña el centro de su miniatura.
+        // Rebanadas: un abanico de cuñas que nacen en el borde derecho; la elegida se abre a la
+        // izquierda. Lo pinta Rust entero (abanico.rs): este renderizador no recorta en diagonal.
         if root.modo == 8: Rectangle {
-            for c[i] in root.cartas: rebanada := Tarjeta {
-                property <int> rel: i - root.actual;
-                property <int> dist: abs(self.rel);
-                property <bool> abierta: self.rel == 0;
-                visible: self.dist <= root.rebanadas-lado;
-                z: self.abierta ? 2 : 1;
-                tw: self.abierta ? root.ancho-abierta : root.ancho-rebanada;
-                th: root.alto-rebanada;
-                tx: self.abierta ? root.centro-x - root.ancho-abierta / 2
-                    : self.rel > 0 ? root.centro-x + root.ancho-abierta / 2 + root.margen-abierta + (self.rel - 1) * (root.ancho-rebanada + root.hueco-rebanada)
-                    : root.centro-x - root.ancho-abierta / 2 - root.margen-abierta - root.ancho-rebanada - (self.dist - 1) * (root.ancho-rebanada + root.hueco-rebanada);
-                ty: root.centro-y - self.th / 2;
-                radio: 10px;
-                oscuro: self.abierta ? 0 : min(0.6, 0.12 + self.dist * 0.08);
-                opaco: self.abierta ? 1 : max(0.35, 1 - self.dist * 0.08);
-                imagen: self.abierta && root.elegida-imagen.width > 0 ? root.elegida-imagen : c.miniatura;
-                elegida: self.abierta;
-                favorito: c.favorito;
-                estrella: self.abierta;
-                estilo: root.estilo-entrada;
-                t: root.entrada;
-                orden: self.dist;
-                indice: i;
-                ventana-ancho: root.width;
-                ventana-alto: root.height;
-                tocar => {
-                    root.mover(self.rel);
+            Image {
+                width: 100%;
+                height: 100%;
+                source: root.abanico;
+                image-fit: fill;
+                opacity: clamp(root.entrada * 1.6, 0, 1);
+            }
+            TouchArea {
+                clicked => {
+                    root.tocar-abanico(self.mouse-x / self.width, self.mouse-y / self.height);
                     foco-teclas.focus();
                 }
-                doble => { root.poner(false); }
+                double-clicked => { root.poner(false); }
+            }
+            // El número de la elegida, en el nacimiento del abanico.
+            Rectangle {
+                width: 46px;
+                height: 46px;
+                x: root.width - root.height * 0.035 - self.width / 2;
+                y: root.height / 2 - self.height / 2;
+                border-radius: self.width / 2;
+                background: #0b0d12e8;
+                border-width: 1px;
+                border-color: #ffffff40;
+                VerticalLayout {
+                    alignment: center;
+                    Text {
+                        text: root.actual + 1 < 10 ? "0" + (root.actual + 1) : root.actual + 1;
+                        horizontal-alignment: center;
+                        font-size: 15px;
+                        font-weight: 700;
+                        color: #ffffff;
+                    }
+                    Text {
+                        text: "/ " + root.cartas.length;
+                        horizontal-alignment: center;
+                        font-size: 9px;
+                        color: #ffffffa0;
+                    }
+                }
             }
         }
 

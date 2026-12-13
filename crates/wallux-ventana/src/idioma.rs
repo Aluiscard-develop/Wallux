@@ -285,21 +285,6 @@ const INGLES_DE: &[(&str, &str)] = &[
     ("oscuro", "dark"),
     ("claro", "light"),
     ("no hay ningún fondo elegido", "no wallpaper is selected"),
-    // Wallhaven.
-    ("Buscando en Wallhaven…", "Searching Wallhaven…"),
-    (
-        "Nada en Wallhaven con esa búsqueda.",
-        "Nothing on Wallhaven for that search.",
-    ),
-    ("{} de {} fondos", "{} of {} wallpapers"),
-    ("Bajando «{}»…", "Downloading «{}»…"),
-    (
-        "«{}» agregado a la biblioteca con la etiqueta «Wallhaven».",
-        "«{}» added to the library with the «Wallhaven» tag.",
-    ),
-    ("Anime", "Anime"),
-    ("Personas", "People"),
-    ("General", "General"),
 ];
 
 #[cfg(test)]
