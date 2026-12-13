@@ -80,7 +80,8 @@ Se cambia con el scripting de Plasma (ADR 0001), por D-Bus:
 | `nucleo` | Leer `config.json`/`project.json`, biblioteca, filtros, orden de reproducción, playlists propias, protocolo del socket. **Puro**: sin procesos, sin D-Bus | `serde`, `serde_json`, `toml` |
 | `kde` | `Plasma`: escritorios, poner fondo, copia y restauración; detrás de un trait para probar con dobles | `nucleo`, `zbus` |
 | `wallux` | Binario: CLI y rotador (`wallux rotador`) | `nucleo`, `kde` |
-| `wallux-ventana` | Binario Slint: la ventana | `nucleo`, `slint`, `image` |
+| `wallux-ventana` | Binario Slint: la ventana | `nucleo`, `wallhaven`, `slint`, `image` |
+| `wallhaven` | Buscar y bajar fondos de Wallhaven (solo SFW), con `curl` detrás del trait `Red` (ADR 0006) | `serde`, `serde_json` |
 
 Dos binarios para que el rotador no cargue nada de la interfaz.
 
@@ -148,6 +149,13 @@ otro tipo de fondo la pasa al de Wallux; sin pedir pantalla solo se tocan las qu
 del plugin de cada escritorio; la clave especial `_plugin` de `script_escribir` cambia de plugin
 antes de escribir (motor y restaurar). Las escenas del motor Wallux las pinta `wallux-render` y
 llegan por PipeWire (`NodeId`). Detalle en [`07-renderizador.md`](07-renderizador.md).
+
+### Wallhaven (ADR 0006)
+
+La sección «Wallhaven» de la ventana busca con `wallhaven::buscar` en un hilo (24 por página,
+«Más» pide la siguiente) y baja las miniaturas (`thumbs.small`) en otro. «Agregar» baja la imagen a
+la caché, la agrega con `nucleo::agregar` (etiqueta «Wallhaven») y borra el temporal. La red va por
+el programa `curl` (`wallhaven::Curl`); las pruebas pasan un doble. El rotador no enlaza el crate.
 
 ### Playlists propias
 
