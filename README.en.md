@@ -70,6 +70,24 @@ otherwise. The command-line tool and its messages are in Spanish for now.
   it, set the folder in `~/.config/wallux/config.toml` (`steam = "~/path"`) or in `WALLUX_STEAM`.
 - Stable Rust (to build it; the installer tells you if it's missing).
 
+### Compatibility
+
+| | Status |
+|---|---|
+| KDE Plasma 6, Wayland | Tested (CachyOS) |
+| KDE Plasma 6, X11 | Should work; untested |
+| KDE Plasma 5 or other desktops (GNOME, Hyprland…) | No: Wallux uses Plasma 6 scripting |
+| NVIDIA (proprietary driver) | Tested (RTX 2060 Super) |
+| AMD and Intel (Mesa, Vulkan) | Should work; untested on real hardware (tested with lavapipe) |
+| Video and web wallpapers | Tested |
+| Scenes | Most of them; puppets and 3D models, partly |
+| «application» wallpapers | No: they are Windows programs |
+| Native, Flatpak or Snap Steam; libraries on another drive | Found automatically |
+| Several screens, including portrait ones | Tested with two (one portrait) |
+| `wallpaper-engine-kde-plugin` | Optional: Wallux can use it or its own engine |
+
+If you try it on something marked «untested», tell us in an issue (whether it works or not).
+
 ## Installation
 
 ```bash
@@ -129,6 +147,7 @@ wallux pantallas --json                        # fondos, playlists, pantallas an
 | The playlist doesn't advance on its own | The rotator isn't running: `systemctl --user enable --now wallux`; `wallux estado` confirms it. |
 | The shortcut doesn't open the picker | Another action uses it: choose another one with `wallux atajo Meta+F9` or under "Screens". |
 | I want everything back as it was | `wallux restaurar` (or "Restore desktop" in the window). |
+| I want to report a bug | Open an issue with what you did, your distribution and your GPU, and attach today's log: `journalctl --user -u wallux -u wallux-render --since today > wallux.log`. Wallux keeps no logs of its own: everything goes to journald. |
 
 Command-line errors exit with code 2 when it's something you can fix (a name or an option) and 3
 when the system failed (D-Bus, permissions, disk).

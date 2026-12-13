@@ -21,6 +21,8 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 - **Cada pantalla con su fondo al bloquear y al iniciar sesión**: `wallux bloqueo --por-pantalla`
   y `wallux inicio --instalar` (tema «wallux» de SDDM) ponen en cada pantalla el último fondo que
   tuvo y lo siguen al cambiar.
+- README con **tabla de compatibilidad** (qué está probado y qué no) y cómo sacar el registro para
+  **reportar un fallo**.
 
 ### English
 
@@ -39,6 +41,8 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 - **Each screen with its own wallpaper on the lock and login screens**: `wallux bloqueo
   --por-pantalla` and `wallux inicio --instalar` (the «wallux» SDDM theme) give each screen the
   last wallpaper it had and follow it when it changes.
+- README with a **compatibility table** (what is tested and what isn't) and how to grab the log to
+  **report a bug**.
 
 ## [0.3.0] — sin publicar / unreleased
 
