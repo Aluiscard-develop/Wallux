@@ -37,6 +37,7 @@ fn forma(modo: Modo) -> Forma {
         Modo::Carrusel => Forma::Inclinada,
         Modo::Rejilla => Forma::Cuadrada,
         Modo::Panal => Forma::Hexagono,
+        Modo::Triangulos => Forma::Triangulo,
         Modo::Profundidad | Modo::Abanico | Modo::Rueda | Modo::Pila => Forma::Plana,
     }
 }

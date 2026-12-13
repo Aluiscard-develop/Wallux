@@ -379,6 +379,10 @@ component EntradaLateral inherits Rectangle {
 
 export component Ventana inherits Window {
     title: "Wallux";
+    // Wallux va siempre en oscuro, como el selector, aunque el sistema esté en claro.
+    init => {
+        Palette.color-scheme = ColorScheme.dark;
+    }
     // Con transparencia, el fondo deja ver el escritorio; los textos y controles quedan opacos.
     background: Palette.background.with-alpha(root.opacidad);
     preferred-width: 1180px;

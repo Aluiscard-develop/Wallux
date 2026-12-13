@@ -81,6 +81,8 @@ component Tarjeta inherits Rectangle {
     in property <length> radio: 12px;
     // false: la imagen ya viene recortada en su forma (inclinada, hexágono) y no se recorta aquí.
     in property <bool> recortar: true;
+    // Con la imagen hecha de dos mitades (los triángulos): 0 la de arriba, 1 la de abajo; -1 entera.
+    in property <int> mitad: -1;
     in property <bool> estrella: true;
     // Animación de entrada: estilo (0 subir, 1 cascada, 2 barajar, 3 espiral, 4 repartir,
     // 5 acercar), avance general y orden de esta tarjeta.
@@ -175,11 +177,19 @@ component Tarjeta inherits Rectangle {
                 opacity: root.oscuro;
             }
         }
-        if !root.recortar: Image {
+        if !root.recortar && root.mitad < 0: Image {
             width: 100%;
             height: 100%;
             source: root.imagen;
             image-fit: fill;
+        }
+        if !root.recortar && root.mitad >= 0: Image {
+            width: 100%;
+            height: 100%;
+            source: root.imagen;
+            image-fit: fill;
+            source-clip-y: root.mitad * Math.floor(root.imagen.height / 2);
+            source-clip-height: Math.floor(root.imagen.height / 2);
         }
         if root.recortar && root.elegida: Rectangle {
             border-radius: root.radio;
@@ -215,12 +225,12 @@ export component Selector inherits Window {
     in property <string> lista: @tr("Biblioteca");
     in property <string> pantalla;
     in property <string> mensaje;
-    // 0 carrusel, 1 rejilla, 2 profundidad, 3 abanico, 4 rueda, 5 panal, 6 pila (el orden de
-    // `Modo::TODOS` en nucleo).
+    // 0 carrusel, 1 rejilla, 2 profundidad, 3 abanico, 4 rueda, 5 panal, 6 pila, 7 triángulos (el
+    // orden de `Modo::TODOS` en nucleo).
     in property <int> modo;
     out property <bool> rejilla: root.modo == 1;
     // Filas y columnas: ↑ ↓ mueven una fila.
-    out property <bool> cuadricula: root.modo == 1 || root.modo == 5;
+    out property <bool> cuadricula: root.modo == 1 || root.modo == 5 || root.modo == 7;
     // Tipo, orden y favoritos activos, para la pastilla de arriba.
     in property <string> filtros;
     // Reverso de la tarjeta elegida (Espacio).
@@ -286,14 +296,23 @@ export component Selector inherits Window {
     property <length> alto-celda: self.celda + 34px;
     property <length> hueco: 18px;
     property <length> arriba-rejilla: 84px;
-    property <length> paso-x: root.modo == 5 ? root.celda * 0.866 + 10px : root.celda + root.hueco;
-    property <length> paso-y: root.modo == 5 ? root.celda * 0.75 + 9px : root.alto-celda + root.hueco;
-    out property <int> columnas: max(1, Math.floor((root.width - 120px - (root.modo == 5 ? root.paso-x / 2 : 0px)) / root.paso-x));
+    // Triángulos: base `celda`, alto √3/2 de la base; cada uno se mete medio paso bajo el vecino
+    // (uno con la punta arriba, el siguiente con la punta abajo).
+    property <length> base-triangulo: root.celda * 1.35;
+    property <length> alto-triangulo: root.base-triangulo * 0.866;
+    property <length> paso-x: root.modo == 5 ? root.celda * 0.866 + 10px
+        : root.modo == 7 ? root.base-triangulo / 2 + 8px
+        : root.celda + root.hueco;
+    property <length> paso-y: root.modo == 5 ? root.celda * 0.75 + 9px
+        : root.modo == 7 ? root.alto-triangulo + 10px
+        : root.alto-celda + root.hueco;
+    out property <int> columnas: max(1, Math.floor((root.width - 120px - (root.modo == 5 ? root.paso-x / 2 : root.modo == 7 ? root.base-triangulo - root.paso-x : 0px)) / root.paso-x));
     out property <int> filas: max(1, Math.floor((root.height - self.arriba-rejilla - 150px) / root.paso-y));
     property <int> total-filas: Math.ceil(root.cartas.length / self.columnas);
     property <int> primera-fila: max(0, min(Math.floor(root.actual / root.columnas) - Math.floor(root.filas / 2), self.total-filas - self.filas));
     property <length> izquierda-rejilla: root.modo == 5
         ? (root.width - (self.columnas * root.paso-x + root.paso-x / 2) + root.paso-x - root.celda) / 2
+        : root.modo == 7 ? (root.width - ((self.columnas - 1) * root.paso-x + root.base-triangulo)) / 2
         : (root.width - (self.columnas * root.paso-x - self.hueco)) / 2;
     property <length> abajo-rejilla: self.arriba-rejilla + min(self.filas, max(1, self.total-filas)) * root.paso-y
         + (root.modo == 5 ? root.celda - root.paso-y + 8px : 0px);
@@ -649,6 +668,57 @@ export component Selector inherits Window {
                     stroke: #ffffffe8;
                     stroke-width: 3px;
                     commands: "M \{self.l / 2} \{self.l / 2 - self.r} L \{self.l / 2 + self.r * 0.866} \{self.l / 2 - self.r / 2} L \{self.l / 2 + self.r * 0.866} \{self.l / 2 + self.r / 2} L \{self.l / 2} \{self.l / 2 + self.r} L \{self.l / 2 - self.r * 0.866} \{self.l / 2 + self.r / 2} L \{self.l / 2 - self.r * 0.866} \{self.l / 2 - self.r / 2} Z";
+                }
+            }
+        }
+
+        // Triángulos: mosaico que alterna la punta arriba y abajo (la imagen trae las dos mitades,
+        // `Forma::Triangulo`). La elegida sube un poco hacia donde apunta y crece.
+        if root.modo == 7: Rectangle {
+            for c[i] in root.cartas: triangulo := Tarjeta {
+                property <int> fila: Math.floor(i / root.columnas);
+                property <int> columna: Math.mod(i, root.columnas);
+                property <bool> sel: i == root.actual;
+                property <bool> arriba: Math.mod(self.fila + self.columna, 2) == 0;
+                visible: self.fila >= root.primera-fila && self.fila < root.primera-fila + root.filas;
+                z: self.sel ? 2 : 1;
+                tx: root.izquierda-rejilla + self.columna * root.paso-x;
+                ty: root.arriba-rejilla + (self.fila - root.primera-fila) * root.paso-y
+                    + (self.sel ? (self.arriba ? -10px : 10px) : 0px);
+                tw: root.base-triangulo;
+                th: root.alto-triangulo;
+                escala: self.sel ? 1.18 : 1;
+                opaco: self.sel ? 1 : 0.8;
+                recortar: false;
+                mitad: self.arriba ? 0 : 1;
+                imagen: c.miniatura;
+                elegida: self.sel;
+                favorito: c.favorito;
+                estrella: false;
+                estilo: root.estilo-entrada;
+                t: root.entrada;
+                orden: (self.fila - root.primera-fila) + self.columna * 0.25;
+                indice: i;
+                ventana-ancho: root.width;
+                ventana-alto: root.height;
+                tocar => {
+                    root.mover(i - root.actual);
+                    foco-teclas.focus();
+                }
+                doble => { root.poner(false); }
+
+                if triangulo.sel: Path {
+                    property <float> w: self.width / 1px;
+                    property <float> h: self.height / 1px;
+                    width: triangulo.ancho-cuerpo;
+                    height: triangulo.alto-cuerpo;
+                    viewbox-width: self.w;
+                    viewbox-height: self.h;
+                    stroke: #ffffffe8;
+                    stroke-width: 3px;
+                    commands: triangulo.arriba
+                        ? "M \{self.w / 2} 1.5 L \{self.w - 1.5} \{self.h - 1.5} L 1.5 \{self.h - 1.5} Z"
+                        : "M 1.5 1.5 L \{self.w - 1.5} 1.5 L \{self.w / 2} \{self.h - 1.5} Z";
                 }
             }
         }

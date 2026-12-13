@@ -32,6 +32,18 @@ pub enum Forma {
     Plana,
     /// Hexágono con una punta arriba (`LADO`), el panal.
     Hexagono,
+    /// Triángulos: arriba la tarjeta con la punta hacia arriba y abajo la misma imagen con la
+    /// punta hacia abajo (`LADO` de ancho, cada mitad `alto_triangulo`), para el mosaico que los
+    /// alterna sin girar la imagen.
+    Triangulo,
+}
+
+/// Alto de un triángulo equilátero de base `LADO`.
+pub fn alto_triangulo() -> u32 {
+    // LADO · √3/2, unos 166 px.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let alto = (f64::from(LADO) * 3f64.sqrt() / 2.0).round() as u32;
+    alto
 }
 
 impl Forma {
@@ -42,6 +54,7 @@ impl Forma {
             Forma::Inclinada => cache_inclinadas(cache),
             Forma::Plana => cache.join("planas"),
             Forma::Hexagono => cache.join("hexagonos"),
+            Forma::Triangulo => cache.join("triangulos"),
         }
     }
 
@@ -59,6 +72,17 @@ impl Forma {
                     .resize_to_fill(LADO, LADO, FilterType::Triangle)
                     .to_rgba8();
                 recortar_hexagono(&mut salida);
+                salida
+            }
+            Forma::Triangulo => {
+                let alto = alto_triangulo();
+                let base = imagen
+                    .resize_to_fill(LADO, alto, FilterType::Triangle)
+                    .to_rgba8();
+                let mut salida = RgbaImage::new(LADO, alto * 2);
+                image::imageops::replace(&mut salida, &base, 0, 0);
+                image::imageops::replace(&mut salida, &base, 0, i64::from(alto));
+                recortar_triangulos(&mut salida);
                 salida
             }
         }
@@ -113,6 +137,30 @@ pub fn recortar_hexagono(salida: &mut RgbaImage) {
         let lado = r * medio - dx;
         let inclinado = (r - dx / 3f32.sqrt() - dy) * medio;
         let cobertura = (lado.min(inclinado) + 0.5).clamp(0.0, 1.0);
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // 0..=255
+        let alfa = (f32::from(pixel[3]) * cobertura).round() as u8;
+        pixel[3] = alfa;
+    }
+}
+
+/// Deja transparente lo que queda fuera de los dos triángulos de `Forma::Triangulo`: en la mitad
+/// de arriba la punta va arriba, en la de abajo va abajo. Borde suavizado.
+pub fn recortar_triangulos(salida: &mut RgbaImage) {
+    #[allow(clippy::cast_precision_loss)]
+    let (w, h) = (salida.width() as f32, salida.height() as f32 / 2.0);
+    // Distancia de un punto a un lado inclinado: el lado tiene pendiente 2h/w.
+    let norma = (1.0 + (w / (2.0 * h)).powi(2)).sqrt();
+    for (x, y, pixel) in salida.enumerate_pixels_mut() {
+        #[allow(clippy::cast_precision_loss)]
+        let (cx, mut cy) = (x as f32 + 0.5, y as f32 + 0.5);
+        let abajo = cy >= h;
+        if abajo {
+            // La mitad de abajo es la de arriba volteada: se mide en espejo.
+            cy = 2.0 * h - cy;
+        }
+        // Dentro si |cx - w/2| ≤ (cy/h)·w/2.
+        let dentro = (cy * w / (2.0 * h) - (cx - w / 2.0).abs()) / norma;
+        let cobertura = (dentro + 0.5).clamp(0.0, 1.0);
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // 0..=255
         let alfa = (f32::from(pixel[3]) * cobertura).round() as u8;
         pixel[3] = alfa;
@@ -218,6 +266,25 @@ mod pruebas {
         // El borde izquierdo a media altura está en x = 0.2 * 50 / 2 = 5.
         assert_eq!(alfa(3, 25), 0);
         assert_eq!(alfa(7, 25), 255);
+    }
+
+    #[test]
+    fn los_triangulos_apuntan_arriba_y_abajo() {
+        let original = image::DynamicImage::ImageRgba8(RgbaImage::from_pixel(
+            400,
+            300,
+            image::Rgba([200, 100, 50, 255]),
+        ));
+        let t = Forma::Triangulo.hacer(&original);
+        let alto = alto_triangulo();
+        assert_eq!((t.width(), t.height()), (LADO, alto * 2));
+        // Arriba: punta arriba (esquina superior vacía, centro de la base lleno).
+        assert_eq!(t.get_pixel(2, 2)[3], 0);
+        assert_eq!(t.get_pixel(LADO / 2, alto - 3)[3], 255);
+        assert_eq!(t.get_pixel(LADO / 2, 3)[3], 255);
+        // Abajo: punta abajo (la base arriba, esquina inferior vacía).
+        assert_eq!(t.get_pixel(2, alto + 2)[3], 255);
+        assert_eq!(t.get_pixel(2, alto * 2 - 3)[3], 0);
     }
 
     #[test]
