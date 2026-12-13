@@ -641,3 +641,24 @@ msgstr "Search settings"
 
 msgid "Ningún ajuste coincide."
 msgstr "No setting matches."
+
+msgid "Mezclador"
+msgstr "Mixer"
+
+msgid "Activar el sonido de {}"
+msgstr "Unmute {}"
+
+msgid "Silenciar {}"
+msgstr "Mute {}"
+
+msgid "Volumen de {}"
+msgstr "Volume of {}"
+
+msgid "Silenciar todas"
+msgstr "Mute all"
+
+msgid "Sonido en todas"
+msgstr "Unmute all"
+
+msgid "Cada pantalla"
+msgstr "Each screen"

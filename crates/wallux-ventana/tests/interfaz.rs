@@ -676,6 +676,21 @@ fn recorrido_por_la_ventana() {
     assert_eq!(ui.get_lista_pantallas().row_data(1).unwrap().fps, 30);
     ui.invoke_ajustar_pantalla(1, 2, 3, false, 40);
     assert!(ui.get_mensaje_error(), "FPS fuera de rango");
+    // Mezclador: silencio y volumen sin tocar encaje ni FPS; -1 = todas.
+    ui.invoke_mezclar(1, false, 70);
+    assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
+    let p1 = ui.get_lista_pantallas().row_data(1).unwrap();
+    assert_eq!((p1.volumen, p1.fps, p1.encaje), (70, 30, 2));
+    ui.invoke_mezclar(-1, true, -1);
+    assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
+    let todas: Vec<bool> = ui
+        .get_lista_pantallas()
+        .iter()
+        .map(|p| p.silencio)
+        .collect();
+    assert!(todas.iter().all(|s| *s), "{todas:?}");
+    assert_eq!(ui.get_lista_pantallas().row_data(1).unwrap().volumen, 70);
+    ui.invoke_mezclar(-1, false, -1);
     ui.invoke_extender(true);
     assert!(ui.get_extendido());
 

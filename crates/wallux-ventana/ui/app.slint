@@ -679,6 +679,8 @@ export component Ventana inherits Window {
     callback intervalo-original();
     callback abrir-pantallas();
     callback abrir-preferencias();
+    // Mezclador: volumen y silencio de una pantalla (-1 = todas) sin tocar lo demás.
+    callback mezclar(int /* pantalla */, bool /* silencio */, int /* volumen */);
     callback ajustar-pantalla(int /* pantalla */, int /* encaje */, int /* fps */, bool /* silencio */, int /* volumen */);
     callback extender(bool);
     callback fijar-pantalla(int, bool);
@@ -933,6 +935,60 @@ export component Ventana inherits Window {
                 VerticalLayout {
                     spacing: 10px;
                     alignment: start;
+                    TituloGrupo { text: @tr("Mezclador"); }
+                    for p in root.lista-pantallas: HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: p.titulo;
+                            width: 110px;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            color: Palette.foreground;
+                        }
+                        Button {
+                            width: 40px;
+                            text: p.silencio ? "🔇" : "🔊";
+                            accessible-label: p.silencio ? @tr("Activar el sonido de {}", p.titulo) : @tr("Silenciar {}", p.titulo);
+                            clicked => { root.mezclar(p.pantalla, !p.silencio, p.volumen); }
+                        }
+                        volumen := Slider {
+                            horizontal-stretch: 1;
+                            minimum: 0;
+                            maximum: 100;
+                            step: 5;
+                            enabled: !p.silencio;
+                            value: p.volumen;
+                            accessible-label: @tr("Volumen de {}", p.titulo);
+                            released(v) => { root.mezclar(p.pantalla, p.silencio, Math.round(v)); }
+                        }
+                        Text {
+                            width: 44px;
+                            text: p.silencio ? "—" : Math.round(volumen.value) + " %";
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                            color: Palette.foreground;
+                        }
+                        Text {
+                            text: p.fondo;
+                            width: 180px;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            color: Palette.foreground.transparentize(0.4);
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Button {
+                            text: @tr("Silenciar todas");
+                            clicked => { root.mezclar(-1, true, -1); }
+                        }
+                        Button {
+                            text: @tr("Sonido en todas");
+                            clicked => { root.mezclar(-1, false, -1); }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                    TituloGrupo { text: @tr("Cada pantalla"); }
                     for p in root.lista-pantallas: TarjetaPantalla {
                         datos: p;
                         cambiar(encaje, fps, silencio, volumen) => {

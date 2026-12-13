@@ -7,6 +7,8 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### Español
 
+- **Mezclador de audio**: arriba en Pantallas, el volumen y el silencio de cada pantalla en una sola
+  vista, con «Silenciar todas» y «Sonido en todas».
 - **Teclas configurables del selector** (azar, favorito, modo, curva, filtros, etiquetas, buscar,
   organizar…; con Mayús, la variante) en Ajustes → «Teclas del selector»; la ayuda se rehace con
   las teclas nuevas. **Buscador de ajustes** arriba en Ajustes (en español o inglés).
@@ -89,6 +91,8 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### English
 
+- **Audio mixer**: at the top of Screens, every screen's volume and mute in one view, with
+  “Mute all” and “Unmute all”.
 - **Configurable selector keys** (random, favorite, mode, curve, filters, tags, search,
   arrange…; with Shift, the variant) in Settings → “Selector keys”; the help text follows the new
   keys. **Settings search** at the top of Settings (in Spanish or English).

@@ -953,6 +953,25 @@ fn conectar_pantallas(ui: &Ventana) {
         });
     });
     let c = con_ui(ui);
+    ui.on_mezclar(move |pantalla, silencio, volumen| {
+        c(&|ui, app| {
+            let cambio = CambioPantalla {
+                silencio: Some(silencio),
+                // -1: el volumen no cambia.
+                volumen: u32::try_from(volumen).ok(),
+                ..CambioPantalla::default()
+            };
+            let r = app.pedir(Peticion::Ajustar {
+                pantalla: (pantalla >= 0).then_some(pantalla),
+                cambio,
+            });
+            let r = r.and_then(|()| app.pintar_pantallas(ui));
+            app.pintar_estado(ui);
+            // Sin mensaje si salió bien: el mezclador ya lo muestra.
+            mostrar(ui, r.map(|()| String::new()));
+        });
+    });
+    let c = con_ui(ui);
     ui.on_ajustar_pantalla(move |pantalla, encaje, fps, silencio, volumen| {
         c(&|ui, app| {
             let cambio = CambioPantalla {
