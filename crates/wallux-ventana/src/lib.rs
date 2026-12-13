@@ -450,6 +450,7 @@ impl App {
                 | Peticion::Restaurar
                 | Peticion::Ajustar { .. }
                 | Peticion::Motor { .. }
+                | Peticion::Fijar { .. }
         ) {
             return Err(Error::usuario(tr(
                 "el rotador no está en marcha: pulsa «Iniciar rotador»",
@@ -705,6 +706,7 @@ impl App {
                 fps: i32::try_from(a.fps).unwrap_or(15),
                 silencio: a.silencio,
                 volumen: i32::try_from(a.volumen).unwrap_or(100),
+                fijada: self.estado.fijadas.contains(&e.pantalla),
             });
         }
         ui.set_extendido(
@@ -761,6 +763,27 @@ fn conectar_bloqueo(ui: &Ventana) {
                 .map(|_| tr("Pantalla de bloqueo como estaba antes de Wallux.").to_owned());
             app.pintar_bloqueo(ui);
             mostrar(ui, r);
+        });
+    });
+}
+
+/// Fijar una pantalla: lo que va a todas no la cambia.
+fn conectar_fijar(ui: &Ventana) {
+    let c = con_ui(ui);
+    ui.on_fijar_pantalla(move |pantalla, fijar| {
+        c(&|ui, app| {
+            let r = app.pedir(Peticion::Fijar { pantalla, fijar });
+            let r = r.and_then(|()| app.pintar_pantallas(ui));
+            mostrar(
+                ui,
+                r.map(|()| {
+                    if fijar {
+                        trf("Pantalla {} fijada.", &[&pantalla])
+                    } else {
+                        trf("Pantalla {} suelta.", &[&pantalla])
+                    }
+                }),
+            );
         });
     });
 }
@@ -909,6 +932,21 @@ fn conectar_perfiles(ui: &Ventana) {
         });
     });
     let c = con_ui(ui);
+    ui.on_anadir_comando(move |comando| {
+        c(&|ui, app| {
+            mostrar(ui, reglas::anadir_comando(&app.rutas, &comando));
+            reglas::pintar_comandos(ui, &app.rutas);
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_quitar_comando(move |n| {
+        c(&|ui, app| {
+            let n = usize::try_from(n).unwrap_or(0);
+            mostrar(ui, reglas::quitar_comando(&app.rutas, n));
+            reglas::pintar_comandos(ui, &app.rutas);
+        });
+    });
+    let c = con_ui(ui);
     ui.on_cambiar_insignias(move |si| {
         c(&|ui, app| {
             mostrar(ui, perfiles::insignias(&app.rutas, si));
@@ -925,6 +963,7 @@ fn conectar(ui: &Ventana) {
     conectar_desinstalar(ui);
     conectar_agregar(ui);
     conectar_pantallas(ui);
+    conectar_fijar(ui);
     en_linea::conectar(ui);
     ajustes::conectar_ajustes(ui);
 }

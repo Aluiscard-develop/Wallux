@@ -90,6 +90,11 @@ impl Rutas {
         self.config.join("etiquetas.toml")
     }
 
+    /// Comandos que se lanzan al poner un fondo (`nucleo::comandos`).
+    pub fn comandos(&self) -> PathBuf {
+        self.config.join("comandos.toml")
+    }
+
     /// Reglas de automatización (`nucleo::reglas`).
     pub fn reglas(&self) -> PathBuf {
         self.config.join("reglas.toml")

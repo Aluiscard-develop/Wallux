@@ -576,6 +576,13 @@ fn recorrido_por_la_ventana() {
     assert!(guardado.contains("activa = false") && guardado.contains("latitud = 9.93"));
     ui.invoke_borrar_regla("Noche".into());
     assert_eq!(ui.get_reglas().row_count(), 0);
+    // Comandos al poner un fondo.
+    ui.invoke_anadir_comando("notify-send %nombre%".into());
+    assert_eq!(ui.get_comandos().row_count(), 1);
+    ui.invoke_anadir_comando("  ".into());
+    assert!(ui.get_mensaje_error());
+    ui.invoke_quitar_comando(1);
+    assert_eq!(ui.get_comandos().row_count(), 0);
 
     // Playlist de Wallpaper Engine: su tiempo se cambia en Wallux sin tocar config.json.
     let config_we = rutas.config_we();
@@ -595,6 +602,12 @@ fn recorrido_por_la_ventana() {
     // Pantallas: se ven con su forma y sus ajustes; cambiar uno lo aplica solo en esa pantalla.
     ui.invoke_abrir_pantallas();
     assert_eq!(ui.get_vista(), -2);
+    // Fijar una pantalla (sin rotador, se guarda igual) y soltarla.
+    ui.invoke_fijar_pantalla(0, true);
+    assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
+    assert!(ui.get_lista_pantallas().row_data(0).unwrap().fijada);
+    ui.invoke_fijar_pantalla(0, false);
+    assert!(!ui.get_lista_pantallas().row_data(0).unwrap().fijada);
 
     // Ajustes de Wallux (atajo, transparencia, bloqueo): sección propia, aparte de Pantallas.
     ui.invoke_abrir_preferencias();

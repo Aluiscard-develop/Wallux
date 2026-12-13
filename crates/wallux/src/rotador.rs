@@ -151,6 +151,7 @@ pub fn ejecutar<S: Shell>(mut servicio: Servicio<S>, escucha: UnixListener) -> R
                     eprintln!("no se pudo cambiar el fondo (se reintenta en 1 min): {e}");
                 }
                 reglas(&mut servicio, &mut minuto_reglas, false);
+                servicio.recoger_comandos();
                 let ahora_mod = modificado(&appletsrc);
                 if ahora_mod != visto {
                     visto = ahora_mod;

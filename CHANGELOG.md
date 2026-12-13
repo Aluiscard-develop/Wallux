@@ -7,6 +7,14 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### Español
 
+- **Pantallas fijadas**: una pantalla fijada no cambia con lo que va «a todas» (playlists, reglas,
+  poner sin elegir pantalla); pedirla por su número sí la cambia. En Pantallas o con
+  `wallux fijar N` / `wallux soltar N`.
+- **Comandos al poner un fondo** (como los de skwd-wall): por ejemplo `wal -i %imagen%` para sacar
+  sus colores. Marcadores `%ruta%`, `%imagen%`, `%carpeta%`, `%id%`, `%nombre%`, `%tipo%` y
+  `%pantalla%`, ya entre comillas. En Ajustes o con `wallux comandos`.
+- **Ahorro con batería**: las reglas pueden `pausar` y `reanudar` el fondo animado (por ejemplo
+  `enchufado:no` → pausar).
 - **Reglas** (como las de skwd-wall): «cuando pase esto, haz aquello». Condiciones de hora, días,
   fechas, sol (amanecer, día, atardecer, noche; con tu latitud y longitud), batería, enchufado y
   número de pantallas, combinables con y / o / no; acciones: poner una playlist, un fondo, uno al
@@ -56,6 +64,14 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### English
 
+- **Pinned screens**: a pinned screen is not changed by what goes to «every screen» (playlists,
+  rules, setting without a screen); asking for it by number still does. In Screens or with
+  `wallux fijar N` / `wallux soltar N`.
+- **Commands when a wallpaper is set** (like skwd-wall's): e.g. `wal -i %imagen%` to take its
+  colors. Placeholders `%ruta%`, `%imagen%`, `%carpeta%`, `%id%`, `%nombre%`, `%tipo%` and
+  `%pantalla%`, already quoted. In Settings or with `wallux comandos`.
+- **Battery saving**: rules can `pausar` (pause) and `reanudar` (resume) the animated wallpaper
+  (e.g. `enchufado:no` → pause).
 - **Rules** (like skwd-wall's): «when this happens, do that». Conditions on time, weekdays, dates,
   the sun (sunrise, day, sunset, night; from your latitude and longitude), battery, plugged in and
   number of screens, combined with and / or / not; actions: play a playlist, set a wallpaper, a

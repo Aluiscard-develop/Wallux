@@ -6,6 +6,7 @@
 pub mod agregar;
 pub mod ajustes_fondo;
 pub mod bloqueo;
+pub mod comandos;
 pub mod desinstalar;
 pub mod error;
 pub mod estado;

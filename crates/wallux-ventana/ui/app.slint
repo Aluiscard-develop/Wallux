@@ -22,6 +22,8 @@ export struct ItemPantalla {
     fps: int,
     silencio: bool,
     volumen: int,
+    // Lo que va «a todas las pantallas» no la cambia.
+    fijada: bool,
 }
 
 // Un resultado de Wallhaven.
@@ -158,6 +160,7 @@ component FilaPropiedad inherits Rectangle {
 component TarjetaPantalla inherits Rectangle {
     in property <ItemPantalla> datos;
     callback cambiar(int /* encaje */, int /* fps */, bool /* silencio */, int /* volumen */);
+    callback fijar(bool);
     border-radius: 10px;
     background: Palette.alternate-background;
     property <length> alto-maximo: 220px;
@@ -243,11 +246,16 @@ component TarjetaPantalla inherits Rectangle {
                     edited(v) => { root.cambiar(root.datos.encaje, root.datos.fps, root.datos.silencio, v); }
                 }
             }
+            CheckBox {
+                text: @tr("Fijada: no cambia con lo que va a todas las pantallas");
+                checked: root.datos.fijada;
+                toggled => { root.fijar(self.checked); }
+            }
         }
     }
 }
 
-// Un perfil de biblioteca en Ajustes: su nombre y qué esconde.
+// Una regla en Ajustes: su nombre, qué pide y qué hace.
 export struct ItemRegla {
     nombre: string,
     resumen: string,
@@ -256,6 +264,7 @@ export struct ItemRegla {
     ahora: bool,
 }
 
+// Un perfil de biblioteca en Ajustes: su nombre y qué esconde.
 export struct ItemPerfil {
     nombre: string,
     resumen: string,
@@ -595,6 +604,10 @@ export component Ventana inherits Window {
     callback activar-regla(string, bool);
     callback borrar-regla(string);
     callback guardar-lugar(string);
+    // Comandos al poner un fondo.
+    in property <[string]> comandos;
+    callback anadir-comando(string);
+    callback quitar-comando(int);
 
     callback buscar(string);
     callback filtrar-tipo(int);
@@ -621,6 +634,7 @@ export component Ventana inherits Window {
     callback abrir-preferencias();
     callback ajustar-pantalla(int /* pantalla */, int /* encaje */, int /* fps */, bool /* silencio */, int /* volumen */);
     callback extender(bool);
+    callback fijar-pantalla(int, bool);
     // Pantalla de bloqueo: qué tiene, si sigue a la principal y si es de Wallux.
     in property <string> bloqueo-estado;
     in property <bool> bloqueo-igual;
@@ -859,6 +873,7 @@ export component Ventana inherits Window {
                         cambiar(encaje, fps, silencio, volumen) => {
                             root.ajustar-pantalla(p.pantalla, encaje, fps, silencio, volumen);
                         }
+                        fijar(si) => { root.fijar-pantalla(p.pantalla, si); }
                     }
                 }
             }
@@ -1001,7 +1016,7 @@ export component Ventana inherits Window {
 
                     TituloGrupo { text: @tr("Reglas"); }
                     Apoyo {
-                        text: @tr("Cuando se cumple una regla, el rotador hace su acción una vez (lo que cambies a mano después se respeta). Condiciones: hora:20-6, dia:lun-vie, fecha:12-24, sol:noche, bateria:<20, enchufado:no, pantallas:>=2; espacio = y, a|b = o, -x = no, «;» = otra opción. Acciones: playlist:Nombre, fondo:id, azar, detener.");
+                        text: @tr("Cuando se cumple una regla, el rotador hace su acción una vez (lo que cambies a mano después se respeta). Condiciones: hora:20-6, dia:lun-vie, fecha:12-24, sol:noche, bateria:<20, enchufado:no, pantallas:>=2; espacio = y, a|b = o, -x = no, «;» = otra opción. Acciones: playlist:Nombre, fondo:id, azar, detener, pausar, reanudar (con enchufado:no → pausar ahorras batería).");
                     }
                     for r in root.reglas: HorizontalLayout {
                         spacing: 8px;
@@ -1084,6 +1099,47 @@ export component Ventana inherits Window {
                             horizontal-stretch: 1;
                             overflow: elide;
                             color: Palette.foreground.transparentize(0.3);
+                        }
+                    }
+
+                    TituloGrupo { text: @tr("Comandos al poner un fondo"); }
+                    Apoyo {
+                        text: @tr("Se lanzan con cada fondo nuevo, sin esperar a que terminen. Marcadores: %ruta%, %imagen% (la vista previa), %carpeta%, %id%, %nombre%, %tipo% y %pantalla%; ya van entre comillas.");
+                    }
+                    for c[i] in root.comandos: HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: c;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                            font-family: "monospace";
+                            color: Palette.foreground;
+                        }
+                        Button {
+                            text: @tr("Quitar");
+                            accessible-label: @tr("Quitar comando") + " " + c;
+                            clicked => { root.quitar-comando(i + 1); }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        comando-nuevo := LineEdit {
+                            horizontal-stretch: 1;
+                            placeholder-text: "wal -i %imagen%";
+                            accessible-label: @tr("Comando nuevo");
+                            accepted(t) => {
+                                root.anadir-comando(t);
+                                self.text = "";
+                            }
+                        }
+                        Button {
+                            text: @tr("Añadir comando");
+                            enabled: comando-nuevo.text != "";
+                            clicked => {
+                                root.anadir-comando(comando-nuevo.text);
+                                comando-nuevo.text = "";
+                            }
                         }
                     }
 

@@ -934,4 +934,84 @@ hacer = "detener"
     otro.reanudar(500).unwrap();
     assert_eq!(otro.aplicar_reglas(a_las(2300), 500).unwrap(), ["Noche"]);
     assert_eq!(e.plasma.clave(500, "workshop"), antes);
+
+    // Ahorro con batería: desenchufado, pausa.
+    std::fs::write(
+        e.rutas.reglas(),
+        "[[regla]]\nnombre = 'Ahorro'\ncuando = 'enchufado:no'\nhacer = 'pausar'\n",
+    )
+    .unwrap();
+    otro.atender(Peticion::Recargar, 600).unwrap();
+    assert!(otro.necesita_reglas().unwrap().bateria);
+    let sin_cable = Contexto {
+        enchufado: false,
+        ..a_las(1200)
+    };
+    assert_eq!(otro.aplicar_reglas(sin_cable, 600).unwrap(), ["Ahorro"]);
+}
+
+#[test]
+fn una_pantalla_fijada_no_cambia_con_lo_que_va_a_todas() {
+    let e = Entorno::nuevo();
+    let mut s = e.servicio();
+    let poner = |fondo: &str, pantalla| Peticion::Poner {
+        fondo: fondo.into(),
+        pantalla,
+    };
+    let fijar = |pantalla, fijar| Peticion::Fijar { pantalla, fijar };
+    s.atender(poner("222", Some(1)), 0).unwrap();
+    let estado = s.atender(fijar(1, true), 0).unwrap();
+    assert_eq!(estado.fijadas, [1]);
+    s.atender(poner("333", None), 0).unwrap();
+    assert_eq!(e.plasma.clave(500, "workshop"), "333");
+    assert_eq!(e.plasma.clave(501, "workshop"), "222");
+    // Una playlist para todas tampoco la toca; pedirla por su número, sí.
+    s.atender(reproducir("Noche"), 0).unwrap();
+    assert_eq!(e.plasma.clave(501, "workshop"), "222");
+    s.atender(poner("111", Some(1)), 0).unwrap();
+    assert_eq!(e.plasma.clave(501, "workshop"), "111");
+    // Con todas fijadas, «a todas» avisa; se guarda entre reinicios.
+    s.atender(fijar(0, true), 0).unwrap();
+    assert!(s.atender(poner("333", None), 0).is_err());
+    assert!(s.atender(fijar(7, true), 0).is_err());
+    let mut otro = e.servicio();
+    assert_eq!(otro.atender(Peticion::Estado, 0).unwrap().fijadas, [0, 1]);
+    otro.atender(fijar(0, false), 0).unwrap();
+    otro.atender(fijar(1, false), 0).unwrap();
+    otro.atender(poner("333", None), 0).unwrap();
+    assert_eq!(e.plasma.clave(501, "workshop"), "333");
+}
+
+#[test]
+fn lanza_los_comandos_al_poner_un_fondo() {
+    let e = Entorno::nuevo();
+    std::fs::create_dir_all(&e.rutas.config).unwrap();
+    let salida = e.rutas.config.join("salida.txt");
+    let comandos = nucleo::comandos::Comandos {
+        al_poner: vec![format!(
+            "echo %id% %tipo% %pantalla% %nombre% >> {}",
+            nucleo::comandos::citar(&salida.to_string_lossy())
+        )],
+    };
+    comandos.guardar(&e.rutas.comandos()).unwrap();
+    let mut s = e.servicio();
+    s.atender(
+        Peticion::Poner {
+            fondo: "222".into(),
+            pantalla: None,
+        },
+        0,
+    )
+    .unwrap();
+    let mut texto = String::new();
+    for _ in 0..100 {
+        texto = std::fs::read_to_string(&salida).unwrap_or_default();
+        if !texto.is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(texto, "222 video todas Vídeo\n");
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    s.recoger_comandos();
 }

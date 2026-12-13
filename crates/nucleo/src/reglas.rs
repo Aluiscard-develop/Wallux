@@ -8,7 +8,7 @@
 //! [[regla]]
 //! nombre = "Noche"
 //! cuando = "hora:20:00-06:00"                 # o una lista: basta con que se cumpla una
-//! hacer = "playlist:Noche"                    # playlist:… | fondo:<id> | azar | detener
+//! hacer = "playlist:Noche"   # playlist:… | fondo:<id> | azar | detener | pausar | reanudar
 //! pantalla = 1                                # opcional
 //! ```
 //!
@@ -97,6 +97,9 @@ pub enum Accion {
     Azar,
     /// Para las playlists (el fondo que haya se queda).
     Detener,
+    /// Congela el fondo animado (ahorra batería) o lo vuelve a mover.
+    Pausar,
+    Reanudar,
 }
 
 impl Accion {
@@ -109,9 +112,12 @@ impl Accion {
             ("fondo" | "wallpaper", v) if !v.is_empty() => Accion::Fondo(v.to_owned()),
             ("azar" | "random", "") => Accion::Azar,
             ("detener" | "stop", "") => Accion::Detener,
+            ("pausar" | "pause", "") => Accion::Pausar,
+            ("reanudar" | "resume", "") => Accion::Reanudar,
             _ => {
                 return Err(Error::usuario(format!(
-                    "acción no válida «{texto}»: usa playlist:<nombre>, fondo:<id>, azar o detener"
+                    "acción no válida «{texto}»: usa playlist:<nombre>, fondo:<id>, azar, \
+                     detener, pausar o reanudar"
                 )));
             }
         };
@@ -124,6 +130,8 @@ impl Accion {
             Accion::Fondo(id) => format!("fondo:{id}"),
             Accion::Azar => "azar".into(),
             Accion::Detener => "detener".into(),
+            Accion::Pausar => "pausar".into(),
+            Accion::Reanudar => "reanudar".into(),
         }
     }
 }
@@ -619,6 +627,8 @@ mod pruebas {
             Accion::leer(" playlist: Noche ").unwrap(),
             Accion::Playlist("Noche".into())
         );
+        assert_eq!(Accion::leer("pause").unwrap(), Accion::Pausar);
+        assert_eq!(Accion::leer("reanudar").unwrap().texto(), "reanudar");
     }
 
     #[test]

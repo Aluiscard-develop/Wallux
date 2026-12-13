@@ -1,7 +1,8 @@
-//! Reglas de automatización en «Ajustes» de la ventana (`nucleo::reglas`, `reglas.toml`). El
-//! rotador las relee al recibir «recargar».
+//! Reglas de automatización (`nucleo::reglas`, `reglas.toml`) y comandos al poner un fondo
+//! (`nucleo::comandos`) en «Ajustes» de la ventana. El rotador los relee al recibir «recargar».
 
 use nucleo::Resultado;
+use nucleo::comandos::Comandos;
 use nucleo::protocolo::Peticion;
 use nucleo::reglas::{self, Dia, Regla, Reglas, hora_texto};
 use nucleo::rutas::Rutas;
@@ -10,7 +11,40 @@ use slint::{ModelRc, VecModel};
 use crate::idioma::{tr, trf};
 use crate::interfaz::{ItemRegla, Ventana};
 
+pub(crate) fn pintar_comandos(ui: &Ventana, rutas: &Rutas) {
+    let lista = Comandos::leer(&rutas.comandos()).unwrap_or_default();
+    let filas: Vec<slint::SharedString> = lista.al_poner.iter().map(Into::into).collect();
+    ui.set_comandos(ModelRc::new(VecModel::from(filas)));
+}
+
+fn editar_comandos(
+    rutas: &Rutas,
+    cambio: impl FnOnce(&mut Comandos) -> Resultado<String>,
+) -> Resultado<String> {
+    let ruta = rutas.comandos();
+    let mut lista = Comandos::leer(&ruta)?;
+    let hecho = cambio(&mut lista)?;
+    lista.guardar(&ruta)?;
+    let _ = wallux::cliente::pedir(&rutas.socket(), Peticion::Recargar);
+    Ok(hecho)
+}
+
+pub(crate) fn anadir_comando(rutas: &Rutas, comando: &str) -> Resultado<String> {
+    editar_comandos(rutas, |l| {
+        l.anadir(comando)?;
+        Ok(tr("Comando añadido: se lanzará con el próximo fondo.").to_owned())
+    })
+}
+
+pub(crate) fn quitar_comando(rutas: &Rutas, n: usize) -> Resultado<String> {
+    editar_comandos(rutas, |l| {
+        l.quitar(n)?;
+        Ok(tr("Comando quitado.").to_owned())
+    })
+}
+
 pub(crate) fn pintar(ui: &Ventana, rutas: &Rutas) {
+    pintar_comandos(ui, rutas);
     let (archivo, aviso) = match Reglas::leer(&rutas.reglas()) {
         Ok(r) => (r, String::new()),
         Err(e) => (Reglas::default(), e.to_string()),

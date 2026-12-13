@@ -53,6 +53,9 @@ pub struct Servicio<S: Shell> {
     /// Las reglas que mandan ahora, por pantalla: su acción ya se hizo y no se repite hasta que
     /// dejen de cumplirse y vuelvan.
     en_regla: Vec<(Option<i32>, String)>,
+    /// Comandos al poner un fondo (`comandos.toml`) y los que siguen en marcha, para recogerlos.
+    comandos: Vec<String>,
+    hijos: Vec<std::process::Child>,
 }
 
 impl<S: Shell> Servicio<S> {
@@ -73,6 +76,8 @@ impl<S: Shell> Servicio<S> {
             reglas: Reglas::default(),
             leidas: Vec::new(),
             en_regla: Vec::new(),
+            comandos: Vec::new(),
+            hijos: Vec::new(),
         };
         servicio.recargar();
         servicio
@@ -193,6 +198,45 @@ impl<S: Shell> Servicio<S> {
         };
         self.reglas = archivo;
         self.leidas = leidas;
+        self.comandos = nucleo::comandos::Comandos::leer(&self.rutas.comandos())
+            .unwrap_or_else(|e| {
+                self.avisos.push(e.to_string());
+                nucleo::comandos::Comandos::default()
+            })
+            .al_poner;
+    }
+
+    /// Lanza los comandos de `comandos.toml` para el fondo recién puesto, sin esperarlos. Los
+    /// que ya terminaron se recogen aquí y en cada vuelta del rotador.
+    fn lanzar_comandos(&mut self, fondo: &Fondo, pantalla: Option<i32>) {
+        /// Tope de comandos a la vez: si se cuelgan, no se acumulan sin fin.
+        const TOPE: usize = 16;
+        self.recoger_comandos();
+        for plantilla in &self.comandos {
+            if self.hijos.len() >= TOPE {
+                self.avisos
+                    .push("demasiados comandos sin terminar: no se lanzan más".to_owned());
+                break;
+            }
+            let comando = nucleo::comandos::armar(plantilla, fondo, pantalla);
+            match std::process::Command::new("sh")
+                .arg("-c")
+                .arg(&comando)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .spawn()
+            {
+                Ok(hijo) => self.hijos.push(hijo),
+                Err(e) => self
+                    .avisos
+                    .push(format!("no se pudo lanzar «{plantilla}»: {e}")),
+            }
+        }
+    }
+
+    /// Recoge los comandos que ya terminaron (para que no queden zombis).
+    pub fn recoger_comandos(&mut self) {
+        self.hijos.retain_mut(|h| matches!(h.try_wait(), Ok(None)));
     }
 
     /// Qué sensores piden las reglas (`None`: no hay reglas y no hace falta mirar nada).
@@ -285,7 +329,35 @@ impl<S: Shell> Servicio<S> {
                 self.poner(&id, pantalla, ahora)
             }
             Accion::Detener => self.detener_en(pantalla),
+            Accion::Pausar | Accion::Reanudar => self.ajustar(
+                pantalla,
+                &CambioPantalla {
+                    pausa: Some(*accion == Accion::Pausar),
+                    ..CambioPantalla::default()
+                },
+            ),
         }
+    }
+
+    fn fijar(&mut self, pantalla: i32, fijar: bool) -> Resultado<()> {
+        if fijar {
+            let hay: Vec<i32> = self
+                .plasma
+                .escritorios()?
+                .iter()
+                .map(|e| e.pantalla)
+                .filter(|p| *p >= 0)
+                .collect();
+            if !hay.contains(&pantalla) {
+                return Err(Error::usuario(format!(
+                    "no encuentro la pantalla {pantalla}"
+                )));
+            }
+            self.estado.fijadas.insert(pantalla);
+        } else {
+            self.estado.fijadas.remove(&pantalla);
+        }
+        self.guardar()
     }
 
     /// Para las playlists que usan esa pantalla (`None`: todas).
@@ -418,6 +490,7 @@ impl<S: Shell> Servicio<S> {
             }
             Peticion::Detener => self.detener()?,
             Peticion::Restaurar => self.restaurar()?,
+            Peticion::Fijar { pantalla, fijar } => self.fijar(pantalla, fijar)?,
             Peticion::Recargar => {
                 self.recargar();
                 self.actualizar_intervalo(ahora);
@@ -501,6 +574,7 @@ impl<S: Shell> Servicio<S> {
             reproduccion: infos.next(),
             otras: infos.collect(),
             hay_respaldo: self.estado.respaldo.is_some(),
+            fijadas: self.estado.fijadas.iter().copied().collect(),
         }
     }
 
@@ -581,17 +655,30 @@ impl<S: Shell> Servicio<S> {
 
     fn aplicar(&mut self, id: &str, pantalla: Option<i32>) -> Resultado<()> {
         let fondo = self.fondo(id)?;
-        let destinos = self.plasma.destinos_para_poner(pantalla)?;
+        let mut destinos = self.plasma.destinos_para_poner(pantalla)?;
+        // Lo que va a todas se salta las fijadas; pedirla por su número sí la cambia.
+        if pantalla.is_none() && !self.estado.fijadas.is_empty() {
+            destinos.retain(|e| !self.estado.fijadas.contains(&e.pantalla));
+            if destinos.is_empty() {
+                return Err(Error::usuario(
+                    "todas las pantallas están fijadas (suéltalas con: wallux soltar <pantalla>)",
+                ));
+            }
+        }
         self.respaldar()?;
         self.plasma.poner(&fondo, &destinos)?;
         // La pantalla de bloqueo sigue a la principal. Si falla, el fondo ya está puesto.
-        if pantalla.is_none_or(|p| p == 0)
+        let principal = pantalla.unwrap_or(0) == 0 && destinos.iter().any(|e| e.pantalla == 0);
+        if principal
             && let Err(e) =
                 kde::bloqueo::seguir(&*self.bloqueo, &self.rutas.respaldo_bloqueo(), &fondo)
         {
             self.avisos.push(format!("pantalla de bloqueo: {e}"));
         }
         self.al_dia_por_pantalla();
+        if !self.comandos.is_empty() {
+            self.lanzar_comandos(&fondo, pantalla);
+        }
         self.ultimo = Some(fondo.id);
         Ok(())
     }

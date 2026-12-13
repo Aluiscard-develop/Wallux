@@ -79,6 +79,7 @@ pub fn estado(estado: &EstadoRotador, rotador: bool) -> Value {
     if let Value::Object(m) = &mut v {
         m.insert("rotador".into(), Value::Bool(rotador));
         m.entry("otras").or_insert_with(|| json!([]));
+        m.entry("fijadas").or_insert_with(|| json!([]));
     }
     v
 }
@@ -191,6 +192,7 @@ mod pruebas {
             }),
             otras: Vec::new(),
             hay_respaldo: true,
+            fijadas: Vec::new(),
         };
         let v = estado(&e, false);
         assert_eq!(v["rotador"], false);

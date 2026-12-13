@@ -63,13 +63,25 @@ Playlists propias:
   wallux propia ajustar <nombre> [--intervalo MIN] [--orden aleatorio|secuencial]
                  [--pantalla N|todas|extendida]  dónde sale si no se dice otra cosa
 
+Comandos al poner un fondo (por ejemplo, sacar sus colores):
+  wallux comandos                          los que hay, numerados
+  wallux comandos anadir «comando»         marcadores: %ruta% %imagen% %carpeta% %id%
+                                           %nombre% %tipo% %pantalla% (ya van entre comillas)
+  wallux comandos quitar <n>
+
+Pantallas fijadas:
+  wallux fijar <pantalla>                  lo que va a todas las pantallas no la cambia
+  wallux soltar <pantalla>                 la vuelve a incluir
+
 Reglas (el rotador las mira cada minuto y actúa al empezar a cumplirse una):
   wallux reglas                            las reglas, cuál manda ahora y el sol de hoy
   wallux reglas crear <nombre> --cuando «condición» --hacer «acción» [--pantalla N]
                  condición: hora:20-6  dia:lun-vie  fecha:12-01..12-31  sol:noche
                             bateria:<20  enchufado:no  pantallas:>=2  (espacio = y, a|b = o,
                             -x = no; repetir --cuando = cualquiera de ellas)
-                 acción: playlist:<nombre>  fondo:<id>  azar  detener
+                 acción: playlist:<nombre>  fondo:<id>  azar  detener  pausar  reanudar
+                 (ahorro con batería: --cuando enchufado:no --hacer pausar, y otra
+                  --cuando enchufado:si --hacer reanudar)
   wallux reglas borrar|activar|desactivar <nombre>
   wallux reglas lugar <latitud> <longitud> para sol:… (--quitar lo borra)
 
@@ -260,13 +272,7 @@ fn ejecutar() -> Resultado<()> {
         "motor" => motor(&rutas, &mut args),
         "propiedades" => propiedades(&rutas, &mut args),
         "desinstalar" => desinstalar(&rutas, &mut args),
-        "mostrar" => {
-            let id = texto(&mut args)?;
-            wallux::desinstalar::mostrar(&rutas, &id)?;
-            let _ = cliente::pedir(&rutas.socket(), Peticion::Recargar);
-            println!("El fondo {id} vuelve a verse.");
-            Ok(())
-        }
+        "mostrar" => mostrar(&rutas, &mut args),
         "agregar" => agregar(&rutas, &mut args),
         "workshop" => sin_argumentos(&mut args, || {
             use wallux::desinstalar::Sistema;
@@ -300,7 +306,9 @@ fn ejecutar() -> Resultado<()> {
         "intervalo" => intervalo(&rutas, &mut args),
         "atajo" => atajo(&mut args),
         "propia" => propia(&rutas, &mut args),
+        accion @ ("fijar" | "soltar") => fijar(&rutas, &mut args, accion == "fijar"),
         "reglas" => wallux::reglas_cli::ejecutar(&rutas, &mut args),
+        "comandos" => comandos(&rutas, &mut args),
         "rotador" => sin_argumentos(&mut args, || {
             let escucha = rotador::abrir_socket(&rutas.socket())?;
             eprintln!("wallux rotador escuchando en {}", rutas.socket().display());
@@ -837,6 +845,76 @@ fn intervalo(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     Ok(())
 }
 
+/// Vuelve a mostrar un fondo escondido con «desinstalar --ocultar».
+fn mostrar(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
+    let id = texto(args)?;
+    wallux::desinstalar::mostrar(rutas, &id)?;
+    let _ = cliente::pedir(&rutas.socket(), Peticion::Recargar);
+    println!("El fondo {id} vuelve a verse.");
+    Ok(())
+}
+
+fn fijar(rutas: &Rutas, args: &mut lexopt::Parser, fijar: bool) -> Resultado<()> {
+    let pantalla = pantalla(args.value().map_err(error_args)?)?;
+    sin_argumentos(args, || {
+        pedir_o_local(rutas, Peticion::Fijar { pantalla, fijar })?;
+        if fijar {
+            println!(
+                "Pantalla {pantalla} fijada: lo que va a todas las pantallas (playlists, reglas, \
+                 «poner» sin --pantalla) ya no la cambia."
+            );
+        } else {
+            println!("Pantalla {pantalla} suelta.");
+        }
+        Ok(())
+    })
+}
+
+fn comandos(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
+    use nucleo::comandos::Comandos;
+    let mut valores: Vec<String> = Vec::new();
+    while let Some(arg) = args.next().map_err(error_args)? {
+        match arg {
+            Value(v) => valores.push(v.string().map_err(error_args)?),
+            otro => return Err(error_args(otro.unexpected())),
+        }
+    }
+    let ruta = rutas.comandos();
+    let mut lista = Comandos::leer(&ruta)?;
+    let hecho = match valores.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        [] => {
+            if lista.al_poner.is_empty() {
+                println!(
+                    "No hay comandos. Añade uno con: wallux comandos anadir \"wal -i %imagen%\""
+                );
+            }
+            for (i, c) in lista.al_poner.iter().enumerate() {
+                println!("{}  {c}", i + 1);
+            }
+            return Ok(());
+        }
+        ["anadir" | "añadir", comando] => {
+            lista.anadir(comando)?;
+            format!("Comando {} añadido.", lista.al_poner.len())
+        }
+        ["quitar", n] => {
+            let n = n
+                .parse()
+                .map_err(|_| Error::usuario("quitar espera el número del comando"))?;
+            format!("Quitado: {}", lista.quitar(n)?)
+        }
+        _ => {
+            return Err(Error::usuario(
+                "uso: wallux comandos [anadir «comando» | quitar <n>] (mira: wallux --ayuda)",
+            ));
+        }
+    };
+    lista.guardar(&ruta)?;
+    let _ = cliente::pedir(&rutas.socket(), Peticion::Recargar);
+    println!("{hecho}");
+    Ok(())
+}
+
 fn propia(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     let accion = texto(args)?;
     let mut valores: Vec<String> = Vec::new();
@@ -970,6 +1048,9 @@ fn pantallas(rutas: &Rutas, json: bool) -> Resultado<()> {
         imprimir_json(&wallux::json::pantallas(lista));
         return Ok(());
     }
+    let fijadas = nucleo::estado::Estado::cargar(&rutas.archivo_estado())
+        .0
+        .fijadas;
     for e in escritorios {
         let tamano = e.tamano.map_or_else(String::new, |(an, al)| {
             let forma = if al > an { "vertical" } else { "horizontal" };
@@ -994,8 +1075,13 @@ fn pantallas(rutas: &Rutas, json: bool) -> Resultado<()> {
         };
         let extender = if a.extender { " · extendido" } else { "" };
         let pausa = if a.pausa { " · en pausa" } else { "" };
+        let fijada = if fijadas.contains(&e.pantalla) {
+            " · fijada"
+        } else {
+            ""
+        };
         println!(
-            "Pantalla {}  {tamano}  {} · {} FPS · {audio}{extender}{pausa}\n  {fondo}",
+            "Pantalla {}  {tamano}  {} · {} FPS · {audio}{extender}{pausa}{fijada}\n  {fondo}",
             e.pantalla,
             a.encaje.nombre(),
             a.fps
