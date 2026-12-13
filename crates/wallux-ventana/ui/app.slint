@@ -261,6 +261,7 @@ component TarjetaFondo inherits Rectangle {
     in property <bool> se-puede-quitar;
     callback elegir();
     callback poner();
+    callback poner-en-bloqueo();
     callback quitar();
     callback desinstalar();
 
@@ -314,6 +315,10 @@ component TarjetaFondo inherits Rectangle {
             MenuItem {
                 title: @tr("Poner en el escritorio");
                 activated => { root.poner(); }
+            }
+            MenuItem {
+                title: @tr("Poner en la pantalla de bloqueo");
+                activated => { root.poner-en-bloqueo(); }
             }
             MenuItem {
                 title: @tr("Quitar de esta playlist");
@@ -451,6 +456,13 @@ export component Ventana inherits Window {
     callback abrir-pantallas();
     callback ajustar-pantalla(int /* pantalla */, int /* encaje */, int /* fps */, bool /* silencio */, int /* volumen */);
     callback extender(bool);
+    // Pantalla de bloqueo: qué tiene, si sigue a la principal y si es de Wallux.
+    in property <string> bloqueo-estado;
+    in property <bool> bloqueo-igual;
+    in property <bool> bloqueo-nuestra;
+    callback poner-en-bloqueo(string);
+    callback bloqueo-seguir(bool);
+    callback quitar-bloqueo();
     callback cambiar-atajo(string);
     callback quitar-atajo();
     callback agregar-fondo();
@@ -658,6 +670,34 @@ export component Ventana inherits Window {
                     color: Palette.foreground.transparentize(0.35);
                 }
                 Rectangle { horizontal-stretch: 1; }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: @tr("Pantalla de bloqueo");
+                    vertical-alignment: center;
+                    color: Palette.foreground;
+                }
+                Text {
+                    text: root.bloqueo-estado;
+                    vertical-alignment: center;
+                    color: Palette.foreground.transparentize(0.35);
+                }
+                Switch {
+                    text: @tr("Igual que la pantalla principal");
+                    checked: root.bloqueo-igual;
+                    toggled => { root.bloqueo-seguir(self.checked); }
+                }
+                if root.bloqueo-nuestra: Button {
+                    text: @tr("Volver a la de antes");
+                    clicked => { root.quitar-bloqueo(); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            Text {
+                text: @tr("Para un fondo concreto: clic derecho en su tarjeta → «Poner en la pantalla de bloqueo». Los vídeos se ven tal cual; escenas y web, con su vista previa.");
+                wrap: word-wrap;
+                color: Palette.foreground.transparentize(0.35);
             }
             HorizontalLayout {
                 spacing: 10px;
@@ -880,6 +920,7 @@ export component Ventana inherits Window {
                             root.confirmar-desinstalar = false;
                         }
                         poner => { root.poner(self.datos.id); }
+                        poner-en-bloqueo => { root.poner-en-bloqueo(self.datos.id); }
                         quitar => { root.quitar(self.datos.id); }
                         desinstalar => {
                             root.seleccion = self.datos.id;

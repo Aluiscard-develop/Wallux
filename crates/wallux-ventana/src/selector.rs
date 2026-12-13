@@ -590,7 +590,7 @@ impl Estado {
             pantalla: if todas { None } else { self.pantalla },
         };
         if cliente::pedir(&self.rutas.socket(), peticion.clone())?.is_none() {
-            atender_local(&self.rutas, &self.shell, peticion)?;
+            atender_local(&self.rutas, &self.shell, None, peticion)?;
         }
         Ok(())
     }

@@ -1,7 +1,8 @@
 //! Saca una imagen de la sección «Ajustes» de un fondo con el renderizador por software de Slint,
 //! sin abrir ventanas. No corre en las pruebas normales:
 //! `WALLUX_CAPTURA=/tmp/a.png cargo test -p wallux-ventana --test captura -- --ignored`
-//! y `WALLUX_FONDO=<id>` para elegir el fondo (de tu biblioteca real, solo lectura).
+//! y `WALLUX_FONDO=<id>` para elegir el fondo (de tu biblioteca real, solo lectura), o
+//! `WALLUX_FONDO=pantallas` para la sección «Pantallas».
 
 use std::rc::Rc;
 
@@ -49,12 +50,18 @@ fn captura_de_los_ajustes() {
         miniaturas: false,
         sistema: Rc::new(wallux::desinstalar::SistemaReal),
         atajos: Rc::new(SinAtajos),
+        // Abrir una sección solo lee la pantalla de bloqueo.
+        bloqueo: std::sync::Arc::new(kde::bloqueo::BloqueoKde),
     })
     .unwrap();
     let (ancho, alto) = (1180, 760);
     ventana.set_size(PhysicalSize::new(ancho, alto));
     ui.show().unwrap();
-    ui.invoke_abrir_ajustes(id.into());
+    if id == "pantallas" {
+        ui.invoke_abrir_pantallas();
+    } else {
+        ui.invoke_abrir_ajustes(id.into());
+    }
     let mut pixeles = vec![Rgb8Pixel::default(); (ancho * alto) as usize];
     ventana.request_redraw();
     ventana.draw_if_needed(|r| {

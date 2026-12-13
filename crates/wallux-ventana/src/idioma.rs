@@ -199,6 +199,28 @@ const INGLES_DE: &[(&str, &str)] = &[
         "Extendido: pon un fondo en «Todas las pantallas» para que cruce los monitores.",
         "Spanned: set a wallpaper on “All screens” so it crosses the monitors.",
     ),
+    ("Un fondo puesto con Wallux", "A wallpaper put by Wallux"),
+    (
+        "La de KDE (Wallux no la ha tocado)",
+        "KDE's own (Wallux hasn't touched it)",
+    ),
+    ("No se pudo leer", "Couldn't read it"),
+    (
+        "Pantalla de bloqueo: «{}». Se verá la próxima vez que bloquees.",
+        "Lock screen: «{}». You'll see it next time you lock.",
+    ),
+    (
+        "la pantalla principal no tiene un fondo de Wallux",
+        "the main screen doesn't have a Wallux wallpaper",
+    ),
+    (
+        "La pantalla de bloqueo se queda con el fondo que tiene.",
+        "The lock screen keeps the wallpaper it has.",
+    ),
+    (
+        "Pantalla de bloqueo como estaba antes de Wallux.",
+        "Lock screen back to how it was before Wallux.",
+    ),
     (
         "Cada pantalla vuelve a dibujar su fondo entero.",
         "Each screen draws its whole wallpaper again.",

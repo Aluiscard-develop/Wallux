@@ -52,6 +52,31 @@ impl Shell for PlasmaFalso {
     }
 }
 
+/// `kscreenlockerrc` en memoria: «grupos/clave» → valor.
+#[derive(Default)]
+struct BloqueoFalso(std::sync::Mutex<std::collections::BTreeMap<String, String>>);
+
+impl BloqueoFalso {
+    fn valor(&self, ruta: &str) -> Option<String> {
+        self.0.lock().unwrap().get(ruta).cloned()
+    }
+}
+
+impl kde::bloqueo::Bloqueo for BloqueoFalso {
+    fn leer(&self, c: &nucleo::bloqueo::Clave) -> Resultado<Option<String>> {
+        Ok(self.valor(&format!("{}/{}", c.grupos.join("/"), c.clave)))
+    }
+    fn escribir(&self, c: &nucleo::bloqueo::Clave) -> Resultado<()> {
+        let ruta = format!("{}/{}", c.grupos.join("/"), c.clave);
+        let mut m = self.0.lock().unwrap();
+        match &c.valor {
+            Some(v) => m.insert(ruta, v.clone()),
+            None => m.remove(&ruta),
+        };
+        Ok(())
+    }
+}
+
 fn proyecto(carpeta: &Path, titulo: &str, tipo: &str, etiquetas: &[&str]) {
     std::fs::create_dir_all(carpeta).unwrap();
     let datos = json!({"title": titulo, "type": tipo, "file": "f", "tags": etiquetas});
@@ -200,12 +225,14 @@ fn en_ingles() {
     use wallux_ventana::idioma::{self, Idioma};
     idioma::fijar(Idioma::Ingles);
     let e = Entorno::nuevo();
+    let bloqueo = std::sync::Arc::new(BloqueoFalso::default());
     let (ui, _temporizador) = montar(Opciones {
         rutas: e.rutas.clone(),
         shell: e.shell(),
         miniaturas: false,
         sistema: Rc::new(SistemaFalso::default()),
         atajos: Rc::new(AtajosFalsos::default()),
+        bloqueo: bloqueo.clone(),
     })
     .unwrap();
     ui.window().set_size(slint::LogicalSize::new(1180.0, 760.0));
@@ -241,12 +268,14 @@ fn ajustes_de_un_fondo() {
         "aguja": {"type": "color", "text": "Aguja", "value": "0 0 0", "order": 5, "condition": "estilo.value == 'a'"}
     }}});
     std::fs::write(carpeta.join("project.json"), datos.to_string()).unwrap();
+    let bloqueo = std::sync::Arc::new(BloqueoFalso::default());
     let (ui, _temporizador) = montar(Opciones {
         rutas: e.rutas.clone(),
         shell: e.shell(),
         miniaturas: false,
         sistema: Rc::new(SistemaFalso::default()),
         atajos: Rc::new(AtajosFalsos::default()),
+        bloqueo: bloqueo.clone(),
     })
     .unwrap();
     ui.window().set_size(slint::LogicalSize::new(1180.0, 760.0));
@@ -303,12 +332,14 @@ fn recorrido_por_la_ventana() {
     let e = Entorno::nuevo();
     let (rutas, escritorios) = (e.rutas.clone(), e.escritorios.clone());
     let sistema = Rc::new(SistemaFalso::default());
+    let bloqueo = std::sync::Arc::new(BloqueoFalso::default());
     let (ui, _temporizador) = montar(Opciones {
         rutas: rutas.clone(),
         shell: e.shell(),
         miniaturas: false,
         sistema: sistema.clone(),
         atajos: Rc::new(AtajosFalsos(std::cell::RefCell::new(vec![234_881_111]))),
+        bloqueo: bloqueo.clone(),
     })
     .unwrap();
     ui.window().set_size(slint::LogicalSize::new(1180.0, 760.0));
@@ -457,6 +488,32 @@ fn recorrido_por_la_ventana() {
     assert!(ui.get_mensaje_error(), "FPS fuera de rango");
     ui.invoke_extender(true);
     assert!(ui.get_extendido());
+
+    // Pantalla de bloqueo: de KDE hasta que Wallux pone algo (menú de la tarjeta); «igual que la
+    // principal» pone la de la pantalla 0, y restaurar la deja como estaba.
+    assert!(!ui.get_bloqueo_nuestra());
+    ui.invoke_poner_en_bloqueo("222".into());
+    assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
+    assert_eq!(
+        bloqueo.valor("Greeter/WallpaperPlugin").as_deref(),
+        Some(nucleo::bloqueo::PLUGIN_WALLUX)
+    );
+    assert!(ui.get_bloqueo_nuestra() && !ui.get_bloqueo_igual());
+    // La pantalla 0 tiene un fondo que no está en la biblioteca: no hay qué poner.
+    ui.invoke_bloqueo_seguir(true);
+    assert!(
+        ui.get_mensaje().contains("pantalla principal"),
+        "{}",
+        ui.get_mensaje()
+    );
+    assert!(!ui.get_bloqueo_igual());
+    escritorios.lock().unwrap()[0]["workshop"] = json!("222");
+    ui.invoke_bloqueo_seguir(true);
+    assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
+    assert!(ui.get_mensaje().contains("Bosque"), "{}", ui.get_mensaje());
+    assert!(ui.get_bloqueo_igual());
+    ui.invoke_bloqueo_seguir(false);
+    assert!(ui.get_bloqueo_nuestra() && !ui.get_bloqueo_igual());
     ui.invoke_abrir_vista(-1);
     assert_eq!(ui.get_vista(), -1);
 
@@ -467,6 +524,7 @@ fn recorrido_por_la_ventana() {
     assert_eq!(escritorios.lock().unwrap()[1]["workshop"], "");
     assert_eq!(escritorios.lock().unwrap()[1]["fps"], 15);
     assert_eq!(escritorios.lock().unwrap()[1]["extender"], "false");
+    assert_eq!(bloqueo.valor("Greeter/WallpaperPlugin"), None);
 
     // Desinstalar pide un segundo clic; el del Workshop se oculta y se abre su página de Steam.
     ElementHandle::find_by_accessible_label(&ui, "Reloj web")

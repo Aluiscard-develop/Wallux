@@ -33,7 +33,8 @@ them with its own Vulkan renderer and manages them, with no other plugin to inst
   any window on that screen (except the ones you exclude), with the screen locked, and on battery or
   with GameMode it stops or just mutes. It waits a moment before resuming and can blur the
   wallpaper while paused.
-- **Lock screen** with your wallpaper: `wallux bloqueo <id>`, or `wallux bloqueo --igual` so it
+- **Lock screen** with your wallpaper: right-click a card → «Put on the lock screen», or «Same as
+  the main screen» in «Screens»; also `wallux bloqueo <id>`, or `wallux bloqueo --igual` so it
   follows the main screen (playlists too). Videos play as they are; scenes and web show their
   preview. `wallux bloqueo --quitar` (or `restaurar`) puts it back as it was.
 - **Screens like in Wallpaper Engine:** each monitor with its resolution and orientation, and how

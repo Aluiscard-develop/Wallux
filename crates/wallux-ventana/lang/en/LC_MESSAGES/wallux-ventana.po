@@ -200,3 +200,18 @@ msgstr "Transparency"
 
 msgid "La ventana y el selector dejan ver el escritorio."
 msgstr "The window and the picker let the desktop show through."
+
+msgid "Poner en la pantalla de bloqueo"
+msgstr "Put on the lock screen"
+
+msgid "Pantalla de bloqueo"
+msgstr "Lock screen"
+
+msgid "Igual que la pantalla principal"
+msgstr "Same as the main screen"
+
+msgid "Volver a la de antes"
+msgstr "Back to the previous one"
+
+msgid "Para un fondo concreto: clic derecho en su tarjeta → «Poner en la pantalla de bloqueo». Los vídeos se ven tal cual; escenas y web, con su vista previa."
+msgstr "For a specific wallpaper: right-click its card → «Put on the lock screen». Videos play as they are; scenes and web show their preview."
