@@ -623,3 +623,21 @@ msgstr "Key help"
 
 msgid "Organizar:  ↑ ↓ altura   ·   ← → tamaño   ·   B barra arriba/abajo   ·   H ayuda   ·   0 como venía   ·   Enter o Esc: guardar"
 msgstr "Arrange:  ↑ ↓ height   ·   ← → size   ·   B bar top/bottom   ·   H help   ·   0 reset   ·   Enter or Esc: save"
+
+msgid "Teclas del selector"
+msgstr "Selector keys"
+
+msgid "Una tecla de un carácter por acción; con Mayús hace la variante. Flechas, Enter, Esc, Tab y Espacio no cambian."
+msgstr "One single-character key per action; with Shift it does the variant. Arrows, Enter, Esc, Tab and Space don't change."
+
+msgid "Teclas de fábrica"
+msgstr "Default keys"
+
+msgid "Buscar un ajuste…"
+msgstr "Search settings…"
+
+msgid "Buscar un ajuste"
+msgstr "Search settings"
+
+msgid "Ningún ajuste coincide."
+msgstr "No setting matches."

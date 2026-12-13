@@ -321,6 +321,13 @@ export component Selector inherits Window {
     in-out property <bool> sin-ayuda;
     in-out property <bool> organizando;
     callback guardar-disposicion();
+    // Teclas configurables, en el orden de `nucleo::teclas::Accion::TODAS`: azar, favorito,
+    // colores, modo, animación, curva, forma, color, carpeta, perfil, etiquetas, buscar y
+    // organizar. `teclas-mayus` son las mismas con Mayús.
+    in property <[string]> teclas: ["r", "f", "t", "m", "a", "k", "s", "c", "o", "p", "e", "/", "l"];
+    // Ayuda de teclas; Rust la rehace si se cambió alguna tecla.
+    in property <string> ayuda: @tr("← → ↑ ↓ elegir   ·   Ctrl+↑ ↓ lista   ·   Enter: esta pantalla   ·   Mayús+Enter: todas   ·   Esc: cerrar\n/ buscar   ·   Tab tipo   ·   Alt+← → orden   ·   R azar   ·   F favorito   ·   Mayús+F solo favoritos   ·   Espacio detalles\nM modo   ·   A animación al abrir   ·   Mayús+A animación al poner   ·   T colores (Mayús+T: claros)\nS forma   ·   C color   ·   O carpeta   ·   P perfil   ·   E etiquetas   ·   K curva   ·   L organizar");
+    in property <[string]> teclas-mayus: ["R", "F", "T", "M", "A", "K", "S", "C", "O", "P", "E", "/", "L"];
 
     callback mover(int);
     callback cambiar-lista(int);
@@ -1289,7 +1296,7 @@ export component Selector inherits Window {
             tamano: 12px;
             texto: root.mensaje != "" ? root.mensaje
                 : root.buscando ? @tr("Título o etiqueta; -palabra excluye; a|b cualquiera; ancho:1920..3840  duracion:<30s  tamano:>=10MiB  color:azul  forma:alto   ·   Enter: listo   ·   Esc: borrar")
-                : @tr("← → ↑ ↓ elegir   ·   Ctrl+↑ ↓ lista   ·   Enter: esta pantalla   ·   Mayús+Enter: todas   ·   Esc: cerrar\n/ buscar   ·   Tab tipo   ·   Alt+← → orden   ·   R azar   ·   F favorito   ·   Mayús+F solo favoritos   ·   Espacio detalles\nM modo   ·   A animación al abrir   ·   Mayús+A animación al poner   ·   T colores (Mayús+T: claros)\nS forma   ·   C color   ·   O carpeta   ·   P perfil   ·   E etiquetas   ·   K curva   ·   L organizar");
+                : root.ayuda;
         }
     }
 
@@ -1488,7 +1495,7 @@ export component Selector inherits Window {
                 return reject;
             }
             if root.organizando {
-                if e.text == Key.Escape || e.text == Key.Return || e.text == "l" || e.text == "L" {
+                if e.text == Key.Escape || e.text == Key.Return || e.text == root.teclas[12] || e.text == root.teclas-mayus[12] {
                     root.organizando = false;
                     root.guardar-disposicion();
                 }
@@ -1538,37 +1545,37 @@ export component Selector inherits Window {
             if e.text == Key.Tab { root.cambiar-tipo(e.modifiers.shift ? -1 : 1); return accept; }
             if e.text == Key.Backtab { root.cambiar-tipo(-1); return accept; }
             if e.text == " " { root.voltear(); return accept; }
-            if e.text == "/" {
+            if e.text == root.teclas[11] {
                 root.buscando = true;
                 campo.focus();
                 return accept;
             }
-            if e.text == "r" || e.text == "R" { root.azar(); return accept; }
-            if e.text == "f" { root.favorito(); return accept; }
-            if e.text == "F" { root.solo-favoritos(); return accept; }
-            if e.text == "t" { root.tema(true); return accept; }
-            if e.text == "T" { root.tema(false); return accept; }
-            if e.text == "m" { root.cambiar-modo(1); return accept; }
-            if e.text == "M" { root.cambiar-modo(-1); return accept; }
-            if e.text == "a" { root.cambiar-entrada(1); return accept; }
-            if e.text == "k" { root.cambiar-curva(1); return accept; }
-            if e.text == "K" { root.cambiar-curva(-1); return accept; }
-            if e.text == "s" { root.cambiar-forma(1); return accept; }
-            if e.text == "S" { root.cambiar-forma(-1); return accept; }
-            if e.text == "c" { root.cambiar-color(1); return accept; }
-            if e.text == "C" { root.cambiar-color(-1); return accept; }
-            if e.text == "o" { root.cambiar-carpeta(1); return accept; }
-            if e.text == "O" { root.cambiar-carpeta(-1); return accept; }
-            if e.text == "p" { root.cambiar-perfil(1); return accept; }
-            if e.text == "P" { root.cambiar-perfil(-1); return accept; }
-            if e.text == "e" || e.text == "E" {
+            if e.text == root.teclas[0] || e.text == root.teclas-mayus[0] { root.azar(); return accept; }
+            if e.text == root.teclas[1] { root.favorito(); return accept; }
+            if e.text == root.teclas-mayus[1] { root.solo-favoritos(); return accept; }
+            if e.text == root.teclas[2] { root.tema(true); return accept; }
+            if e.text == root.teclas-mayus[2] { root.tema(false); return accept; }
+            if e.text == root.teclas[3] { root.cambiar-modo(1); return accept; }
+            if e.text == root.teclas-mayus[3] { root.cambiar-modo(-1); return accept; }
+            if e.text == root.teclas[4] { root.cambiar-entrada(1); return accept; }
+            if e.text == root.teclas-mayus[4] { root.cambiar-al-poner(1); return accept; }
+            if e.text == root.teclas[5] { root.cambiar-curva(1); return accept; }
+            if e.text == root.teclas-mayus[5] { root.cambiar-curva(-1); return accept; }
+            if e.text == root.teclas[6] { root.cambiar-forma(1); return accept; }
+            if e.text == root.teclas-mayus[6] { root.cambiar-forma(-1); return accept; }
+            if e.text == root.teclas[7] { root.cambiar-color(1); return accept; }
+            if e.text == root.teclas-mayus[7] { root.cambiar-color(-1); return accept; }
+            if e.text == root.teclas[8] { root.cambiar-carpeta(1); return accept; }
+            if e.text == root.teclas-mayus[8] { root.cambiar-carpeta(-1); return accept; }
+            if e.text == root.teclas[9] { root.cambiar-perfil(1); return accept; }
+            if e.text == root.teclas-mayus[9] { root.cambiar-perfil(-1); return accept; }
+            if e.text == root.teclas[10] || e.text == root.teclas-mayus[10] {
                 root.abrir-etiquetas();
                 root.etiquetando = true;
                 campo-etiqueta.focus();
                 return accept;
             }
-            if e.text == "A" { root.cambiar-al-poner(1); return accept; }
-            if e.text == "l" || e.text == "L" { root.organizando = true; return accept; }
+            if e.text == root.teclas[12] || e.text == root.teclas-mayus[12] { root.organizando = true; return accept; }
             reject
         }
     }

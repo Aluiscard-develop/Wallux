@@ -27,6 +27,12 @@ export struct ItemPantalla {
 }
 
 // Un resultado de Wallhaven.
+// Una tecla configurable del selector, para «Ajustes».
+export struct ItemTecla {
+    descripcion: string,
+    tecla: string,
+}
+
 export struct TarjetaWallhaven {
     id: string,
     titulo: string,
@@ -625,6 +631,13 @@ export component Ventana inherits Window {
     in property <int> sel-altura: 45;
     in property <bool> sel-barra-abajo;
     in property <bool> sel-ayuda: true;
+    // Buscador de Ajustes: qué grupos se ven (en el orden en que aparecen).
+    in property <[bool]> grupos-ajustes: [true, true, true, true, true, true, true, true];
+    in property <bool> sin-ajustes;
+    callback buscar-ajuste(string);
+    in property <[ItemTecla]> teclas-selector;
+    callback cambiar-tecla(int, string);
+    callback teclas-de-fabrica();
     callback cambiar-disposicion(int /* tamaño % */, int /* altura % */, bool /* barra abajo */, bool /* ayuda */);
     callback pasar-por(string /* id */, bool /* dentro */);
     callback crear-perfil(string /* nombre */, bool, bool, bool, bool /* carpetas */, string /* etiquetas */);
@@ -954,411 +967,476 @@ export component Ventana inherits Window {
                     padding-right: 14px;
                     alignment: start;
 
-                    TituloGrupo { text: @tr("Selector"); }
                     HorizontalLayout {
                         spacing: 8px;
-                        Text {
-                            text: @tr("Atajo de teclado");
-                            width: root.etiqueta-ajuste;
-                            vertical-alignment: center;
-                            color: Palette.foreground;
+                        buscar-ajuste := LineEdit {
+                            horizontal-stretch: 1;
+                            placeholder-text: @tr("Buscar un ajuste…");
+                            accessible-label: @tr("Buscar un ajuste");
+                            edited(texto) => { root.buscar-ajuste(texto); }
                         }
-                        LineEdit {
-                            width: 220px;
-                            text <=> root.atajo-escrito;
-                            placeholder-text: @tr("Sin atajo (p. ej. Meta+F9)");
-                            accessible-label: @tr("Atajo del selector");
-                            accepted(texto) => { root.cambiar-atajo(texto); }
-                        }
-                        Button {
-                            text: @tr("Guardar");
-                            accessible-label: @tr("Guardar atajo");
-                            enabled: root.atajo-escrito != "" && root.atajo-escrito != root.atajo;
-                            clicked => { root.cambiar-atajo(root.atajo-escrito); }
-                        }
-                        if root.atajo != "": Button {
-                            text: @tr("Quitar");
-                            accessible-label: @tr("Quitar atajo");
-                            clicked => { root.quitar-atajo(); }
-                        }
-                        Rectangle { horizontal-stretch: 1; }
                     }
-                    Apoyo {
-                        text: @tr("Abre el selector de fondos a pantalla completa desde cualquier sitio.");
-                    }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        Text {
-                            text: @tr("Insignias");
-                            width: root.etiqueta-ajuste;
-                            vertical-alignment: center;
-                            color: Palette.foreground;
-                        }
-                        Switch {
-                            text: @tr("Mostrar el tipo (IMG, VID, WE, WEB) en las tarjetas");
-                            checked: root.insignias;
-                            toggled => { root.cambiar-insignias(self.checked); }
-                        }
-                        Rectangle { horizontal-stretch: 1; }
-                    }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        Text {
-                            text: @tr("Al pasar el ratón");
-                            width: root.etiqueta-ajuste;
-                            vertical-alignment: center;
-                            color: Palette.foreground;
-                        }
-                        Switch {
-                            text: @tr("Animar vídeos y GIF de la biblioteca al dejar el ratón encima");
-                            checked: root.previa-al-pasar;
-                            toggled => { root.cambiar-previa-al-pasar(self.checked); }
-                        }
-                        Rectangle { horizontal-stretch: 1; }
-                    }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        Text {
-                            text: @tr("Imágenes nuevas");
-                            width: root.etiqueta-ajuste;
-                            vertical-alignment: center;
-                            color: Palette.foreground;
-                        }
-                        Switch {
-                            text: @tr("Reducir y comprimir al agregarlas, hasta");
-                            checked: root.optimizar-activo;
-                            toggled => { root.cambiar-optimizar(self.checked, root.optimizar-lado); }
-                        }
-                        ComboBox {
-                            width: 110px;
-                            enabled: root.optimizar-activo;
-                            model: ["1920 px", "2560 px", "3840 px", "5120 px", "7680 px"];
-                            current-index: root.optimizar-lado;
-                            accessible-label: @tr("Lado máximo de las imágenes nuevas");
-                            selected => { root.cambiar-optimizar(root.optimizar-activo, self.current-index); }
-                        }
-                        Rectangle { horizontal-stretch: 1; }
+                    if root.sin-ajustes: Apoyo {
+                        text: @tr("Ningún ajuste coincide.");
                     }
 
-                    TituloGrupo { text: @tr("Selector en pantalla"); }
-                    Apoyo {
-                        text: @tr("También se organiza dentro del selector con la tecla L.");
-                    }
-                    HorizontalLayout {
+                    if root.grupos-ajustes[0]: VerticalLayout {
                         spacing: 8px;
-                        Text {
-                            text: @tr("Tamaño");
-                            width: root.etiqueta-ajuste;
-                            vertical-alignment: center;
-                            color: Palette.foreground;
+                        TituloGrupo { text: @tr("Selector"); }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: @tr("Atajo de teclado");
+                                width: root.etiqueta-ajuste;
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            LineEdit {
+                                width: 220px;
+                                text <=> root.atajo-escrito;
+                                placeholder-text: @tr("Sin atajo (p. ej. Meta+F9)");
+                                accessible-label: @tr("Atajo del selector");
+                                accepted(texto) => { root.cambiar-atajo(texto); }
+                            }
+                            Button {
+                                text: @tr("Guardar");
+                                accessible-label: @tr("Guardar atajo");
+                                enabled: root.atajo-escrito != "" && root.atajo-escrito != root.atajo;
+                                clicked => { root.cambiar-atajo(root.atajo-escrito); }
+                            }
+                            if root.atajo != "": Button {
+                                text: @tr("Quitar");
+                                accessible-label: @tr("Quitar atajo");
+                                clicked => { root.quitar-atajo(); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
                         }
-                        sel-tamano := Slider {
-                            width: 220px;
-                            minimum: 60;
-                            maximum: 140;
-                            step: 5;
-                            value: root.sel-tamano;
-                            accessible-label: @tr("Tamaño de las tarjetas del selector");
-                            released(v) => { root.cambiar-disposicion(Math.round(v), root.sel-altura, root.sel-barra-abajo, root.sel-ayuda); }
+                        Apoyo {
+                            text: @tr("Abre el selector de fondos a pantalla completa desde cualquier sitio.");
                         }
-                        Text {
-                            text: Math.round(sel-tamano.value) + " %";
-                            vertical-alignment: center;
-                            color: Palette.foreground;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: @tr("Insignias");
+                                width: root.etiqueta-ajuste;
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            Switch {
+                                text: @tr("Mostrar el tipo (IMG, VID, WE, WEB) en las tarjetas");
+                                checked: root.insignias;
+                                toggled => { root.cambiar-insignias(self.checked); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
                         }
-                        Rectangle { horizontal-stretch: 1; }
-                    }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        Text {
-                            text: @tr("Altura");
-                            width: root.etiqueta-ajuste;
-                            vertical-alignment: center;
-                            color: Palette.foreground;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: @tr("Al pasar el ratón");
+                                width: root.etiqueta-ajuste;
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            Switch {
+                                text: @tr("Animar vídeos y GIF de la biblioteca al dejar el ratón encima");
+                                checked: root.previa-al-pasar;
+                                toggled => { root.cambiar-previa-al-pasar(self.checked); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
                         }
-                        sel-altura := Slider {
-                            width: 220px;
-                            minimum: 25;
-                            maximum: 65;
-                            step: 1;
-                            value: root.sel-altura;
-                            accessible-label: @tr("Altura de las tarjetas del selector");
-                            released(v) => { root.cambiar-disposicion(root.sel-tamano, Math.round(v), root.sel-barra-abajo, root.sel-ayuda); }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: @tr("Imágenes nuevas");
+                                width: root.etiqueta-ajuste;
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            Switch {
+                                text: @tr("Reducir y comprimir al agregarlas, hasta");
+                                checked: root.optimizar-activo;
+                                toggled => { root.cambiar-optimizar(self.checked, root.optimizar-lado); }
+                            }
+                            ComboBox {
+                                width: 110px;
+                                enabled: root.optimizar-activo;
+                                model: ["1920 px", "2560 px", "3840 px", "5120 px", "7680 px"];
+                                current-index: root.optimizar-lado;
+                                accessible-label: @tr("Lado máximo de las imágenes nuevas");
+                                selected => { root.cambiar-optimizar(root.optimizar-activo, self.current-index); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
                         }
-                        Text {
-                            text: Math.round(sel-altura.value) + " %";
-                            vertical-alignment: center;
-                            color: Palette.foreground;
-                        }
-                        Rectangle { horizontal-stretch: 1; }
-                    }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        Rectangle { width: root.etiqueta-ajuste; }
-                        Switch {
-                            text: @tr("Lista y filtros abajo");
-                            checked: root.sel-barra-abajo;
-                            toggled => { root.cambiar-disposicion(root.sel-tamano, root.sel-altura, self.checked, root.sel-ayuda); }
-                        }
-                        Switch {
-                            text: @tr("Ayuda de teclas");
-                            checked: root.sel-ayuda;
-                            toggled => { root.cambiar-disposicion(root.sel-tamano, root.sel-altura, root.sel-barra-abajo, self.checked); }
-                        }
-                        Rectangle { horizontal-stretch: 1; }
                     }
 
-                    TituloGrupo { text: @tr("Perfiles de biblioteca"); }
-                    Apoyo {
-                        text: @tr("Un perfil esconde carpetas o etiquetas en el selector (tecla P para cambiar de perfil). No toca playlists ni la rotación.");
-                    }
-                    for p in root.perfiles: HorizontalLayout {
+                    if root.grupos-ajustes[1]: VerticalLayout {
                         spacing: 8px;
-                        Text {
-                            text: (p.activo ? "● " : "") + p.nombre;
-                            width: root.etiqueta-ajuste;
-                            vertical-alignment: center;
-                            font-weight: 600;
-                            color: Palette.foreground;
+                        TituloGrupo { text: @tr("Selector en pantalla"); }
+                        Apoyo {
+                            text: @tr("También se organiza dentro del selector con la tecla L.");
                         }
-                        Text {
-                            text: p.resumen;
-                            vertical-alignment: center;
-                            horizontal-stretch: 1;
-                            overflow: elide;
-                            color: Palette.foreground.transparentize(0.3);
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: @tr("Tamaño");
+                                width: root.etiqueta-ajuste;
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            sel-tamano := Slider {
+                                width: 220px;
+                                minimum: 60;
+                                maximum: 140;
+                                step: 5;
+                                value: root.sel-tamano;
+                                accessible-label: @tr("Tamaño de las tarjetas del selector");
+                                released(v) => { root.cambiar-disposicion(Math.round(v), root.sel-altura, root.sel-barra-abajo, root.sel-ayuda); }
+                            }
+                            Text {
+                                text: Math.round(sel-tamano.value) + " %";
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            Rectangle { horizontal-stretch: 1; }
                         }
-                        Button {
-                            text: @tr("Borrar");
-                            accessible-label: @tr("Borrar perfil") + " " + p.nombre;
-                            clicked => { root.borrar-perfil(p.nombre); }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: @tr("Altura");
+                                width: root.etiqueta-ajuste;
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            sel-altura := Slider {
+                                width: 220px;
+                                minimum: 25;
+                                maximum: 65;
+                                step: 1;
+                                value: root.sel-altura;
+                                accessible-label: @tr("Altura de las tarjetas del selector");
+                                released(v) => { root.cambiar-disposicion(root.sel-tamano, Math.round(v), root.sel-barra-abajo, root.sel-ayuda); }
+                            }
+                            Text {
+                                text: Math.round(sel-altura.value) + " %";
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Rectangle { width: root.etiqueta-ajuste; }
+                            Switch {
+                                text: @tr("Lista y filtros abajo");
+                                checked: root.sel-barra-abajo;
+                                toggled => { root.cambiar-disposicion(root.sel-tamano, root.sel-altura, self.checked, root.sel-ayuda); }
+                            }
+                            Switch {
+                                text: @tr("Ayuda de teclas");
+                                checked: root.sel-ayuda;
+                                toggled => { root.cambiar-disposicion(root.sel-tamano, root.sel-altura, root.sel-barra-abajo, self.checked); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
                         }
                     }
-                    HorizontalLayout {
+
+                    if root.grupos-ajustes[2]: VerticalLayout {
                         spacing: 8px;
-                        nombre-perfil := LineEdit {
-                            width: root.etiqueta-ajuste;
-                            placeholder-text: @tr("Nombre del perfil");
-                            accessible-label: @tr("Nombre del perfil");
+                        TituloGrupo { text: @tr("Teclas del selector"); }
+                        Apoyo {
+                            text: @tr("Una tecla de un carácter por acción; con Mayús hace la variante. Flechas, Enter, Esc, Tab y Espacio no cambian.");
                         }
-                        etiquetas-perfil := LineEdit {
-                            horizontal-stretch: 1;
-                            placeholder-text: @tr("Etiquetas que esconde, separadas por comas");
-                            accessible-label: @tr("Etiquetas que esconde el perfil");
+                        for t[i] in root.teclas-selector: HorizontalLayout {
+                            spacing: 8px;
+                            LineEdit {
+                                width: 56px;
+                                text: t.tecla;
+                                horizontal-alignment: center;
+                                accessible-label: t.descripcion;
+                                accepted(texto) => { root.cambiar-tecla(i, texto); }
+                            }
+                            Text {
+                                text: t.descripcion;
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+                        HorizontalLayout {
+                            Button {
+                                text: @tr("Teclas de fábrica");
+                                clicked => { root.teclas-de-fabrica(); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
                         }
                     }
-                    HorizontalLayout {
-                        spacing: 12px;
-                        Text {
-                            text: @tr("Esconder");
-                            width: root.etiqueta-ajuste;
-                            vertical-alignment: center;
-                            color: Palette.foreground;
+
+                    if root.grupos-ajustes[3]: VerticalLayout {
+                        spacing: 8px;
+                        TituloGrupo { text: @tr("Perfiles de biblioteca"); }
+                        Apoyo {
+                            text: @tr("Un perfil esconde carpetas o etiquetas en el selector (tecla P para cambiar de perfil). No toca playlists ni la rotación.");
                         }
-                        oculta-workshop := CheckBox { text: "Steam Workshop"; }
-                        oculta-propios := CheckBox { text: @tr("Mis proyectos"); }
-                        oculta-incluidos := CheckBox { text: @tr("Incluidos"); }
-                        oculta-agregados := CheckBox { text: @tr("Agregados con Wallux"); }
-                        Button {
-                            text: @tr("Crear perfil");
-                            enabled: nombre-perfil.text != "";
-                            clicked => {
-                                root.crear-perfil(nombre-perfil.text, oculta-workshop.checked, oculta-propios.checked,
-                                    oculta-incluidos.checked, oculta-agregados.checked, etiquetas-perfil.text);
-                                nombre-perfil.text = "";
-                                etiquetas-perfil.text = "";
+                        for p in root.perfiles: HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: (p.activo ? "● " : "") + p.nombre;
+                                width: root.etiqueta-ajuste;
+                                vertical-alignment: center;
+                                font-weight: 600;
+                                color: Palette.foreground;
+                            }
+                            Text {
+                                text: p.resumen;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                                color: Palette.foreground.transparentize(0.3);
+                            }
+                            Button {
+                                text: @tr("Borrar");
+                                accessible-label: @tr("Borrar perfil") + " " + p.nombre;
+                                clicked => { root.borrar-perfil(p.nombre); }
                             }
                         }
-                        Rectangle { horizontal-stretch: 1; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            nombre-perfil := LineEdit {
+                                width: root.etiqueta-ajuste;
+                                placeholder-text: @tr("Nombre del perfil");
+                                accessible-label: @tr("Nombre del perfil");
+                            }
+                            etiquetas-perfil := LineEdit {
+                                horizontal-stretch: 1;
+                                placeholder-text: @tr("Etiquetas que esconde, separadas por comas");
+                                accessible-label: @tr("Etiquetas que esconde el perfil");
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 12px;
+                            Text {
+                                text: @tr("Esconder");
+                                width: root.etiqueta-ajuste;
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            oculta-workshop := CheckBox { text: "Steam Workshop"; }
+                            oculta-propios := CheckBox { text: @tr("Mis proyectos"); }
+                            oculta-incluidos := CheckBox { text: @tr("Incluidos"); }
+                            oculta-agregados := CheckBox { text: @tr("Agregados con Wallux"); }
+                            Button {
+                                text: @tr("Crear perfil");
+                                enabled: nombre-perfil.text != "";
+                                clicked => {
+                                    root.crear-perfil(nombre-perfil.text, oculta-workshop.checked, oculta-propios.checked,
+                                        oculta-incluidos.checked, oculta-agregados.checked, etiquetas-perfil.text);
+                                    nombre-perfil.text = "";
+                                    etiquetas-perfil.text = "";
+                                }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
                     }
 
-                    TituloGrupo { text: @tr("Reglas"); }
-                    Apoyo {
-                        text: @tr("Cuando se cumple una regla, el rotador hace su acción una vez (lo que cambies a mano después se respeta). Condiciones: hora:20-6, dia:lun-vie, fecha:12-24, sol:noche, bateria:<20, enchufado:no, pantallas:>=2; espacio = y, a|b = o, -x = no, «;» = otra opción. Acciones: playlist:Nombre, fondo:id, azar, detener, pausar, reanudar (con enchufado:no → pausar ahorras batería).");
-                    }
-                    for r in root.reglas: HorizontalLayout {
+                    if root.grupos-ajustes[4]: VerticalLayout {
                         spacing: 8px;
-                        Switch {
-                            checked: r.activa;
-                            accessible-label: @tr("Regla activa") + " " + r.nombre;
-                            toggled => { root.activar-regla(r.nombre, self.checked); }
+                        TituloGrupo { text: @tr("Reglas"); }
+                        Apoyo {
+                            text: @tr("Cuando se cumple una regla, el rotador hace su acción una vez (lo que cambies a mano después se respeta). Condiciones: hora:20-6, dia:lun-vie, fecha:12-24, sol:noche, bateria:<20, enchufado:no, pantallas:>=2; espacio = y, a|b = o, -x = no, «;» = otra opción. Acciones: playlist:Nombre, fondo:id, azar, detener, pausar, reanudar (con enchufado:no → pausar ahorras batería).");
                         }
-                        Text {
-                            text: (r.ahora ? "● " : "") + r.nombre;
-                            width: root.etiqueta-ajuste - 50px;
-                            vertical-alignment: center;
-                            font-weight: 600;
-                            overflow: elide;
-                            color: Palette.foreground;
+                        for r in root.reglas: HorizontalLayout {
+                            spacing: 8px;
+                            Switch {
+                                checked: r.activa;
+                                accessible-label: @tr("Regla activa") + " " + r.nombre;
+                                toggled => { root.activar-regla(r.nombre, self.checked); }
+                            }
+                            Text {
+                                text: (r.ahora ? "● " : "") + r.nombre;
+                                width: root.etiqueta-ajuste - 50px;
+                                vertical-alignment: center;
+                                font-weight: 600;
+                                overflow: elide;
+                                color: Palette.foreground;
+                            }
+                            Text {
+                                text: r.resumen;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                                color: Palette.foreground.transparentize(0.3);
+                            }
+                            Button {
+                                text: @tr("Borrar");
+                                accessible-label: @tr("Borrar regla") + " " + r.nombre;
+                                clicked => { root.borrar-regla(r.nombre); }
+                            }
                         }
-                        Text {
-                            text: r.resumen;
-                            vertical-alignment: center;
-                            horizontal-stretch: 1;
-                            overflow: elide;
-                            color: Palette.foreground.transparentize(0.3);
+                        HorizontalLayout {
+                            spacing: 8px;
+                            nombre-regla := LineEdit {
+                                width: root.etiqueta-ajuste;
+                                placeholder-text: @tr("Nombre de la regla");
+                                accessible-label: @tr("Nombre de la regla");
+                            }
+                            cuando-regla := LineEdit {
+                                horizontal-stretch: 2;
+                                placeholder-text: @tr("Cuando: hora:20-6");
+                                accessible-label: @tr("Condición de la regla");
+                            }
+                            hacer-regla := LineEdit {
+                                horizontal-stretch: 1;
+                                placeholder-text: @tr("Hacer: playlist:Noche");
+                                accessible-label: @tr("Acción de la regla");
+                            }
+                            Button {
+                                text: @tr("Crear regla");
+                                enabled: nombre-regla.text != "" && cuando-regla.text != "" && hacer-regla.text != "";
+                                clicked => {
+                                    root.crear-regla(nombre-regla.text, cuando-regla.text, hacer-regla.text);
+                                    nombre-regla.text = "";
+                                    cuando-regla.text = "";
+                                    hacer-regla.text = "";
+                                }
+                            }
                         }
-                        Button {
-                            text: @tr("Borrar");
-                            accessible-label: @tr("Borrar regla") + " " + r.nombre;
-                            clicked => { root.borrar-regla(r.nombre); }
-                        }
-                    }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        nombre-regla := LineEdit {
-                            width: root.etiqueta-ajuste;
-                            placeholder-text: @tr("Nombre de la regla");
-                            accessible-label: @tr("Nombre de la regla");
-                        }
-                        cuando-regla := LineEdit {
-                            horizontal-stretch: 2;
-                            placeholder-text: @tr("Cuando: hora:20-6");
-                            accessible-label: @tr("Condición de la regla");
-                        }
-                        hacer-regla := LineEdit {
-                            horizontal-stretch: 1;
-                            placeholder-text: @tr("Hacer: playlist:Noche");
-                            accessible-label: @tr("Acción de la regla");
-                        }
-                        Button {
-                            text: @tr("Crear regla");
-                            enabled: nombre-regla.text != "" && cuando-regla.text != "" && hacer-regla.text != "";
-                            clicked => {
-                                root.crear-regla(nombre-regla.text, cuando-regla.text, hacer-regla.text);
-                                nombre-regla.text = "";
-                                cuando-regla.text = "";
-                                hacer-regla.text = "";
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: @tr("Lugar (para sol:)");
+                                width: root.etiqueta-ajuste;
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            lugar := LineEdit {
+                                width: 220px;
+                                text: root.reglas-lugar;
+                                placeholder-text: "9.93, -84.08";
+                                accessible-label: @tr("Latitud y longitud");
+                                accepted(t) => { root.guardar-lugar(t); }
+                            }
+                            Button {
+                                text: @tr("Guardar");
+                                clicked => { root.guardar-lugar(lugar.text); }
+                            }
+                            Text {
+                                text: root.reglas-estado;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                                color: Palette.foreground.transparentize(0.3);
                             }
                         }
                     }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        Text {
-                            text: @tr("Lugar (para sol:)");
-                            width: root.etiqueta-ajuste;
-                            vertical-alignment: center;
-                            color: Palette.foreground;
-                        }
-                        lugar := LineEdit {
-                            width: 220px;
-                            text: root.reglas-lugar;
-                            placeholder-text: "9.93, -84.08";
-                            accessible-label: @tr("Latitud y longitud");
-                            accepted(t) => { root.guardar-lugar(t); }
-                        }
-                        Button {
-                            text: @tr("Guardar");
-                            clicked => { root.guardar-lugar(lugar.text); }
-                        }
-                        Text {
-                            text: root.reglas-estado;
-                            vertical-alignment: center;
-                            horizontal-stretch: 1;
-                            overflow: elide;
-                            color: Palette.foreground.transparentize(0.3);
-                        }
-                    }
 
-                    TituloGrupo { text: @tr("Comandos al poner un fondo"); }
-                    Apoyo {
-                        text: @tr("Se lanzan con cada fondo nuevo, sin esperar a que terminen. Marcadores: %ruta%, %imagen% (la vista previa), %carpeta%, %id%, %nombre%, %tipo% y %pantalla%; ya van entre comillas.");
-                    }
-                    for c[i] in root.comandos: HorizontalLayout {
+                    if root.grupos-ajustes[5]: VerticalLayout {
                         spacing: 8px;
-                        Text {
-                            text: c;
-                            vertical-alignment: center;
-                            horizontal-stretch: 1;
-                            overflow: elide;
-                            font-family: "monospace";
-                            color: Palette.foreground;
+                        TituloGrupo { text: @tr("Comandos al poner un fondo"); }
+                        Apoyo {
+                            text: @tr("Se lanzan con cada fondo nuevo, sin esperar a que terminen. Marcadores: %ruta%, %imagen% (la vista previa), %carpeta%, %id%, %nombre%, %tipo% y %pantalla%; ya van entre comillas.");
                         }
-                        Button {
-                            text: @tr("Quitar");
-                            accessible-label: @tr("Quitar comando") + " " + c;
-                            clicked => { root.quitar-comando(i + 1); }
-                        }
-                    }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        comando-nuevo := LineEdit {
-                            horizontal-stretch: 1;
-                            placeholder-text: "wal -i %imagen%";
-                            accessible-label: @tr("Comando nuevo");
-                            accepted(t) => {
-                                root.anadir-comando(t);
-                                self.text = "";
+                        for c[i] in root.comandos: HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: c;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                                font-family: "monospace";
+                                color: Palette.foreground;
+                            }
+                            Button {
+                                text: @tr("Quitar");
+                                accessible-label: @tr("Quitar comando") + " " + c;
+                                clicked => { root.quitar-comando(i + 1); }
                             }
                         }
-                        Button {
-                            text: @tr("Añadir comando");
-                            enabled: comando-nuevo.text != "";
-                            clicked => {
-                                root.anadir-comando(comando-nuevo.text);
-                                comando-nuevo.text = "";
+                        HorizontalLayout {
+                            spacing: 8px;
+                            comando-nuevo := LineEdit {
+                                horizontal-stretch: 1;
+                                placeholder-text: "wal -i %imagen%";
+                                accessible-label: @tr("Comando nuevo");
+                                accepted(t) => {
+                                    root.anadir-comando(t);
+                                    self.text = "";
+                                }
+                            }
+                            Button {
+                                text: @tr("Añadir comando");
+                                enabled: comando-nuevo.text != "";
+                                clicked => {
+                                    root.anadir-comando(comando-nuevo.text);
+                                    comando-nuevo.text = "";
+                                }
                             }
                         }
                     }
 
-                    TituloGrupo {
-                        text: @tr("Apariencia");
-                    }
-                    HorizontalLayout {
+                    if root.grupos-ajustes[6]: VerticalLayout {
                         spacing: 8px;
-                        Text {
-                            text: @tr("Transparencia");
-                            width: root.etiqueta-ajuste;
-                            vertical-alignment: center;
-                            color: Palette.foreground;
+                        TituloGrupo {
+                            text: @tr("Apariencia");
                         }
-                        transparencia := Slider {
-                            width: 220px;
-                            minimum: 0;
-                            maximum: 80;
-                            step: 5;
-                            value: root.transparencia;
-                            accessible-label: @tr("Transparencia");
-                            released(valor) => { root.cambiar-transparencia(Math.round(valor)); }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: @tr("Transparencia");
+                                width: root.etiqueta-ajuste;
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            transparencia := Slider {
+                                width: 220px;
+                                minimum: 0;
+                                maximum: 80;
+                                step: 5;
+                                value: root.transparencia;
+                                accessible-label: @tr("Transparencia");
+                                released(valor) => { root.cambiar-transparencia(Math.round(valor)); }
+                            }
+                            Text {
+                                text: Math.round(transparencia.value) + " %";
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            Rectangle { horizontal-stretch: 1; }
                         }
-                        Text {
-                            text: Math.round(transparencia.value) + " %";
-                            vertical-alignment: center;
-                            color: Palette.foreground;
+                        Apoyo {
+                            text: @tr("La ventana y el selector dejan ver el escritorio.");
                         }
-                        Rectangle { horizontal-stretch: 1; }
-                    }
-                    Apoyo {
-                        text: @tr("La ventana y el selector dejan ver el escritorio.");
                     }
 
-                    TituloGrupo {
-                        text: @tr("Pantalla de bloqueo");
-                    }
-                    HorizontalLayout {
+                    if root.grupos-ajustes[7]: VerticalLayout {
                         spacing: 8px;
-                        Text {
-                            text: @tr("Fondo");
-                            width: root.etiqueta-ajuste;
-                            vertical-alignment: center;
-                            color: Palette.foreground;
+                        TituloGrupo {
+                            text: @tr("Pantalla de bloqueo");
                         }
-                        Switch {
-                            text: @tr("Igual que la pantalla principal");
-                            checked: root.bloqueo-igual;
-                            toggled => { root.bloqueo-seguir(self.checked); }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: @tr("Fondo");
+                                width: root.etiqueta-ajuste;
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            Switch {
+                                text: @tr("Igual que la pantalla principal");
+                                checked: root.bloqueo-igual;
+                                toggled => { root.bloqueo-seguir(self.checked); }
+                            }
+                            if root.bloqueo-nuestra: Button {
+                                text: @tr("Volver a la de antes");
+                                clicked => { root.quitar-bloqueo(); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
                         }
-                        if root.bloqueo-nuestra: Button {
-                            text: @tr("Volver a la de antes");
-                            clicked => { root.quitar-bloqueo(); }
+                        if root.bloqueo-estado != "": Apoyo {
+                            text: root.bloqueo-estado;
                         }
-                        Rectangle { horizontal-stretch: 1; }
-                    }
-                    if root.bloqueo-estado != "": Apoyo {
-                        text: root.bloqueo-estado;
-                    }
-                    Apoyo {
-                        text: @tr("Para un fondo concreto: clic derecho en su tarjeta → «Poner en la pantalla de bloqueo». Los vídeos se ven tal cual; escenas y web, con su vista previa.");
+                        Apoyo {
+                            text: @tr("Para un fondo concreto: clic derecho en su tarjeta → «Poner en la pantalla de bloqueo». Los vídeos se ven tal cual; escenas y web, con su vista previa.");
+                        }
                     }
                 }
             }

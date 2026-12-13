@@ -7,6 +7,9 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### Español
 
+- **Teclas configurables del selector** (azar, favorito, modo, curva, filtros, etiquetas, buscar,
+  organizar…; con Mayús, la variante) en Ajustes → «Teclas del selector»; la ayuda se rehace con
+  las teclas nuevas. **Buscador de ajustes** arriba en Ajustes (en español o inglés).
 - **Organizar el selector en pantalla**: con la tecla L dentro del selector (↑ ↓ altura, ← → tamaño,
   B barra arriba o abajo, H ayuda, 0 como venía) o en Ajustes → «Selector en pantalla». Se guarda.
 - **Optimizar imágenes al agregarlas**: las imágenes nuevas (también las del Estudio y Wallhaven) se
@@ -86,6 +89,9 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### English
 
+- **Configurable selector keys** (random, favorite, mode, curve, filters, tags, search,
+  arrange…; with Shift, the variant) in Settings → “Selector keys”; the help text follows the new
+  keys. **Settings search** at the top of Settings (in Spanish or English).
 - **Arrange the selector on screen**: press L inside the selector (↑ ↓ height, ← → size, B bar top
   or bottom, H help, 0 reset) or use Settings → “Selector on screen”. It is remembered.
 - **Optimize images when adding them**: new images (also from the Studio and Wallhaven) are scaled

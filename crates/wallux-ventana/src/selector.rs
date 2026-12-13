@@ -17,7 +17,9 @@ use nucleo::rutas::Rutas;
 use nucleo::selector::{self as preferencias, Disposicion, Modo, Preferencias, Vista};
 use nucleo::we::{self, Biblioteca, Fondo};
 use nucleo::{Error, Resultado};
-use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
+use slint::{
+    ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel,
+};
 use wallux::cliente;
 
 use crate::idioma::{self, tr, trf};
@@ -159,6 +161,48 @@ thread_local! {
 
 fn con_estado<R>(f: impl FnOnce(&mut Estado) -> R) -> Option<R> {
     SELECTOR.with(|e| e.borrow_mut().as_mut().map(f))
+}
+
+/// Las teclas configuradas; si alguna no es la de fábrica, también la ayuda.
+fn pintar_teclas(ui: &Selector, cambios: &std::collections::BTreeMap<String, String>) {
+    let en_uso = nucleo::teclas::en_uso(cambios);
+    let texto = |c: char| SharedString::from(c.to_string());
+    let minusculas: Vec<SharedString> = en_uso.iter().map(|&c| texto(c)).collect();
+    let mayusculas: Vec<SharedString> = en_uso
+        .iter()
+        .map(|&c| texto(nucleo::teclas::mayuscula(c)))
+        .collect();
+    ui.set_teclas(ModelRc::new(VecModel::from(minusculas)));
+    ui.set_teclas_mayus(ModelRc::new(VecModel::from(mayusculas)));
+    if !cambios.is_empty() {
+        ui.set_ayuda(ayuda_de_teclas(&en_uso).into());
+    }
+}
+
+/// La ayuda de teclas con las teclas en uso.
+pub(crate) fn ayuda_de_teclas(en_uso: &[char; 13]) -> String {
+    let mut partes = vec![
+        tr("Tab tipo").to_owned(),
+        tr("Alt+← → orden").to_owned(),
+        tr("Espacio detalles").to_owned(),
+    ];
+    for (accion, &tecla) in nucleo::teclas::Accion::TODAS.iter().zip(en_uso) {
+        let (sola, con_mayus) = accion.descripcion();
+        let grande = nucleo::teclas::mayuscula(tecla);
+        partes.push(format!("{grande} {}", tr(sola)));
+        if let Some(otra) = con_mayus {
+            partes.push(trf("Mayús+{} {}", &[&grande, &tr(otra)]));
+        }
+    }
+    let mut texto = tr(
+        "← → ↑ ↓ elegir   ·   Ctrl+↑ ↓ lista   ·   Enter: esta pantalla   ·   Mayús+Enter: todas   ·   Esc: cerrar",
+    )
+    .to_owned();
+    for fila in partes.chunks(7) {
+        texto.push('\n');
+        texto.push_str(&fila.join("   ·   "));
+    }
+    texto
 }
 
 fn pintar_disposicion(ui: &Selector, d: Disposicion) {
@@ -1273,6 +1317,7 @@ pub fn montar_selector(opciones: OpcionesSelector) -> Result<Selector, slint::Pl
     ui.set_opacidad(crate::opacidad_visible(&preferencias));
     ui.set_insignias(!preferencias.sin_insignias);
     pintar_disposicion(&ui, preferencias.disposicion);
+    pintar_teclas(&ui, &preferencias.teclas);
     let vista = Vista {
         orden: preferencias.orden,
         perfil: preferencias.perfil().cloned(),

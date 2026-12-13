@@ -1072,6 +1072,26 @@ fn conectar_perfiles(ui: &Ventana) {
 
 /// Ajustes del selector y de la biblioteca: disposición, imágenes nuevas y vista al pasar.
 fn conectar_ajustes_selector(ui: &Ventana) {
+    let debil = ui.as_weak();
+    ui.on_buscar_ajuste(move |texto| {
+        if let Some(ui) = debil.upgrade() {
+            perfiles::buscar(&ui, &texto);
+        }
+    });
+    let c = con_ui(ui);
+    ui.on_cambiar_tecla(move |i, texto| {
+        c(&|ui, app| {
+            mostrar(ui, perfiles::cambiar_tecla(&app.rutas, Some((i, &texto))));
+            perfiles::pintar(ui, &app.rutas);
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_teclas_de_fabrica(move || {
+        c(&|ui, app| {
+            mostrar(ui, perfiles::cambiar_tecla(&app.rutas, None));
+            perfiles::pintar(ui, &app.rutas);
+        });
+    });
     let c = con_ui(ui);
     ui.on_cambiar_disposicion(move |tamano, altura, abajo, ayuda| {
         c(&|ui, app| {

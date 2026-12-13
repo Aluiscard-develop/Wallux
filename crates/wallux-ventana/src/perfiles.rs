@@ -7,10 +7,11 @@ use nucleo::Resultado;
 use nucleo::agregar::{LADOS, Optimizar};
 use nucleo::rutas::Rutas;
 use nucleo::selector::{Disposicion, Perfil, Preferencias};
+use nucleo::teclas::{self, Accion};
 use slint::{ModelRc, VecModel};
 
 use crate::idioma::{tr, trf};
-use crate::interfaz::{ItemPerfil, Ventana};
+use crate::interfaz::{ItemPerfil, ItemTecla, Ventana};
 
 const NOMBRES_CARPETAS: [&str; 4] = [
     "Steam Workshop",
@@ -60,6 +61,7 @@ pub(crate) fn pintar(ui: &Ventana, rutas: &Rutas) {
     ui.set_perfiles(ModelRc::new(VecModel::from(filas)));
     ui.set_insignias(!p.sin_insignias);
     ui.set_previa_al_pasar(!p.sin_previa_al_pasar);
+    pintar_teclas(ui, &p);
     let d = p.disposicion.acotada();
     ui.set_sel_tamano(i32::from(d.tamano));
     ui.set_sel_altura(i32::from(d.altura));
@@ -72,6 +74,51 @@ pub(crate) fn pintar(ui: &Ventana, rutas: &Rutas) {
         .position(|&l| l >= o.lado_maximo)
         .unwrap_or(LADOS.len() - 1);
     ui.set_optimizar_lado(i32::try_from(lado).unwrap_or(2));
+}
+
+fn pintar_teclas(ui: &Ventana, p: &Preferencias) {
+    let en_uso = teclas::en_uso(&p.teclas);
+    let filas: Vec<ItemTecla> = Accion::TODAS
+        .iter()
+        .zip(en_uso)
+        .map(|(a, t)| {
+            let (sola, con_mayus) = a.descripcion();
+            let descripcion = match con_mayus {
+                Some(otra) => trf("{} (con Mayús: {})", &[&tr(sola), &tr(otra)]),
+                None => tr(sola).to_owned(),
+            };
+            ItemTecla {
+                descripcion: descripcion.into(),
+                tecla: t.to_string().into(),
+            }
+        })
+        .collect();
+    ui.set_teclas_selector(ModelRc::new(VecModel::from(filas)));
+}
+
+/// Cambia la tecla de la acción `i` (o todas a las de fábrica con `None`).
+pub(crate) fn cambiar_tecla(rutas: &Rutas, cambio: Option<(i32, &str)>) -> Resultado<String> {
+    let ruta = rutas.selector();
+    let mut p = Preferencias::leer(&ruta)?;
+    let mensaje = match cambio {
+        None => {
+            p.teclas.clear();
+            tr("Teclas de fábrica puestas.").to_owned()
+        }
+        Some((i, texto)) => {
+            let accion = usize::try_from(i)
+                .ok()
+                .and_then(|i| Accion::TODAS.get(i).copied())
+                .ok_or_else(|| nucleo::Error::usuario("esa acción no existe"))?;
+            let tecla = teclas::cambiar(&mut p.teclas, accion, texto)?;
+            trf(
+                "Tecla de «{}»: {}",
+                &[&tr(accion.descripcion().0), &teclas::mayuscula(tecla)],
+            )
+        }
+    };
+    p.guardar(&ruta)?;
+    Ok(mensaje)
 }
 
 /// Cómo se organiza el selector en pantalla.
@@ -161,4 +208,37 @@ pub(crate) fn insignias(rutas: &Rutas, mostrar: bool) -> Resultado<String> {
     p.sin_insignias = !mostrar;
     p.guardar(&ruta)?;
     Ok(String::new())
+}
+
+/// Palabras de cada grupo de «Ajustes», en español e inglés, para el buscador. Mismo orden que en
+/// `app.slint`.
+const GRUPOS: [&str; 8] = [
+    "selector atajo teclado insignias tipo raton pasar vista previa video gif imagenes nuevas \
+     reducir comprimir optimizar shortcut badges hover preview images compress",
+    "selector en pantalla tamano altura barra lista filtros abajo arriba ayuda organizar \
+     size height bar bottom help arrange layout",
+    "teclas del selector tecla atajos fabrica keys shortcuts bindings default",
+    "perfiles de biblioteca perfil carpetas etiquetas ocultar profiles folders tags hide",
+    "reglas automatizacion hora dias sol amanecer bateria enchufado lugar latitud longitud \
+     rules automation time sun battery location",
+    "comandos al poner un fondo comando wal hooks commands",
+    "apariencia transparencia opacidad appearance transparency",
+    "pantalla de bloqueo bloqueo sddm lock screen",
+];
+
+/// Qué grupos de «Ajustes» se ven con `texto` (todas sus palabras tienen que aparecer).
+pub(crate) fn buscar(ui: &Ventana, texto: &str) {
+    let palabras: Vec<String> = nucleo::filtro::normalizar(texto)
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect();
+    let visibles: Vec<bool> = GRUPOS
+        .iter()
+        .map(|g| {
+            let g = nucleo::filtro::normalizar(g);
+            palabras.iter().all(|p| g.contains(p.as_str()))
+        })
+        .collect();
+    ui.set_sin_ajustes(!visibles.contains(&true));
+    ui.set_grupos_ajustes(ModelRc::new(VecModel::from(visibles)));
 }

@@ -830,6 +830,24 @@ fn recorrido_por_la_ventana() {
         "{preferencias}"
     );
 
+    // Teclas configurables y buscador de Ajustes.
+    assert_eq!(ui.get_teclas_selector().row_count(), 13);
+    ui.invoke_cambiar_tecla(0, "z".into());
+    assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
+    ui.invoke_cambiar_tecla(3, "z".into());
+    assert!(ui.get_mensaje_error(), "z ya es de azar");
+    assert_eq!(ui.get_teclas_selector().row_data(0).unwrap().tecla, "z");
+    ui.invoke_buscar_ajuste("batería".into());
+    let visibles: Vec<bool> = ui.get_grupos_ajustes().iter().collect();
+    assert_eq!(visibles.iter().filter(|v| **v).count(), 1);
+    assert!(visibles[4], "Reglas");
+    ui.invoke_buscar_ajuste("lock".into());
+    assert!(ui.get_grupos_ajustes().row_data(7).unwrap());
+    ui.invoke_buscar_ajuste("xyz".into());
+    assert!(ui.get_sin_ajustes());
+    ui.invoke_buscar_ajuste("".into());
+    assert!(!ui.get_sin_ajustes());
+
     // Organizar el selector desde Ajustes.
     assert_eq!(ui.get_sel_tamano(), 100);
     ui.invoke_cambiar_disposicion(80, 50, true, false);

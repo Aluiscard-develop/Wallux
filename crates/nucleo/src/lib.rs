@@ -23,6 +23,7 @@ pub mod reproductor;
 pub mod rutas;
 pub mod selector;
 pub mod steam;
+pub mod teclas;
 pub mod tema;
 pub mod we;
 

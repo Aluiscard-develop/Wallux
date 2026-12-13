@@ -446,6 +446,9 @@ pub struct Preferencias {
     /// Dónde y de qué tamaño se dibuja el selector.
     #[serde(default)]
     pub disposicion: Disposicion,
+    /// Teclas cambiadas (acción → tecla); ver [`crate::teclas`].
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub teclas: BTreeMap<String, String>,
 }
 
 /// Cómo se organiza el selector en pantalla (idea de skwd-wall): tamaño de las tarjetas, altura
