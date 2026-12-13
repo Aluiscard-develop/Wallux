@@ -816,6 +816,19 @@ fn recorrido_por_la_ventana() {
         "la receta se recuerda"
     );
     ui.invoke_cerrar_estudio();
+
+    // Vista previa al pasar el ratón: sin miniaturas no arranca ffmpeg, y se puede apagar.
+    assert!(ui.get_previa_al_pasar());
+    ui.invoke_pasar_por("111".into(), true);
+    ui.invoke_pasar_por("111".into(), false);
+    assert_eq!(ui.get_vivo_id(), "");
+    ui.invoke_cambiar_previa_al_pasar(false);
+    assert!(!ui.get_previa_al_pasar());
+    let preferencias = std::fs::read_to_string(rutas.selector()).unwrap();
+    assert!(
+        preferencias.contains("sin_previa_al_pasar = true"),
+        "{preferencias}"
+    );
 }
 
 fn tecla(ui: &wallux_ventana::Selector, tecla: Key) {

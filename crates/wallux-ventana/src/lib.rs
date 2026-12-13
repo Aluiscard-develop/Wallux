@@ -8,6 +8,7 @@ mod estudio;
 pub mod idioma;
 mod medidas;
 mod miniaturas;
+mod pasar;
 mod perfiles;
 mod reglas;
 mod selector;
@@ -337,7 +338,7 @@ impl App {
         ui.set_propias(ModelRc::new(VecModel::from(propias)));
 
         let vista = self.vista.and_then(|i| self.playlists.get(i));
-        ui.set_vista(if self.ajustes_de.is_some() {
+        let numero = if self.ajustes_de.is_some() {
             -3
         } else if self.estudio.is_some() {
             -6
@@ -349,7 +350,12 @@ impl App {
             -5 - 4
         } else {
             vista.map_or(-1, |_| i32::try_from(self.vista.unwrap_or(0)).unwrap_or(-1))
-        });
+        };
+        if numero != ui.get_vista() {
+            // Las tarjetas que se van no avisan de que el ratón salió.
+            pasar::parar(ui);
+        }
+        ui.set_vista(numero);
         if let Some(p) = vista {
             ui.set_vista_titulo(p.nombre.as_str().into());
             let origen = match (p.origen, p.ajustada) {
@@ -1053,6 +1059,26 @@ fn conectar_perfiles(ui: &Ventana) {
             let n = usize::try_from(n).unwrap_or(0);
             mostrar(ui, reglas::quitar_comando(&app.rutas, n));
             reglas::pintar_comandos(ui, &app.rutas);
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_cambiar_previa_al_pasar(move |si| {
+        c(&|ui, app| {
+            if !si {
+                pasar::parar(ui);
+            }
+            mostrar(ui, perfiles::previa_al_pasar(&app.rutas, si));
+            perfiles::pintar(ui, &app.rutas);
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_pasar_por(move |id, dentro| {
+        c(&|ui, app| {
+            // Sin miniaturas (pruebas) tampoco se lanza ffmpeg.
+            let fuente = (dentro && ui.get_previa_al_pasar() && app.generar_miniaturas)
+                .then(|| app.biblioteca.por_id(&id).and_then(vivo::Fuente::de))
+                .flatten();
+            pasar::pasar(ui, &id, dentro, fuente);
         });
     });
     let c = con_ui(ui);

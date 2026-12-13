@@ -7,6 +7,9 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### Español
 
+- **Vista previa al pasar el ratón**: en la biblioteca, dejar el ratón medio segundo sobre un vídeo
+  o un GIF lo reproduce en su tarjeta (por la gráfica si se puede); al salir se para. Se apaga en
+  Ajustes.
 - **Estudio de efectos y colores** (como el de skwd-wall): en «Más ▾ → Estudio» se apilan efectos
   sobre la imagen de un fondo (brillo, contraste, saturación, tono, calidez, desenfoque, viñeta,
   grano, pixelado, nitidez, sepia, blanco y negro, invertir), se reordenan y se guarda el resultado
@@ -77,6 +80,9 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### English
 
+- **Hover preview**: in the library, resting the mouse on a video or GIF for half a second plays it
+  in its card (on the GPU when possible); it stops when the mouse leaves. Can be turned off in
+  Settings.
 - **Effects and color studio** (like skwd-wall's): in “More ▾ → Studio” you stack effects on a
   wallpaper's image (brightness, contrast, saturation, hue, warmth, blur, vignette, grain,
   pixelate, sharpen, sepia, black and white, invert), reorder them and save the result as a new

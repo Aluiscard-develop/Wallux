@@ -304,6 +304,10 @@ component TarjetaFondo inherits Rectangle {
     // La rejilla tiene el foco del teclado y esta es la tarjeta elegida: se marca con un anillo.
     in property <bool> enfocada;
     in property <bool> se-puede-quitar;
+    // Vista previa animada al dejar el ratón encima (vídeos y GIF).
+    in property <bool> en-vivo;
+    in property <image> vivo;
+    callback pasar(bool);
     callback elegir();
     callback poner();
     callback poner-en-bloqueo();
@@ -329,6 +333,12 @@ component TarjetaFondo inherits Rectangle {
             background: Palette.alternate-background;
             Image {
                 source: root.datos.miniatura;
+                width: parent.width;
+                height: parent.height;
+                image-fit: cover;
+            }
+            if root.en-vivo: Image {
+                source: root.vivo;
                 width: parent.width;
                 height: parent.height;
                 image-fit: cover;
@@ -379,6 +389,7 @@ component TarjetaFondo inherits Rectangle {
             mouse-cursor: pointer;
             clicked => { root.elegir(); }
             double-clicked => { root.poner(); }
+            changed has-hover => { root.pasar(self.has-hover); }
         }
     }
 }
@@ -600,6 +611,12 @@ export component Ventana inherits Window {
     // Perfiles de biblioteca (los usa el selector con P) e insignias de tipo.
     in property <[ItemPerfil]> perfiles;
     in property <bool> insignias: true;
+    // Vista previa animada al pasar el ratón por una tarjeta de la biblioteca.
+    in property <bool> previa-al-pasar: true;
+    in property <string> vivo-id;
+    in property <image> vivo-imagen;
+    callback cambiar-previa-al-pasar(bool);
+    callback pasar-por(string /* id */, bool /* dentro */);
     callback crear-perfil(string /* nombre */, bool, bool, bool, bool /* carpetas */, string /* etiquetas */);
     callback borrar-perfil(string);
     callback cambiar-insignias(bool);
@@ -971,6 +988,21 @@ export component Ventana inherits Window {
                             text: @tr("Mostrar el tipo (IMG, VID, WE, WEB) en las tarjetas");
                             checked: root.insignias;
                             toggled => { root.cambiar-insignias(self.checked); }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: @tr("Al pasar el ratón");
+                            width: root.etiqueta-ajuste;
+                            vertical-alignment: center;
+                            color: Palette.foreground;
+                        }
+                        Switch {
+                            text: @tr("Animar vídeos y GIF de la biblioteca al dejar el ratón encima");
+                            checked: root.previa-al-pasar;
+                            toggled => { root.cambiar-previa-al-pasar(self.checked); }
                         }
                         Rectangle { horizontal-stretch: 1; }
                     }
@@ -1818,6 +1850,9 @@ export component Ventana inherits Window {
                             seleccionada: root.seleccion == self.datos.id;
                             enfocada: self.seleccionada && root.con-teclado && foco-rejilla.has-focus;
                             se-puede-quitar: root.vista-propia;
+                            en-vivo: root.vivo-id != "" && root.vivo-id == self.datos.id;
+                            vivo: root.vivo-imagen;
+                            pasar(dentro) => { root.pasar-por(self.datos.id, dentro); }
                             elegir => {
                                 root.seleccion = self.datos.id;
                                 root.indice-foco = self.indice;

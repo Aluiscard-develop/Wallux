@@ -440,6 +440,9 @@ pub struct Preferencias {
     /// Curva de los modos en cuadrícula.
     #[serde(default)]
     pub curva: Curva,
+    /// No animar las tarjetas de la ventana al dejar el ratón encima.
+    #[serde(default)]
+    pub sin_previa_al_pasar: bool,
 }
 
 /// Un perfil de biblioteca (como los de skwd-wall): esconde fondos de ciertas carpetas o con

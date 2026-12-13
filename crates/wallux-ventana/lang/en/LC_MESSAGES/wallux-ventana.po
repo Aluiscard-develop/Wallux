@@ -581,3 +581,9 @@ msgstr "Light theme"
 
 msgid "Aplicar a Plasma"
 msgstr "Apply to Plasma"
+
+msgid "Al pasar el ratón"
+msgstr "On hover"
+
+msgid "Animar vídeos y GIF de la biblioteca al dejar el ratón encima"
+msgstr "Play library videos and GIFs when the mouse rests on them"

@@ -58,6 +58,7 @@ pub(crate) fn pintar(ui: &Ventana, rutas: &Rutas) {
         .collect();
     ui.set_perfiles(ModelRc::new(VecModel::from(filas)));
     ui.set_insignias(!p.sin_insignias);
+    ui.set_previa_al_pasar(!p.sin_previa_al_pasar);
 }
 
 pub(crate) fn crear(
@@ -98,6 +99,14 @@ pub(crate) fn borrar(rutas: &Rutas, nombre: &str) -> Resultado<String> {
     p.borrar_perfil(nombre);
     p.guardar(&ruta)?;
     Ok(trf("Perfil «{}» borrado.", &[&nombre]))
+}
+
+pub(crate) fn previa_al_pasar(rutas: &Rutas, animar: bool) -> Resultado<String> {
+    let ruta = rutas.selector();
+    let mut p = Preferencias::leer(&ruta)?;
+    p.sin_previa_al_pasar = !animar;
+    p.guardar(&ruta)?;
+    Ok(String::new())
 }
 
 pub(crate) fn insignias(rutas: &Rutas, mostrar: bool) -> Resultado<String> {
