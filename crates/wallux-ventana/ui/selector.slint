@@ -245,6 +245,8 @@ export component Selector inherits Window {
     in property <bool> hay-vivo;
     // Modo Rebanadas: el abanico ya pintado (abanico.rs).
     in property <image> abanico;
+    // La tarjeta que ocupa la cuña grande en este momento (sigue al abanico mientras gira).
+    in property <int> numero-abanico;
     // Animación de entrada (ver `Tarjeta`) y al poner un fondo (0 expandir, 1 destello,
     // 2 cortina, 3 círculo, 4 persiana).
     in property <int> estilo-entrada;
@@ -745,11 +747,12 @@ export component Selector inherits Window {
                 }
                 double-clicked => { root.poner(false); }
             }
-            // El número de la elegida, en el nacimiento del abanico.
+            // El número del fondo que se ve en la cuña grande, en el nacimiento del abanico.
             Rectangle {
                 width: 46px;
                 height: 46px;
-                x: root.width - root.height * 0.035 - self.width / 2;
+                // Pegado al borde, donde nacen las cuñas.
+                x: root.width - self.width - 6px;
                 y: root.height / 2 - self.height / 2;
                 border-radius: self.width / 2;
                 background: #0b0d12e8;
@@ -758,7 +761,7 @@ export component Selector inherits Window {
                 VerticalLayout {
                     alignment: center;
                     Text {
-                        text: root.actual + 1 < 10 ? "0" + (root.actual + 1) : root.actual + 1;
+                        text: root.numero-abanico + 1 < 10 ? "0" + (root.numero-abanico + 1) : root.numero-abanico + 1;
                         horizontal-alignment: center;
                         font-size: 15px;
                         font-weight: 700;
