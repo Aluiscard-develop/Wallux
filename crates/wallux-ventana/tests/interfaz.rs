@@ -695,9 +695,9 @@ fn vista_del_selector(ui: &wallux_ventana::Selector, rutas: &Rutas) {
         "Biblioteca",
         "en la rejilla ↑ ↓ no cambian de lista"
     );
-    // Profundidad, abanico, rueda, panal (con filas otra vez), pila y triángulos (con filas); de
-    // vuelta al carrusel.
-    for modo in 2..=7 {
+    // Profundidad, abanico, rueda, panal (con filas otra vez), pila, triángulos (con filas) y
+    // rebanadas; de vuelta al carrusel.
+    for modo in 2..=8 {
         teclear(ui, "m");
         assert_eq!(ui.get_modo(), modo);
         assert_eq!(ui.get_cuadricula(), modo == 5 || modo == 7);

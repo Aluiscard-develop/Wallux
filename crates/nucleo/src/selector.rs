@@ -35,10 +35,13 @@ pub enum Modo {
     Pila,
     /// Mosaico de triángulos, uno hacia arriba y otro hacia abajo.
     Triangulos,
+    /// Tiras verticales una al lado de otra; la elegida se abre a lo ancho (como «Slices» de
+    /// skwd-wall).
+    Rebanadas,
 }
 
 impl Modo {
-    pub const TODOS: [Modo; 8] = [
+    pub const TODOS: [Modo; 9] = [
         Modo::Carrusel,
         Modo::Rejilla,
         Modo::Profundidad,
@@ -47,6 +50,7 @@ impl Modo {
         Modo::Panal,
         Modo::Pila,
         Modo::Triangulos,
+        Modo::Rebanadas,
     ];
 
     pub fn nombre(self) -> &'static str {
@@ -59,6 +63,7 @@ impl Modo {
             Modo::Panal => "Panal",
             Modo::Pila => "Pila",
             Modo::Triangulos => "Triángulos",
+            Modo::Rebanadas => "Rebanadas",
         }
     }
 
@@ -584,8 +589,9 @@ mod pruebas {
     #[test]
     fn recorre_modos_ordenes_y_tipos() {
         assert_eq!(Modo::Carrusel.mover(1), Modo::Rejilla);
-        assert_eq!(Modo::Carrusel.mover(-1), Modo::Triangulos);
-        assert!(Modo::Triangulos.es_cuadricula());
+        assert_eq!(Modo::Carrusel.mover(-1), Modo::Rebanadas);
+        assert_eq!(Modo::Rebanadas.indice(), 8);
+        assert!(Modo::Triangulos.es_cuadricula() && !Modo::Rebanadas.es_cuadricula());
         assert_eq!(Modo::Pila.indice(), 6);
         assert!(Modo::Panal.es_cuadricula() && !Modo::Rueda.es_cuadricula());
         assert_eq!(Entrada::Acercar.mover(1), Entrada::Azar);

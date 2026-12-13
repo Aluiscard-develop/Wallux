@@ -38,7 +38,9 @@ fn forma(modo: Modo) -> Forma {
         Modo::Rejilla => Forma::Cuadrada,
         Modo::Panal => Forma::Hexagono,
         Modo::Triangulos => Forma::Triangulo,
-        Modo::Profundidad | Modo::Abanico | Modo::Rueda | Modo::Pila => Forma::Plana,
+        Modo::Profundidad | Modo::Abanico | Modo::Rueda | Modo::Pila | Modo::Rebanadas => {
+            Forma::Plana
+        }
     }
 }
 
