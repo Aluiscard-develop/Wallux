@@ -72,6 +72,24 @@ si no. La CLI y sus mensajes, por ahora, solo en español.
   indica la carpeta en `~/.config/wallux/config.toml` (`steam = "~/ruta"`) o en `WALLUX_STEAM`.
 - Rust estable (para compilar; el instalador avisa si falta).
 
+### Compatibilidad
+
+| | Estado |
+|---|---|
+| KDE Plasma 6, Wayland | Probado (CachyOS) |
+| KDE Plasma 6, X11 | Debería funcionar; sin probar |
+| KDE Plasma 5 u otros escritorios (GNOME, Hyprland…) | No: Wallux usa el scripting de Plasma 6 |
+| NVIDIA (driver propietario) | Probado (RTX 2060 Super) |
+| AMD e Intel (Mesa, Vulkan) | Debería funcionar; sin probar en hardware real (sí con lavapipe) |
+| Fondos de vídeo y web | Probados |
+| Escenas | La mayoría; marionetas y modelos 3D, en parte |
+| Fondos de tipo «application» | No: son programas de Windows |
+| Steam nativo, Flatpak o Snap; bibliotecas en otro disco | Se detectan solos |
+| Varias pantallas, también verticales | Probado con dos (una vertical) |
+| Plugin `wallpaper-engine-kde-plugin` | Opcional: Wallux puede usarlo o su propio motor |
+
+Si lo pruebas en algo marcado «sin probar», cuéntalo en un issue (funcione o no).
+
 ## Instalación
 
 ```bash
@@ -142,6 +160,7 @@ prueban con parámetros, por ejemplo `index.html?paleta=rojo`.
 | La playlist no avanza sola | El rotador no está en marcha: `systemctl --user enable --now wallux`; `wallux estado` lo confirma. |
 | El atajo no abre el selector | Otra acción lo usa: elige otro con `wallux atajo Meta+F9` o en «Pantallas». |
 | Quiero dejarlo todo como antes | `wallux restaurar` (o «Restaurar escritorio» en la ventana). |
+| Quiero reportar un fallo | Abre un issue con lo que hiciste, tu distribución y tu gráfica, y adjunta el registro de hoy: `journalctl --user -u wallux -u wallux-render --since today > wallux.log`. Wallux no guarda registros propios: todo va a journald. |
 
 Los mensajes de error de la CLI terminan con código 2 si es algo que puedes corregir (un nombre o
 una opción) y 3 si falló el sistema (D-Bus, permisos, disco).
