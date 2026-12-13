@@ -1,4 +1,4 @@
-# ADR 0006 — Fondo de cada pantalla al bloquear y al iniciar sesión
+# ADR 0007 — Fondo de cada pantalla al bloquear y al iniciar sesión
 
 - **Estado:** aceptada
 - **Fecha:** 2026-12-13

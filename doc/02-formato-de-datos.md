@@ -93,7 +93,7 @@ luego por tamaño, luego por posición y, si nada casa, la primera.
 
 ## Inicio de sesión (SDDM)
 
-ADR 0006. `/var/lib/wallux/inicio/` (del usuario, la crea `wallux inicio --instalar`): una copia de
+ADR 0007. `/var/lib/wallux/inicio/` (del usuario, la crea `wallux inicio --instalar`): una copia de
 la vista previa del fondo de cada pantalla (`<pantalla>-<id>.<ext>`, permisos 644) y
 `pantallas.js`, la misma lista de arriba con `imagen` en vez de `fuente`. El tema
 `/usr/share/sddm/themes/wallux` (Breeze con dos líneas cambiadas) la lee por un enlace;

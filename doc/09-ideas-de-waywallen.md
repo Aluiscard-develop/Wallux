@@ -73,7 +73,7 @@ waywallen tiene un papel de pantalla `LockScreen` con sus propias reglas de paus
 las ventanas ni el propio bloqueo). En KDE la pantalla de bloqueo acepta plugins de fondo
 (`kscreenlockerrc`, grupo `[Greeter]`). Wallux podría poner ahí el fondo «Wallux» con el mismo
 respaldo y `wallux restaurar`. Necesita decisión y un ADR: es otro archivo de KDE que se toca.
-Hecho (ADR 0005) y, el 2026-12-13, con el fondo de cada pantalla, también en SDDM (ADR 0006, W5).
+Hecho (ADR 0005) y, el 2026-12-13, con el fondo de cada pantalla, también en SDDM (ADR 0007, W5).
 
 ### W3 — Salida `--json` en la CLI (valor medio, coste bajo)
 
