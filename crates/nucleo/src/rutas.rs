@@ -117,6 +117,11 @@ impl Rutas {
         self.cache.join("miniaturas")
     }
 
+    /// Imágenes de Wallhaven a medio agregar (se borran al terminar).
+    pub fn cache_wallhaven(&self) -> PathBuf {
+        self.cache.join("wallhaven")
+    }
+
     pub fn socket(&self) -> PathBuf {
         self.runtime.join("wallux.sock")
     }

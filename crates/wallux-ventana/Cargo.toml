@@ -12,6 +12,7 @@ build = "build.rs"
 serde_json.workspace = true
 nucleo.workspace = true
 kde.workspace = true
+wallhaven.workspace = true
 wallux = { path = "../wallux" }
 slint = { version = "1.19.1", features = ["renderer-software"] }
 image = { version = "0.25.10", default-features = false, features = ["gif", "jpeg", "png"] }

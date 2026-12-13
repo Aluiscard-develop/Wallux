@@ -211,13 +211,127 @@ impl kde::colores::Colores for ColoresFalsos {
 }
 
 /// Slint solo admite iniciar la plataforma una vez por proceso: un único test recorre todo.
+/// Wallhaven de mentira: responde a la búsqueda con dos fondos (página 1 de 2) y da un PNG para
+/// cualquier imagen. Anota lo que se pidió.
+#[derive(Default)]
+struct RedFalsa(Mutex<Vec<String>>);
+
+impl wallhaven::Red for RedFalsa {
+    fn traer(&self, url: &str, _tope: usize) -> wallhaven::Resultado<Vec<u8>> {
+        self.0.lock().unwrap().push(url.to_owned());
+        if url.starts_with(wallhaven::API) {
+            let pagina = if url.contains("page=2") { 2 } else { 1 };
+            let fondo = |id: &str| {
+                json!({"id": id, "url": format!("https://wallhaven.cc/w/{id}"), "purity": "sfw",
+                       "category": "general", "resolution": "1920x1080",
+                       "path": format!("https://w.wallhaven.cc/full/{id}/wallhaven-{id}.png"),
+                       "thumbs": {"small": format!("https://th.wallhaven.cc/small/{id}.jpg")}})
+            };
+            let ids = if pagina == 1 {
+                ["aaa111", "bbb222"]
+            } else {
+                ["ccc333", "ddd444"]
+            };
+            let respuesta = json!({"data": [fondo(ids[0]), fondo(ids[1])],
+                "meta": {"current_page": pagina, "last_page": 2, "total": 4}});
+            return Ok(respuesta.to_string().into_bytes());
+        }
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        png.extend_from_slice(&[0; 16]);
+        Ok(png)
+    }
+}
+
 #[test]
 fn interfaz() {
     i_slint_backend_testing::init_integration_test_with_mock_time();
+    seccion_wallhaven();
     recorrido_por_la_ventana();
     ajustes_de_un_fondo();
     selector_con_teclado();
     en_ingles();
+}
+
+/// La sección «Wallhaven»: abrirla trae los populares, «Más» la página siguiente y «Agregar» deja
+/// el fondo en la biblioteca con la etiqueta «Wallhaven», sin temporales en la caché.
+fn seccion_wallhaven() {
+    let e = Entorno::nuevo();
+    let red = Arc::new(RedFalsa::default());
+    let (ui, _temporizador) = montar(Opciones {
+        rutas: e.rutas.clone(),
+        shell: e.shell(),
+        miniaturas: false,
+        sistema: Rc::new(SistemaFalso::default()),
+        atajos: Rc::new(AtajosFalsos::default()),
+        bloqueo: Arc::new(BloqueoFalso::default()),
+        red: red.clone(),
+    })
+    .unwrap();
+    ui.window().set_size(slint::LogicalSize::new(1180.0, 760.0));
+    ui.show().unwrap();
+    // Abrir la ventana no se conecta a nada.
+    assert!(red.0.lock().unwrap().is_empty());
+
+    ElementHandle::find_by_accessible_label(&ui, "Wallhaven")
+        .next()
+        .unwrap()
+        .invoke_accessible_default_action();
+    assert_eq!(ui.get_vista(), -4);
+    let ids = |ui: &Ventana| -> Vec<String> {
+        ui.get_wallhaven_tarjetas()
+            .iter()
+            .map(|t| t.id.to_string())
+            .collect()
+    };
+    assert_eq!(ids(&ui), ["aaa111", "bbb222"]);
+    assert!(red.0.lock().unwrap()[0].contains("purity=100&sorting=toplist"));
+    assert!(ui.get_wallhaven_hay_mas());
+    assert_eq!(ui.get_wallhaven_estado(), "2 de 4 fondos");
+
+    ui.invoke_mas_wallhaven();
+    assert_eq!(ids(&ui), ["aaa111", "bbb222", "ccc333", "ddd444"]);
+    assert!(!ui.get_wallhaven_hay_mas());
+
+    // Buscar de nuevo empieza de cero, con el texto y el orden.
+    ui.invoke_buscar_wallhaven("ciudad noche".into(), 1);
+    assert_eq!(ids(&ui), ["aaa111", "bbb222"]);
+    assert!(
+        red.0
+            .lock()
+            .unwrap()
+            .last()
+            .unwrap()
+            .ends_with("sorting=date_added&page=1&q=ciudad%20noche")
+    );
+
+    ui.invoke_agregar_wallhaven("bbb222".into());
+    assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
+    let agregado = ui
+        .get_wallhaven_tarjetas()
+        .iter()
+        .find(|t| t.id == "bbb222")
+        .unwrap();
+    assert!(agregado.agregado && !agregado.bajando);
+    let carpeta = e
+        .rutas
+        .fondos_agregados()
+        .join("wallux-wallhaven-bbb222-1920x1080");
+    let proyecto = std::fs::read_to_string(carpeta.join("project.json")).unwrap();
+    assert!(
+        proyecto.contains("Wallhaven bbb222 (1920x1080)"),
+        "{proyecto}"
+    );
+    assert!(proyecto.contains("\"Wallhaven\""), "{proyecto}");
+    let temporales = std::fs::read_dir(e.rutas.cache_wallhaven())
+        .unwrap()
+        .count();
+    assert_eq!(temporales, 0);
+
+    // Volver a la biblioteca: el fondo está ahí.
+    ui.invoke_abrir_vista(-1);
+    assert_eq!(ui.get_vista(), -1);
+    assert!(titulos(&ui).contains(&"Wallhaven bbb222 (1920x1080)".to_owned()));
+    ui.hide().unwrap();
 }
 
 /// Con el sistema en inglés, la ventana sale en inglés: lo de Slint y lo que pone Rust.
@@ -233,6 +347,7 @@ fn en_ingles() {
         sistema: Rc::new(SistemaFalso::default()),
         atajos: Rc::new(AtajosFalsos::default()),
         bloqueo: bloqueo.clone(),
+        red: Arc::new(RedFalsa::default()),
     })
     .unwrap();
     ui.window().set_size(slint::LogicalSize::new(1180.0, 760.0));
@@ -276,6 +391,7 @@ fn ajustes_de_un_fondo() {
         sistema: Rc::new(SistemaFalso::default()),
         atajos: Rc::new(AtajosFalsos::default()),
         bloqueo: bloqueo.clone(),
+        red: Arc::new(RedFalsa::default()),
     })
     .unwrap();
     ui.window().set_size(slint::LogicalSize::new(1180.0, 760.0));
@@ -340,6 +456,7 @@ fn recorrido_por_la_ventana() {
         sistema: sistema.clone(),
         atajos: Rc::new(AtajosFalsos(std::cell::RefCell::new(vec![234_881_111]))),
         bloqueo: bloqueo.clone(),
+        red: Arc::new(RedFalsa::default()),
     })
     .unwrap();
     ui.window().set_size(slint::LogicalSize::new(1180.0, 760.0));

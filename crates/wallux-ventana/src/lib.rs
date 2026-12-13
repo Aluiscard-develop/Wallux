@@ -3,6 +3,7 @@
 
 mod ajustes;
 mod color;
+mod en_linea;
 pub mod idioma;
 mod miniaturas;
 mod selector;
@@ -39,7 +40,9 @@ use crate::idioma::{tr, trf};
 mod interfaz {
     slint::include_modules!();
 }
-pub use interfaz::{Carta, ItemPantalla, ItemPlaylist, ItemPropiedad, Selector, Tarjeta, Ventana};
+pub use interfaz::{
+    Carta, ItemPantalla, ItemPlaylist, ItemPropiedad, Selector, Tarjeta, TarjetaWallhaven, Ventana,
+};
 
 /// Si la ventana se abrió con un renderizador que deja ver lo de detrás. El de software (el de
 /// siempre, el que menos memoria usa) pinta en un búfer sin alfa en Wayland, así que con él la
@@ -80,10 +83,23 @@ pub struct Opciones {
     pub atajos: Rc<dyn GlobalAccel>,
     /// Pantalla de bloqueo (las pruebas pasan un doble).
     pub bloqueo: Bloqueos,
+    /// Acceso a internet para la sección «Wallhaven» (`wallhaven::Curl`; las pruebas pasan un
+    /// doble). Solo se usa al buscar o agregar ahí.
+    pub red: std::sync::Arc<dyn wallhaven::Red>,
+}
+
+/// Qué ocupa el centro de la ventana (los ajustes de un fondo van aparte: `App::ajustes_de`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Seccion {
+    /// La biblioteca o una playlist (`App::vista`).
+    Contenido,
+    Pantallas,
+    Wallhaven,
 }
 
 struct App {
     /// Copia de `Opciones::miniaturas`, para los fondos que se agregan con la ventana abierta.
+    /// También dice si Wallhaven trabaja en hilos (sí) o en el momento (pruebas).
     generar_miniaturas: bool,
     rutas: Rutas,
     shell: Fabrica,
@@ -93,8 +109,9 @@ struct App {
     pantallas: Vec<i32>,
     filtro: Filtro,
     vista: Option<usize>,
-    /// La sección «Pantallas» está abierta (en vez de la biblioteca o una playlist).
-    en_pantallas: bool,
+    /// Sección abierta fuera de la biblioteca y las playlists.
+    seccion: Seccion,
+    en_linea: en_linea::EnLinea,
     /// Fondo cuyos ajustes están abiertos (sección «Ajustes»).
     ajustes_de: Option<String>,
     /// Vistas previas a tamaño medio para la sección «Pantallas».
@@ -166,6 +183,7 @@ impl App {
         sistema: Rc<dyn Sistema>,
         atajos: Rc<dyn GlobalAccel>,
         bloqueo: Bloqueos,
+        red: std::sync::Arc<dyn wallhaven::Red>,
     ) -> Self {
         let mut app = Self {
             generar_miniaturas: false,
@@ -177,7 +195,8 @@ impl App {
             pantallas: Vec::new(),
             filtro: Filtro::default(),
             vista: None,
-            en_pantallas: false,
+            seccion: Seccion::Contenido,
+            en_linea: en_linea::EnLinea::nueva(red),
             ajustes_de: None,
             previas: HashMap::new(),
             pantalla: None,
@@ -296,8 +315,10 @@ impl App {
         let vista = self.vista.and_then(|i| self.playlists.get(i));
         ui.set_vista(if self.ajustes_de.is_some() {
             -3
-        } else if self.en_pantallas {
+        } else if self.seccion == Seccion::Pantallas {
             -2
+        } else if self.seccion == Seccion::Wallhaven {
+            -4
         } else {
             vista.map_or(-1, |_| i32::try_from(self.vista.unwrap_or(0)).unwrap_or(-1))
         });
@@ -700,7 +721,7 @@ fn conectar_pantallas(ui: &Ventana) {
     let c = con_ui(ui);
     ui.on_abrir_pantallas(move || {
         c(&|ui, app| {
-            app.en_pantallas = true;
+            app.seccion = Seccion::Pantallas;
             app.ajustes_de = None;
             ui.set_vista(-2);
             ui.set_mensaje("".into());
@@ -785,6 +806,7 @@ fn conectar(ui: &Ventana) {
     conectar_desinstalar(ui);
     conectar_agregar(ui);
     conectar_pantallas(ui);
+    en_linea::conectar(ui);
     ajustes::conectar_ajustes(ui);
 }
 
@@ -804,7 +826,7 @@ fn conectar_agregar(ui: &Ventana) {
                 let _ = cliente::pedir(&app.rutas.socket(), Peticion::Recargar);
                 app.recargar_biblioteca();
                 app.vista = None;
-                app.en_pantallas = false;
+                app.seccion = Seccion::Contenido;
                 app.ajustes_de = None;
                 ui.set_seleccion(fondo.id.as_str().into());
                 app.pintar(ui);
@@ -902,7 +924,7 @@ fn conectar_filtros(ui: &Ventana) {
     ui.on_abrir_vista(move |i| {
         c(&|ui, app| {
             app.vista = usize::try_from(i).ok();
-            app.en_pantallas = false;
+            app.seccion = Seccion::Contenido;
             app.ajustes_de = None;
             ui.set_mensaje("".into());
             app.pintar(ui);
@@ -1146,6 +1168,17 @@ fn que_suena(estado: &EstadoRotador) -> (Option<String>, Vec<String>) {
 
 /// Crea la ventana con sus datos y callbacks. El temporizador devuelto refresca el estado del
 /// rotador; hay que mantenerlo vivo mientras la ventana esté abierta.
+/// Transparencia guardada (compartida con el selector) y la opacidad que se puede mostrar.
+fn pintar_apariencia(ui: &Ventana, rutas: &Rutas) {
+    let apariencia = nucleo::selector::Preferencias::leer(&rutas.selector()).unwrap_or_default();
+    ui.set_transparencia(i32::from(
+        apariencia
+            .transparencia
+            .min(nucleo::selector::MAX_TRANSPARENCIA),
+    ));
+    ui.set_opacidad(opacidad_visible(&apariencia));
+}
+
 pub fn montar(opciones: Opciones) -> Result<(Ventana, slint::Timer), slint::PlatformError> {
     let Opciones {
         rutas,
@@ -1154,10 +1187,11 @@ pub fn montar(opciones: Opciones) -> Result<(Ventana, slint::Timer), slint::Plat
         sistema,
         atajos,
         bloqueo,
+        red,
     } = opciones;
     let ui = Ventana::new()?;
     idioma::aplicar_a_slint();
-    let mut app = App::nueva(rutas.clone(), shell.clone(), sistema, atajos, bloqueo);
+    let mut app = App::nueva(rutas.clone(), shell.clone(), sistema, atajos, bloqueo, red);
     app.generar_miniaturas = con_miniaturas;
     let aviso = app.recargar_playlists();
     app.consultar();
@@ -1197,13 +1231,7 @@ pub fn montar(opciones: Opciones) -> Result<(Ventana, slint::Timer), slint::Plat
     );
     ui.set_etiquetas(ModelRc::new(VecModel::from(etiquetas)));
     ui.set_tarjetas(ModelRc::from(app.tarjetas.clone()));
-    let apariencia = nucleo::selector::Preferencias::leer(&rutas.selector()).unwrap_or_default();
-    ui.set_transparencia(i32::from(
-        apariencia
-            .transparencia
-            .min(nucleo::selector::MAX_TRANSPARENCIA),
-    ));
-    ui.set_opacidad(opacidad_visible(&apariencia));
+    pintar_apariencia(&ui, &rutas);
     app.pintar(&ui);
     if let Some(aviso) = aviso {
         mostrar(&ui, Err(Error::usuario(aviso)));

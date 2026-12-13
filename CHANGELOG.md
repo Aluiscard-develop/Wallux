@@ -19,6 +19,9 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 - **Cada pantalla con su fondo al bloquear y al iniciar sesión**: `wallux bloqueo --por-pantalla`
   y `wallux inicio --instalar` (tema «wallux» de SDDM) ponen en cada pantalla el último fondo que
   tuvo y lo siguen al cambiar.
+- **Wallhaven** en la ventana: busca fondos en wallhaven.cc (populares, recientes, relevancia o al
+  azar, solo aptos para todo público) y agrégalos a tu biblioteca con un clic. La ventana se conecta
+  a internet solo al buscar o agregar ahí, con `curl`; el rotador no cambia.
 
 ### English
 
@@ -35,6 +38,9 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 - **Each screen with its own wallpaper on the lock and login screens**: `wallux bloqueo
   --por-pantalla` and `wallux inicio --instalar` (the «wallux» SDDM theme) give each screen the
   last wallpaper it had and follow it when it changes.
+- **Wallhaven** in the window: search wallhaven.cc (popular, latest, relevance or random, safe for
+  work only) and add wallpapers to your library in one click. The window goes online only when you
+  search or add there, through `curl`; the rotator is unchanged.
 
 ## [0.3.0] — sin publicar / unreleased
 
