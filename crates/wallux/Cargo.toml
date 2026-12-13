@@ -19,6 +19,8 @@ nucleo.workspace = true
 kde.workspace = true
 serde_json.workspace = true
 lexopt = "0.3.2"
+# Hora local para las reglas (lee la zona de /etc/localtime sin código inseguro).
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 
 [lints]
 workspace = true

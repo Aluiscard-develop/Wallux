@@ -8,6 +8,7 @@ pub mod idioma;
 mod medidas;
 mod miniaturas;
 mod perfiles;
+mod reglas;
 mod selector;
 pub mod tema;
 mod vigilar;
@@ -44,8 +45,8 @@ mod interfaz {
     slint::include_modules!();
 }
 pub use interfaz::{
-    Carta, Etiqueta, ItemPantalla, ItemPerfil, ItemPlaylist, ItemPropiedad, Selector, Tarjeta,
-    TarjetaWallhaven, Ventana,
+    Carta, Etiqueta, ItemPantalla, ItemPerfil, ItemPlaylist, ItemPropiedad, ItemRegla, Selector,
+    Tarjeta, TarjetaWallhaven, Ventana,
 };
 
 /// Si la ventana se abrió con un renderizador que deja ver lo de detrás. El de software (el de
@@ -880,6 +881,34 @@ fn conectar_perfiles(ui: &Ventana) {
         });
     });
     let c = con_ui(ui);
+    ui.on_crear_regla(move |nombre, cuando, hacer| {
+        c(&|ui, app| {
+            mostrar(ui, reglas::crear(&app.rutas, &nombre, &cuando, &hacer));
+            reglas::pintar(ui, &app.rutas);
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_activar_regla(move |nombre, si| {
+        c(&|ui, app| {
+            mostrar(ui, reglas::activar(&app.rutas, &nombre, si));
+            reglas::pintar(ui, &app.rutas);
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_borrar_regla(move |nombre| {
+        c(&|ui, app| {
+            mostrar(ui, reglas::borrar(&app.rutas, &nombre));
+            reglas::pintar(ui, &app.rutas);
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_guardar_lugar(move |texto| {
+        c(&|ui, app| {
+            mostrar(ui, reglas::lugar(&app.rutas, &texto));
+            reglas::pintar(ui, &app.rutas);
+        });
+    });
+    let c = con_ui(ui);
     ui.on_cambiar_insignias(move |si| {
         c(&|ui, app| {
             mostrar(ui, perfiles::insignias(&app.rutas, si));
@@ -1293,6 +1322,7 @@ fn pintar_apariencia(ui: &Ventana, rutas: &Rutas) {
     ));
     ui.set_opacidad(opacidad_visible(&apariencia));
     perfiles::pintar(ui, rutas);
+    reglas::pintar(ui, rutas);
 }
 
 pub fn montar(opciones: Opciones) -> Result<(Ventana, slint::Timer), slint::PlatformError> {

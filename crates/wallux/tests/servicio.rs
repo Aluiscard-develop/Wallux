@@ -871,3 +871,67 @@ fn bloqueo_e_inicio_llevan_el_ultimo_fondo_de_cada_pantalla() {
         "el vídeo sin vista previa no puede ir al inicio"
     );
 }
+
+#[test]
+fn las_reglas_actuan_al_empezar_a_cumplirse() {
+    use nucleo::reglas::Contexto;
+    let e = Entorno::nuevo();
+    std::fs::create_dir_all(&e.rutas.config).unwrap();
+    std::fs::write(
+        e.rutas.reglas(),
+        r#"
+[[regla]]
+nombre = "Noche"
+cuando = "hora:20:00-06:00"
+hacer = "playlist:Noche"
+
+[[regla]]
+nombre = "Dos pantallas de día"
+cuando = ["pantallas:2 hora:06:00-20:00"]
+hacer = "fondo:333"
+
+[[regla]]
+nombre = "Apagada"
+activa = false
+cuando = "hora:0-24"
+hacer = "detener"
+"#,
+    )
+    .unwrap();
+    let mut s = e.servicio();
+    let necesita = s.necesita_reglas().unwrap();
+    assert!(necesita.pantallas && !necesita.bateria);
+    let a_las = |hhmm: u16| Contexto {
+        minuto: hhmm / 100 * 60 + hhmm % 100,
+        enchufado: true,
+        ..Contexto::default()
+    };
+    // Entra «Noche»: suena su playlist.
+    assert_eq!(s.aplicar_reglas(a_las(2130), 100).unwrap(), ["Noche"]);
+    let estado = s.atender(Peticion::Estado, 100).unwrap();
+    assert_eq!(estado.reproduccion.unwrap().nombre, "Noche");
+    assert_eq!(e.plasma.clave(500, "workshop"), "111");
+    // Sigue cumpliéndose: no se repite (lo que haga la persona a mano se respeta).
+    s.atender(Peticion::Siguiente, 200).unwrap();
+    assert!(s.aplicar_reglas(a_las(2131), 200).unwrap().is_empty());
+    assert_eq!(e.plasma.clave(500, "workshop"), "222");
+    // De día, con dos pantallas: pone el fondo y para la playlist.
+    assert_eq!(
+        s.aplicar_reglas(a_las(700), 300).unwrap(),
+        ["Dos pantallas de día"]
+    );
+    assert_eq!(e.plasma.clave(500, "workshop"), "333");
+    assert!(
+        s.atender(Peticion::Estado, 300)
+            .unwrap()
+            .reproduccion
+            .is_none()
+    );
+    // Un rotador nuevo con la playlist ya sonando no la vuelve a empezar.
+    s.atender(reproducir("Noche"), 400).unwrap();
+    let antes = e.plasma.clave(500, "workshop");
+    let mut otro = e.servicio();
+    otro.reanudar(500).unwrap();
+    assert_eq!(otro.aplicar_reglas(a_las(2300), 500).unwrap(), ["Noche"]);
+    assert_eq!(e.plasma.clave(500, "workshop"), antes);
+}

@@ -5230,6 +5230,7 @@ dependencies = [
 name = "wallux"
 version = "0.3.0"
 dependencies = [
+ "chrono",
  "kde",
  "lexopt",
  "nucleo",

@@ -63,6 +63,16 @@ Playlists propias:
   wallux propia ajustar <nombre> [--intervalo MIN] [--orden aleatorio|secuencial]
                  [--pantalla N|todas|extendida]  dónde sale si no se dice otra cosa
 
+Reglas (el rotador las mira cada minuto y actúa al empezar a cumplirse una):
+  wallux reglas                            las reglas, cuál manda ahora y el sol de hoy
+  wallux reglas crear <nombre> --cuando «condición» --hacer «acción» [--pantalla N]
+                 condición: hora:20-6  dia:lun-vie  fecha:12-01..12-31  sol:noche
+                            bateria:<20  enchufado:no  pantallas:>=2  (espacio = y, a|b = o,
+                            -x = no; repetir --cuando = cualquiera de ellas)
+                 acción: playlist:<nombre>  fondo:<id>  azar  detener
+  wallux reglas borrar|activar|desactivar <nombre>
+  wallux reglas lugar <latitud> <longitud> para sol:… (--quitar lo borra)
+
 Selector:
   wallux atajo                             muestra el atajo que abre el selector
   wallux atajo <teclas>                    lo cambia, p. ej. «Meta+F9» o «Ctrl+Alt+Mayús+W»
@@ -290,6 +300,7 @@ fn ejecutar() -> Resultado<()> {
         "intervalo" => intervalo(&rutas, &mut args),
         "atajo" => atajo(&mut args),
         "propia" => propia(&rutas, &mut args),
+        "reglas" => wallux::reglas_cli::ejecutar(&rutas, &mut args),
         "rotador" => sin_argumentos(&mut args, || {
             let escucha = rotador::abrir_socket(&rutas.socket())?;
             eprintln!("wallux rotador escuchando en {}", rutas.socket().display());

@@ -11,7 +11,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, SystemTime};
 
 use kde::Shell;
-use nucleo::protocolo::{Mensaje, Respuesta};
+use nucleo::protocolo::{Mensaje, Peticion, Respuesta};
 use nucleo::{Error, Resultado};
 
 use crate::{Servicio, segundos_monotonos};
@@ -80,6 +80,33 @@ fn escuchar(escucha: &UnixListener, pedidos: &Sender<Pedido>) {
     }
 }
 
+/// Minuto de reloj (cambia una vez por minuto; las reglas se miran al cambiar).
+fn minuto_de_reloj() -> u64 {
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() / 60)
+}
+
+/// Mira las reglas si cambió el minuto (o si `forzar`, tras recargar). Sin reglas no lee nada.
+fn reglas<S: Shell>(servicio: &mut Servicio<S>, visto: &mut u64, forzar: bool) {
+    let minuto = minuto_de_reloj();
+    if minuto == *visto && !forzar {
+        return;
+    }
+    *visto = minuto;
+    let Some(necesita) = servicio.necesita_reglas() else {
+        return;
+    };
+    match servicio.aplicar_reglas(crate::sensores::contexto(necesita), segundos_monotonos()) {
+        Ok(hechas) => {
+            for nombre in hechas {
+                eprintln!("regla «{nombre}»: hecha");
+            }
+        }
+        Err(e) => eprintln!("{e} (se reintenta en 1 min)"),
+    }
+}
+
 fn modificado(ruta: &PathBuf) -> Option<SystemTime> {
     std::fs::metadata(ruta).and_then(|m| m.modified()).ok()
 }
@@ -102,14 +129,18 @@ pub fn ejecutar<S: Shell>(mut servicio: Servicio<S>, escucha: UnixListener) -> R
     let appletsrc = servicio.rutas().appletsrc();
     let mut visto = modificado(&appletsrc);
     let _ = servicio.comprobar_externo();
+    let mut minuto_reglas = 0;
+    reglas(&mut servicio, &mut minuto_reglas, true);
 
     loop {
         let ahora = segundos_monotonos();
         let espera = servicio.espera(ahora).unwrap_or(u64::MAX).min(VIGILANCIA_S);
         match pedidos.recv_timeout(Duration::from_secs(espera.max(1))) {
             Ok((mensaje, responder)) => {
+                let recarga = matches!(mensaje.peticion, Peticion::Recargar);
                 let resultado = servicio.atender(mensaje.peticion, segundos_monotonos());
                 let _ = responder.send(Respuesta::desde(mensaje.id, resultado));
+                reglas(&mut servicio, &mut minuto_reglas, recarga);
                 for aviso in servicio.tomar_avisos() {
                     eprintln!("aviso: {aviso}");
                 }
@@ -119,6 +150,7 @@ pub fn ejecutar<S: Shell>(mut servicio: Servicio<S>, escucha: UnixListener) -> R
                 if let Err(e) = servicio.tick(segundos_monotonos()) {
                     eprintln!("no se pudo cambiar el fondo (se reintenta en 1 min): {e}");
                 }
+                reglas(&mut servicio, &mut minuto_reglas, false);
                 let ahora_mod = modificado(&appletsrc);
                 if ahora_mod != visto {
                     visto = ahora_mod;

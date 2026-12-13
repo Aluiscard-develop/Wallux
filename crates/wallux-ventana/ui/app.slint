@@ -248,6 +248,14 @@ component TarjetaPantalla inherits Rectangle {
 }
 
 // Un perfil de biblioteca en Ajustes: su nombre y qué esconde.
+export struct ItemRegla {
+    nombre: string,
+    resumen: string,
+    activa: bool,
+    // Se cumple ahora y manda.
+    ahora: bool,
+}
+
 export struct ItemPerfil {
     nombre: string,
     resumen: string,
@@ -579,6 +587,14 @@ export component Ventana inherits Window {
     callback crear-perfil(string /* nombre */, bool, bool, bool, bool /* carpetas */, string /* etiquetas */);
     callback borrar-perfil(string);
     callback cambiar-insignias(bool);
+    // Reglas de automatización (las mira el rotador cada minuto).
+    in property <[ItemRegla]> reglas;
+    in property <string> reglas-lugar;
+    in property <string> reglas-estado;
+    callback crear-regla(string /* nombre */, string /* cuando */, string /* hacer */);
+    callback activar-regla(string, bool);
+    callback borrar-regla(string);
+    callback guardar-lugar(string);
 
     callback buscar(string);
     callback filtrar-tipo(int);
@@ -981,6 +997,94 @@ export component Ventana inherits Window {
                             }
                         }
                         Rectangle { horizontal-stretch: 1; }
+                    }
+
+                    TituloGrupo { text: @tr("Reglas"); }
+                    Apoyo {
+                        text: @tr("Cuando se cumple una regla, el rotador hace su acción una vez (lo que cambies a mano después se respeta). Condiciones: hora:20-6, dia:lun-vie, fecha:12-24, sol:noche, bateria:<20, enchufado:no, pantallas:>=2; espacio = y, a|b = o, -x = no, «;» = otra opción. Acciones: playlist:Nombre, fondo:id, azar, detener.");
+                    }
+                    for r in root.reglas: HorizontalLayout {
+                        spacing: 8px;
+                        Switch {
+                            checked: r.activa;
+                            accessible-label: @tr("Regla activa") + " " + r.nombre;
+                            toggled => { root.activar-regla(r.nombre, self.checked); }
+                        }
+                        Text {
+                            text: (r.ahora ? "● " : "") + r.nombre;
+                            width: root.etiqueta-ajuste - 50px;
+                            vertical-alignment: center;
+                            font-weight: 600;
+                            overflow: elide;
+                            color: Palette.foreground;
+                        }
+                        Text {
+                            text: r.resumen;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                            color: Palette.foreground.transparentize(0.3);
+                        }
+                        Button {
+                            text: @tr("Borrar");
+                            accessible-label: @tr("Borrar regla") + " " + r.nombre;
+                            clicked => { root.borrar-regla(r.nombre); }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        nombre-regla := LineEdit {
+                            width: root.etiqueta-ajuste;
+                            placeholder-text: @tr("Nombre de la regla");
+                            accessible-label: @tr("Nombre de la regla");
+                        }
+                        cuando-regla := LineEdit {
+                            horizontal-stretch: 2;
+                            placeholder-text: @tr("Cuando: hora:20-6");
+                            accessible-label: @tr("Condición de la regla");
+                        }
+                        hacer-regla := LineEdit {
+                            horizontal-stretch: 1;
+                            placeholder-text: @tr("Hacer: playlist:Noche");
+                            accessible-label: @tr("Acción de la regla");
+                        }
+                        Button {
+                            text: @tr("Crear regla");
+                            enabled: nombre-regla.text != "" && cuando-regla.text != "" && hacer-regla.text != "";
+                            clicked => {
+                                root.crear-regla(nombre-regla.text, cuando-regla.text, hacer-regla.text);
+                                nombre-regla.text = "";
+                                cuando-regla.text = "";
+                                hacer-regla.text = "";
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: @tr("Lugar (para sol:)");
+                            width: root.etiqueta-ajuste;
+                            vertical-alignment: center;
+                            color: Palette.foreground;
+                        }
+                        lugar := LineEdit {
+                            width: 220px;
+                            text: root.reglas-lugar;
+                            placeholder-text: "9.93, -84.08";
+                            accessible-label: @tr("Latitud y longitud");
+                            accepted(t) => { root.guardar-lugar(t); }
+                        }
+                        Button {
+                            text: @tr("Guardar");
+                            clicked => { root.guardar-lugar(lugar.text); }
+                        }
+                        Text {
+                            text: root.reglas-estado;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                            color: Palette.foreground.transparentize(0.3);
+                        }
                     }
 
                     TituloGrupo {

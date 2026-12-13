@@ -470,3 +470,39 @@ msgstr "Playlist filter"
 
 msgid "Aplicar filtro"
 msgstr "Apply filter"
+
+msgid "Reglas"
+msgstr "Rules"
+
+msgid "Cuando se cumple una regla, el rotador hace su acción una vez (lo que cambies a mano después se respeta). Condiciones: hora:20-6, dia:lun-vie, fecha:12-24, sol:noche, bateria:<20, enchufado:no, pantallas:>=2; espacio = y, a|b = o, -x = no, «;» = otra opción. Acciones: playlist:Nombre, fondo:id, azar, detener."
+msgstr "When a rule starts to match, the rotator does its action once (what you change by hand afterwards is kept). Conditions: time:20-6, day:mon-fri, date:12-24, sun:night, battery:<20, plugged:no, screens:>=2; space = and, a|b = or, -x = not, «;» = another option. Actions: playlist:Name, wallpaper:id, random, stop."
+
+msgid "Regla activa"
+msgstr "Rule on"
+
+msgid "Borrar regla"
+msgstr "Delete rule"
+
+msgid "Nombre de la regla"
+msgstr "Rule name"
+
+msgid "Cuando: hora:20-6"
+msgstr "When: time:20-6"
+
+msgid "Condición de la regla"
+msgstr "Rule condition"
+
+msgid "Hacer: playlist:Noche"
+msgstr "Do: playlist:Night"
+
+msgid "Acción de la regla"
+msgstr "Rule action"
+
+msgid "Crear regla"
+msgstr "Create rule"
+
+msgid "Lugar (para sol:)"
+msgstr "Location (for sun:)"
+
+msgid "Latitud y longitud"
+msgstr "Latitude and longitude"

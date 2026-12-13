@@ -7,6 +7,12 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### Español
 
+- **Reglas** (como las de skwd-wall): «cuando pase esto, haz aquello». Condiciones de hora, días,
+  fechas, sol (amanecer, día, atardecer, noche; con tu latitud y longitud), batería, enchufado y
+  número de pantallas, combinables con y / o / no; acciones: poner una playlist, un fondo, uno al
+  azar o detener, en todas las pantallas o en una. El rotador las mira cada minuto y actúa solo al
+  empezar a cumplirse, así que lo que cambies a mano se respeta. En Ajustes («Reglas») o con
+  `wallux reglas`.
 - **Playlists filtradas**: una playlist propia puede llenarse sola con los fondos que pasan un
   filtro (el mismo texto que la búsqueda del selector, p. ej. `color:azul forma:ancha -anime`) y
   se actualiza al instalar o borrar fondos. En la ventana («Llenar sola con») o con
@@ -50,6 +56,12 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### English
 
+- **Rules** (like skwd-wall's): «when this happens, do that». Conditions on time, weekdays, dates,
+  the sun (sunrise, day, sunset, night; from your latitude and longitude), battery, plugged in and
+  number of screens, combined with and / or / not; actions: play a playlist, set a wallpaper, a
+  random one or stop, on every screen or one. The rotator checks them every minute and acts only
+  when a rule starts to match, so manual changes are kept. In Settings («Rules») or with
+  `wallux reglas`.
 - **Filtered playlists**: an own playlist can fill itself with the wallpapers that pass a filter
   (the same text as the picker search, e.g. `color:blue shape:wide -anime`) and follows installs
   and removals. In the window («Fill itself with») or with

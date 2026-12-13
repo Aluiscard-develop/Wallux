@@ -90,6 +90,11 @@ impl Rutas {
         self.config.join("etiquetas.toml")
     }
 
+    /// Reglas de automatización (`nucleo::reglas`).
+    pub fn reglas(&self) -> PathBuf {
+        self.config.join("reglas.toml")
+    }
+
     pub fn playlists_propias(&self) -> PathBuf {
         self.config.join("playlists.toml")
     }

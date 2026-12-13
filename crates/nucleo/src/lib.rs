@@ -15,6 +15,7 @@ pub mod inicio;
 pub mod metadatos;
 pub mod propias;
 pub mod protocolo;
+pub mod reglas;
 pub mod reproductor;
 pub mod rutas;
 pub mod selector;

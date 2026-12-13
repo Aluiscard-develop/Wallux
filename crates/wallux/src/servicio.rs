@@ -9,6 +9,7 @@ use nucleo::bloqueo::Pantalla;
 use nucleo::estado::{CambioPantalla, Estado, Reproduccion};
 use nucleo::propias::{self, Origen, Playlist, Propias};
 use nucleo::protocolo::{EstadoRotador, FondoActual, InfoReproduccion, Peticion};
+use nucleo::reglas::{self, Accion, Contexto, Leida, Necesita, Reglas};
 use nucleo::reproductor::{Azar, Posicion, Reproductor};
 use nucleo::rutas::Rutas;
 use nucleo::we::{self, Biblioteca, Fondo};
@@ -46,6 +47,12 @@ pub struct Servicio<S: Shell> {
     bloqueo: Box<dyn kde::bloqueo::Bloqueo + Send>,
     /// Carpeta que lee el tema de SDDM (`nucleo::inicio`); si no existe, el inicio no es nuestro.
     inicio: PathBuf,
+    /// `reglas.toml` (para el lugar del sol) y sus reglas activas ya leídas.
+    reglas: Reglas,
+    leidas: Vec<Leida>,
+    /// Las reglas que mandan ahora, por pantalla: su acción ya se hizo y no se repite hasta que
+    /// dejen de cumplirse y vuelvan.
+    en_regla: Vec<(Option<i32>, String)>,
 }
 
 impl<S: Shell> Servicio<S> {
@@ -63,6 +70,9 @@ impl<S: Shell> Servicio<S> {
             avisos: aviso.map(|e| e.to_string()).into_iter().collect(),
             bloqueo: Box::new(kde::bloqueo::BloqueoKde),
             inicio: PathBuf::from(nucleo::inicio::CARPETA),
+            reglas: Reglas::default(),
+            leidas: Vec::new(),
+            en_regla: Vec::new(),
         };
         servicio.recargar();
         servicio
@@ -171,6 +181,121 @@ impl<S: Shell> Servicio<S> {
         });
         self.playlists = propias::todas(&de_we, &mias);
         resolver_filtros(&mut self.playlists, &self.biblioteca, &self.rutas);
+        let (archivo, leidas) = match Reglas::leer(&self.rutas.reglas()).and_then(|r| {
+            let leidas = r.leidas()?;
+            Ok((r, leidas))
+        }) {
+            Ok(r) => r,
+            Err(e) => {
+                self.avisos.push(e.to_string());
+                (Reglas::default(), Vec::new())
+            }
+        };
+        self.reglas = archivo;
+        self.leidas = leidas;
+    }
+
+    /// Qué sensores piden las reglas (`None`: no hay reglas y no hace falta mirar nada).
+    pub fn necesita_reglas(&self) -> Option<Necesita> {
+        (!self.leidas.is_empty()).then(|| reglas::necesita(&self.leidas))
+    }
+
+    /// Mira las reglas con lo que se sabe ahora (`contexto`; las pantallas las cuenta el
+    /// servicio si hacen falta) y hace la acción de las que acaban de empezar a cumplirse.
+    /// Devuelve sus nombres.
+    pub fn aplicar_reglas(&mut self, mut contexto: Contexto, ahora: u64) -> Resultado<Vec<String>> {
+        let Some(necesita) = self.necesita_reglas() else {
+            self.en_regla.clear();
+            return Ok(Vec::new());
+        };
+        if necesita.pantallas {
+            let mut pantallas: Vec<i32> = self
+                .plasma
+                .escritorios()?
+                .iter()
+                .map(|e| e.pantalla)
+                .collect();
+            pantallas.sort_unstable();
+            pantallas.dedup();
+            contexto.pantallas = u32::try_from(pantallas.len()).unwrap_or(0);
+        }
+        let sol = self.reglas.sol(&contexto);
+        let elegidas: Vec<Leida> = reglas::elegir(&self.leidas, &contexto, sol)
+            .into_iter()
+            .cloned()
+            .collect();
+        let antes = std::mem::replace(
+            &mut self.en_regla,
+            elegidas
+                .iter()
+                .map(|r| (r.pantalla, r.nombre.clone()))
+                .collect(),
+        );
+        let mut hechas = Vec::new();
+        let mut resultado = Ok(());
+        for r in elegidas {
+            if antes.contains(&(r.pantalla, r.nombre.clone())) {
+                continue;
+            }
+            match self.accion_de_regla(&r.accion, r.pantalla, ahora) {
+                Ok(()) => hechas.push(r.nombre),
+                Err(e) => {
+                    // Se reintenta en la próxima vuelta.
+                    self.en_regla
+                        .retain(|(p, n)| !(*p == r.pantalla && *n == r.nombre));
+                    resultado = Err(Error::usuario(format!("regla «{}»: {e}", r.nombre)));
+                }
+            }
+        }
+        resultado.map(|()| hechas)
+    }
+
+    fn accion_de_regla(
+        &mut self,
+        accion: &Accion,
+        pantalla: Option<i32>,
+        ahora: u64,
+    ) -> Resultado<()> {
+        match accion {
+            Accion::Playlist(nombre) => {
+                // Si ya suena ahí (por ejemplo al reiniciar el rotador), no se cambia el fondo.
+                let suena = self
+                    .en_curso
+                    .iter()
+                    .any(|e| e.playlist.nombre == *nombre && e.pantalla == pantalla);
+                if suena {
+                    return Ok(());
+                }
+                self.reproducir(nombre, None, pantalla, ahora)
+            }
+            Accion::Fondo(id) => {
+                if pantalla.is_none() && self.ultimo.as_deref() == Some(id) {
+                    return Ok(());
+                }
+                self.detener_en(pantalla)?;
+                self.poner(id, pantalla, ahora)
+            }
+            Accion::Azar => {
+                let fondos = self.biblioteca.fondos();
+                if fondos.is_empty() {
+                    return Err(Error::usuario("no hay fondos instalados"));
+                }
+                let id = fondos[self.azar.indice(fondos.len())].id.clone();
+                self.detener_en(pantalla)?;
+                self.poner(&id, pantalla, ahora)
+            }
+            Accion::Detener => self.detener_en(pantalla),
+        }
+    }
+
+    /// Para las playlists que usan esa pantalla (`None`: todas).
+    fn detener_en(&mut self, pantalla: Option<i32>) -> Resultado<()> {
+        let antes = self.en_curso.len();
+        self.en_curso.retain(|e| !se_pisan(e.pantalla, pantalla));
+        if self.en_curso.len() == antes {
+            return Ok(());
+        }
+        self.guardar_posicion()
     }
 
     /// Si cambió el intervalo de una playlist en curso, el próximo cambio se recalcula desde el

@@ -132,12 +132,12 @@ pub struct Rango {
 }
 
 impl Rango {
-    fn contiene(self, v: f64) -> bool {
+    pub(crate) fn contiene(self, v: f64) -> bool {
         (self.desde..=self.hasta).contains(&v)
     }
 
     /// `unidad` convierte cada número (con su sufijo) a la medida de la condición.
-    fn leer(texto: &str, unidad: impl Fn(&str) -> Option<f64>) -> Option<Self> {
+    pub(crate) fn leer(texto: &str, unidad: impl Fn(&str) -> Option<f64>) -> Option<Self> {
         let rango = |desde, hasta| Some(Rango { desde, hasta });
         if let Some((a, b)) = texto.split_once("..") {
             let desde = if a.is_empty() { 0.0 } else { unidad(a)? };

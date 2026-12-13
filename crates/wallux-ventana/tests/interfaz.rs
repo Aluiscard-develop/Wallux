@@ -534,9 +534,48 @@ fn recorrido_por_la_ventana() {
     assert_eq!(titulos(&ui), ["Ciudad de noche"]);
     let guardado = std::fs::read_to_string(rutas.playlists_propias()).unwrap();
     assert!(guardado.contains("nombre = \"Noches\"") && guardado.contains("intervalo_min = 5"));
+    // Filtrada: se llena sola con lo que pasa el filtro y vuelve a manual con el campo vacío.
+    ui.invoke_filtrar_playlist("tipo:web".into());
+    assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
+    assert_eq!(titulos(&ui), ["Reloj web"]);
+    assert_eq!(ui.get_vista_filtro(), "tipo:web");
+    ui.invoke_filtrar_playlist(" ".into());
+    assert_eq!(titulos(&ui), ["Ciudad de noche"]);
+    assert_eq!(ui.get_vista_filtro(), "");
     ui.invoke_borrar_playlist();
     assert_eq!(playlists(&ui), ["Fondoslinux"]);
     assert_eq!(ui.get_vista(), -1);
+
+    // Reglas en Ajustes: crear (con dos opciones), apagar, lugar y borrar.
+    ui.invoke_crear_regla(
+        "Noche".into(),
+        "hora:20-6; sol:noche".into(),
+        "playlist:Fondoslinux".into(),
+    );
+    assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
+    let regla = ui.get_reglas().row_data(0).unwrap();
+    assert!(
+        regla.activa && regla.resumen.contains("hora:20-6 o sol:noche"),
+        "{}",
+        regla.resumen
+    );
+    ui.invoke_crear_regla("Mal".into(), "luna:llena".into(), "azar".into());
+    assert!(ui.get_mensaje_error() && ui.get_mensaje().contains("luna:llena"));
+    ui.invoke_activar_regla("Noche".into(), false);
+    assert!(!ui.get_reglas().row_data(0).unwrap().activa);
+    ui.invoke_guardar_lugar("9.93, -84.08".into());
+    assert_eq!(ui.get_reglas_lugar(), "9.93, -84.08");
+    assert!(
+        ui.get_reglas_estado().contains("sol sale"),
+        "{}",
+        ui.get_reglas_estado()
+    );
+    ui.invoke_guardar_lugar("norte".into());
+    assert!(ui.get_mensaje_error());
+    let guardado = std::fs::read_to_string(rutas.reglas()).unwrap();
+    assert!(guardado.contains("activa = false") && guardado.contains("latitud = 9.93"));
+    ui.invoke_borrar_regla("Noche".into());
+    assert_eq!(ui.get_reglas().row_count(), 0);
 
     // Playlist de Wallpaper Engine: su tiempo se cambia en Wallux sin tocar config.json.
     let config_we = rutas.config_we();
