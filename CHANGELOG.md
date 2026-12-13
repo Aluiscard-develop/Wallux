@@ -13,6 +13,9 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 - **Transparencia**: la ventana y el selector pueden dejar ver el escritorio (de 0 a 80 %, en
   Pantallas). Con transparencia la ventana usa OpenGL y ocupa más memoria; sin ella, nada cambia.
 - **Orden por color** en el selector (Alt+← →): los fondos como un arcoíris, los grises al final.
+- **Modo Triángulos** en el selector (M): un mosaico que alterna la punta arriba y abajo; la elegida
+  crece y se asoma hacia donde apunta.
+- La ventana va siempre en **oscuro**, como el selector, aunque el sistema esté en claro.
 
 ### English
 
@@ -23,6 +26,9 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
   Screens). With transparency the window uses OpenGL and takes more memory; without it, nothing
   changes.
 - **Sort by color** in the picker (Alt+← →): wallpapers as a rainbow, greys last.
+- **Triangles layout** in the picker (M): a mosaic that alternates points up and down; the chosen
+  one grows and leans the way it points.
+- The window is always **dark**, like the picker, even when the system uses a light theme.
 
 ## [0.3.0] — sin publicar / unreleased
 

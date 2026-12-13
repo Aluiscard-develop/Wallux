@@ -33,10 +33,12 @@ pub enum Modo {
     Panal,
     /// Un mazo: las siguientes apiladas detrás, las anteriores se van.
     Pila,
+    /// Mosaico de triángulos, uno hacia arriba y otro hacia abajo.
+    Triangulos,
 }
 
 impl Modo {
-    pub const TODOS: [Modo; 7] = [
+    pub const TODOS: [Modo; 8] = [
         Modo::Carrusel,
         Modo::Rejilla,
         Modo::Profundidad,
@@ -44,6 +46,7 @@ impl Modo {
         Modo::Rueda,
         Modo::Panal,
         Modo::Pila,
+        Modo::Triangulos,
     ];
 
     pub fn nombre(self) -> &'static str {
@@ -55,12 +58,13 @@ impl Modo {
             Modo::Rueda => "Rueda",
             Modo::Panal => "Panal",
             Modo::Pila => "Pila",
+            Modo::Triangulos => "Triángulos",
         }
     }
 
     /// Filas y columnas: ↑ ↓ mueven una fila en vez de cambiar de lista.
     pub fn es_cuadricula(self) -> bool {
-        matches!(self, Modo::Rejilla | Modo::Panal)
+        matches!(self, Modo::Rejilla | Modo::Panal | Modo::Triangulos)
     }
 
     /// Posición en `TODOS`, que es el número que usa la interfaz.
@@ -580,7 +584,8 @@ mod pruebas {
     #[test]
     fn recorre_modos_ordenes_y_tipos() {
         assert_eq!(Modo::Carrusel.mover(1), Modo::Rejilla);
-        assert_eq!(Modo::Carrusel.mover(-1), Modo::Pila);
+        assert_eq!(Modo::Carrusel.mover(-1), Modo::Triangulos);
+        assert!(Modo::Triangulos.es_cuadricula());
         assert_eq!(Modo::Pila.indice(), 6);
         assert!(Modo::Panal.es_cuadricula() && !Modo::Rueda.es_cuadricula());
         assert_eq!(Entrada::Acercar.mover(1), Entrada::Azar);

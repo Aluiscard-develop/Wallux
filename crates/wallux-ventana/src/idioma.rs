@@ -114,6 +114,7 @@ const INGLES_DE: &[(&str, &str)] = &[
     ("Rueda", "Wheel"),
     ("Panal", "Honeycomb"),
     ("Pila", "Stack"),
+    ("Triángulos", "Triangles"),
     ("al azar", "random"),
     ("subir", "rise"),
     ("cascada", "cascade"),
