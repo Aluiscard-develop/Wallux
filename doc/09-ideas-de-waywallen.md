@@ -22,6 +22,12 @@ interfaz en Qt/C++. Pinta en su propio proceso y lo manda al escritorio con un p
 
 ## Propuestas, por orden de valor
 
+Las cuatro se hicieron el 2026-12-12 (Fernando dio el visto bueno); qué quedó y qué falta probar,
+en `estado-implementacion.md` (W1–W4). Cambios frente a lo de abajo: la regla de W1 va en
+`ui/pausa.js` (se decide en el fondo de Plasma, que es donde se ven las ventanas) y no en `nucleo`;
+no hay condición «ventana con foco»; las reglas van en la configuración del fondo «Wallux», como las
+transiciones.
+
 ### W1 — Pausa automática con más condiciones (valor alto, coste medio)
 
 waywallen (`wallframe/routing/auto_replay.rs`, `settings/schema.rs`) decide la pausa con una tabla

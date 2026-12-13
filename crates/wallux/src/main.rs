@@ -64,6 +64,12 @@ Selector:
   wallux atajo <teclas>                    lo cambia, p. ej. «Meta+F9» o «Ctrl+Alt+Mayús+W»
   wallux atajo --quitar | --original       sin atajo | vuelve a Ctrl+Alt+Mayús+W
 
+Pantalla de bloqueo (vídeo tal cual; escenas y web, con su vista previa):
+  wallux bloqueo                           qué fondo tiene
+  wallux bloqueo <id>                      le pone ese fondo
+  wallux bloqueo --igual                   el de la pantalla principal, y cambia con él
+  wallux bloqueo --quitar                  vuelve a la de antes (también con restaurar)
+
 Temas de color (esquema de KDE sacado del fondo):
   wallux tema <id> [--claro]               pone los colores de ese fondo (oscuro por defecto)
   wallux tema --quitar                     vuelve al esquema de color de antes
@@ -210,11 +216,15 @@ fn ejecutar() -> Resultado<()> {
             if let Some(esquema) = quitar_tema(&rutas)? {
                 println!("Esquema de color restaurado: {esquema}.");
             }
+            if kde::bloqueo::quitar(&kde::bloqueo::BloqueoKde, &rutas.respaldo_bloqueo())? {
+                println!("Pantalla de bloqueo restaurada.");
+            }
             pedir_o_local(&rutas, Peticion::Restaurar)?;
             println!("Fondo y ajustes de antes restaurados.");
             Ok(())
         }),
         "tema" => tema(&rutas, &mut args),
+        "bloqueo" => bloqueo(&rutas, &mut args),
         "pantallas" => pantallas(&rutas, solo_json(&mut args)?),
         "ajustar" => ajustar(&rutas, &mut args),
         "pausar" => pausar(&rutas, &mut args, Some(true)),
@@ -448,6 +458,72 @@ fn playlists(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
             }
         }
     }
+    Ok(())
+}
+
+fn bloqueo(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
+    let (mut id, mut igual, mut quitar) = (None, false, false);
+    while let Some(arg) = args.next().map_err(error_args)? {
+        match arg {
+            Long("igual") => igual = true,
+            Long("quitar") => quitar = true,
+            Value(v) if id.is_none() => id = Some(v.string().map_err(error_args)?),
+            otro => return Err(error_args(otro.unexpected())),
+        }
+    }
+    let b = kde::bloqueo::BloqueoKde;
+    let respaldo = rutas.respaldo_bloqueo();
+    if quitar {
+        if id.is_some() || igual {
+            return Err(Error::usuario("--quitar va solo"));
+        }
+        if kde::bloqueo::quitar(&b, &respaldo)? {
+            println!("Pantalla de bloqueo como estaba antes de Wallux.");
+        } else {
+            println!("Wallux no había tocado la pantalla de bloqueo.");
+        }
+        return Ok(());
+    }
+    if id.is_none() && !igual {
+        let (plugin, sigue) = kde::bloqueo::describir(&b, &respaldo)?;
+        let plugin = plugin.unwrap_or_else(|| nucleo::bloqueo::PLUGIN_IMAGEN.to_owned());
+        let de_quien = match sigue {
+            None => " (no es de Wallux)",
+            Some(true) => ", igual que la pantalla principal",
+            Some(false) => ", puesta con Wallux",
+        };
+        println!("Pantalla de bloqueo: {plugin}{de_quien}");
+        return Ok(());
+    }
+    let mut s = servicio(rutas);
+    let id = if let Some(id) = id {
+        id
+    } else {
+        s.leer_fondo_puesto()?;
+        s.estado_actual(0)
+            .fondo
+            .map(|f| f.id)
+            .ok_or_else(|| Error::usuario("la pantalla principal no tiene un fondo de Wallux"))?
+    };
+    let fondo = s
+        .biblioteca()
+        .por_id(&id)
+        .ok_or_else(|| Error::usuario(format!("no hay ningún fondo con id «{id}»")))?;
+    kde::bloqueo::poner(&b, &respaldo, fondo, Some(igual))?;
+    let como = if fondo.tipo == nucleo::we::Tipo::Video {
+        "en vídeo"
+    } else {
+        "con su vista previa"
+    };
+    let sigue = if igual {
+        "; cambiará con la pantalla principal"
+    } else {
+        ""
+    };
+    println!(
+        "Pantalla de bloqueo: «{}» {como}{sigue}. Se verá la próxima vez que bloquees.",
+        fondo.titulo
+    );
     Ok(())
 }
 

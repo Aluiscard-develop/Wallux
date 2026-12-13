@@ -33,6 +33,9 @@ them with its own Vulkan renderer and manages them, with no other plugin to inst
   any window on that screen (except the ones you exclude), with the screen locked, and on battery or
   with GameMode it stops or just mutes. It waits a moment before resuming and can blur the
   wallpaper while paused.
+- **Lock screen** with your wallpaper: `wallux bloqueo <id>`, or `wallux bloqueo --igual` so it
+  follows the main screen (playlists too). Videos play as they are; scenes and web show their
+  preview. `wallux bloqueo --quitar` (or `restaurar`) puts it back as it was.
 - **Screens like in Wallpaper Engine:** each monitor with its resolution and orientation, and how
   the wallpaper fits (fit, fill or stretch, with a preview), FPS, sound and volume; or one
   wallpaper spanned across all of them. `wallux pantallas`,
@@ -102,6 +105,7 @@ wallux mostrar 2799397646                      # if you didn't unsubscribe after
 wallux agregar ~/Pictures/beach.jpg --etiqueta Beach   # image, video or web folder to Wallux
 wallux workshop                                # opens the Workshop in Steam to subscribe
 wallux restaurar
+wallux bloqueo --igual                         # lock screen, like the main screen
 wallux pantallas --json                        # fondos, playlists, pantallas and estado also as JSON
 ```
 
