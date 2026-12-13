@@ -5218,6 +5218,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "wallhaven"
+version = "0.3.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "wallux"
 version = "0.3.0"
 dependencies = [
@@ -5260,6 +5269,7 @@ dependencies = [
  "slint",
  "slint-build",
  "tempfile",
+ "wallhaven",
  "wallux",
 ]
 

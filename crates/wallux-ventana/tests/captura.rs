@@ -33,6 +33,17 @@ impl kde::atajo::GlobalAccel for SinAtajos {
     }
 }
 
+/// No sale a internet.
+struct SinRed;
+
+impl wallhaven::Red for SinRed {
+    fn traer(&self, url: &str, _tope: usize) -> wallhaven::Resultado<Vec<u8>> {
+        Err(wallhaven::Error::Red(format!(
+            "sin red en la captura: {url}"
+        )))
+    }
+}
+
 #[test]
 #[ignore = "saca una imagen: solo a mano"]
 fn captura_de_los_ajustes() {
@@ -52,6 +63,8 @@ fn captura_de_los_ajustes() {
         atajos: Rc::new(SinAtajos),
         // Abrir una sección solo lee la pantalla de bloqueo.
         bloqueo: std::sync::Arc::new(kde::bloqueo::BloqueoKde),
+        // Capturar no sale a internet.
+        red: std::sync::Arc::new(SinRed),
     })
     .unwrap();
     let (ancho, alto) = (1180, 760);

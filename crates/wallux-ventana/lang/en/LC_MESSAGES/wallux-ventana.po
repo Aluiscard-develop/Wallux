@@ -215,3 +215,50 @@ msgstr "Back to the previous one"
 
 msgid "Para un fondo concreto: clic derecho en su tarjeta → «Poner en la pantalla de bloqueo». Los vídeos se ven tal cual; escenas y web, con su vista previa."
 msgstr "For a specific wallpaper: right-click its card → «Put on the lock screen». Videos play as they are; scenes and web show their preview."
+
+# --- Wallhaven ---------------------------------------------------------------------------
+
+msgid "Buscar fondos en internet"
+msgstr "Find wallpapers online"
+
+msgid "Fondos de wallhaven.cc, solo los aptos para todo público. Wallux se conecta a internet solo cuando buscas o agregas aquí; lo agregado queda en tu biblioteca con la etiqueta «Wallhaven»."
+msgstr "Wallpapers from wallhaven.cc, safe for work only. Wallux goes online only when you search or add here; what you add stays in your library with the «Wallhaven» tag."
+
+msgid "Buscar en Wallhaven (vacío: lo más visto)"
+msgstr "Search Wallhaven (empty: most popular)"
+
+msgid "Populares"
+msgstr "Popular"
+
+msgid "Recientes"
+msgstr "Latest"
+
+msgid "Relevancia"
+msgstr "Relevance"
+
+msgid "Al azar"
+msgstr "Random"
+
+msgid "Buscar"
+msgstr "Search"
+
+msgid "En la biblioteca"
+msgstr "In the library"
+
+msgid "Agregado"
+msgstr "Added"
+
+msgid "Bajando…"
+msgstr "Downloading…"
+
+msgid "Agregar"
+msgstr "Add"
+
+msgid "Agregar a la biblioteca"
+msgstr "Add to the library"
+
+msgid "Más"
+msgstr "More"
+
+msgid "Más resultados"
+msgstr "More results"

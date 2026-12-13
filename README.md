@@ -50,6 +50,9 @@ pinta con su propio renderizador (Vulkan) y los gestiona, sin instalar ningún o
   contraseña de administrador) instala el tema «wallux», que es Breeze con la vista previa del
   último fondo de cada pantalla; se pone al día solo al cambiar de fondo. `wallux inicio --quitar`
   vuelve al tema de antes.
+- **Fondos de Wallhaven**: la sección «Wallhaven» de la ventana busca en wallhaven.cc (populares,
+  recientes, por relevancia o al azar; solo aptos para todo público, sin cuenta) y «Agregar» los
+  deja en tu biblioteca con la etiqueta «Wallhaven», como cualquier fondo propio. Necesita `curl`.
 - **Desinstalar fondos** desde la ventana (menú de la tarjeta o botón, con confirmación) o con
   `wallux desinstalar <id>`: los del Workshop se ocultan y se abre su página de Steam para
   desuscribirte; tus proyectos propios van a la papelera; los que trae Wallpaper Engine se
@@ -58,7 +61,9 @@ pinta con su propio renderizador (Vulkan) y los gestiona, sin instalar ningún o
   que había antes de usarlo, fuera cual fuera.
 
 Ligero: rotador de ~4 MB y 0 % de CPU en reposo; la ventana (~50 MB) y el selector (~65 MB) se
-cierran del todo. Sin red, sin telemetría, y nunca escribe en los archivos de Wallpaper Engine.
+cierran del todo. Sin telemetría, y nunca escribe en los archivos de Wallpaper Engine. La única
+conexión a internet es la de la sección «Wallhaven» de la ventana, y solo cuando buscas o agregas
+ahí; el rotador nunca sale a la red.
 
 La ventana y el selector siguen el idioma del sistema: en español si está en español y en inglés
 si no. La CLI y sus mensajes, por ahora, solo en español.
@@ -71,6 +76,7 @@ si no. La CLI y sus mensajes, por ahora, solo en español.
   `~/.steam`, Steam Flatpak o Snap, y en cualquier biblioteca de otro disco. Si aun así no lo ve,
   indica la carpeta en `~/.config/wallux/config.toml` (`steam = "~/ruta"`) o en `WALLUX_STEAM`.
 - Rust estable (para compilar; el instalador avisa si falta).
+- `curl`, solo para la sección «Wallhaven» (casi todas las distribuciones lo traen).
 
 ### Compatibilidad
 
