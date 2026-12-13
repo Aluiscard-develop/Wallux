@@ -44,6 +44,12 @@ pinta con su propio renderizador (Vulkan) y los gestiona, sin instalar ningún o
   bloqueo», o «Igual que la pantalla principal» en «Ajustes»; también `wallux bloqueo <id>`, o `wallux bloqueo --igual` para que
   cambie con la pantalla principal (también con la playlist). Los vídeos se ven tal cual; escenas y
   web, con su vista previa. `wallux bloqueo --quitar` (o `restaurar`) la deja como estaba.
+  Con varias pantallas, `wallux bloqueo --por-pantalla` pone en cada una el último fondo que tuvo
+  y la sigue al cambiar.
+- **Inicio de sesión (SDDM)** con el fondo de cada pantalla: `wallux inicio --instalar` (pide la
+  contraseña de administrador) instala el tema «wallux», que es Breeze con la vista previa del
+  último fondo de cada pantalla; se pone al día solo al cambiar de fondo. `wallux inicio --quitar`
+  vuelve al tema de antes.
 - **Desinstalar fondos** desde la ventana (menú de la tarjeta o botón, con confirmación) o con
   `wallux desinstalar <id>`: los del Workshop se ocultan y se abre su página de Steam para
   desuscribirte; tus proyectos propios van a la papelera; los que trae Wallpaper Engine se
@@ -104,6 +110,8 @@ wallux agregar ~/Imágenes/playa.jpg --etiqueta Playa   # imagen, vídeo o carpe
 wallux workshop                                # abre el Workshop en Steam para suscribirte
 wallux restaurar
 wallux bloqueo --igual                         # la pantalla de bloqueo, como la principal
+wallux bloqueo --por-pantalla                  # cada pantalla de bloqueo con su último fondo
+wallux inicio --instalar                       # lo mismo en el inicio de sesión (SDDM)
 wallux pantallas --json                        # fondos, playlists, pantallas y estado también en JSON
 ```
 

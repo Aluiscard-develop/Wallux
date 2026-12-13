@@ -10,6 +10,7 @@ pub mod desinstalar;
 pub mod error;
 pub mod estado;
 pub mod filtro;
+pub mod inicio;
 pub mod propias;
 pub mod protocolo;
 pub mod reproductor;
