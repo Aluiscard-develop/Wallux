@@ -90,9 +90,9 @@ Wallux sería una capa en `main.qml` sobre el fondo quieto; sin coste en reposo.
 
 - **tokio, SQLite, WebSocket y plugins Lua**: van contra «el rotador no lanza hilos ni runtimes
   que no necesite» y su ~4 MB.
-- **Fuentes en línea** (Pixiv, Sketchfab): necesitan red; `nucleo` es puro y Wallux es un gestor
-  de la biblioteca local. Sería otro alcance. **Wallhaven sí se hizo** (ADR 0006): crate aparte,
-  solo en `wallux-ventana`, con el programa `curl` y solo SFW.
+- **Fuentes en línea** (Wallhaven, Pixiv, Sketchfab): necesitan red; `nucleo` es puro y Wallux es
+  un gestor de la biblioteca local. Wallhaven se probó y se retiró (ADR 0006): da imágenes quietas,
+  no fondos animados.
 - **Bandeja**: descartada en P-06.
 - **Registro a archivo con rotación** (`logging/`): los servicios de Wallux van a journald, que ya
   rota.

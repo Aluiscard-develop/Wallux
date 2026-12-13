@@ -47,9 +47,6 @@ them with its own Vulkan renderer and manages them, with no other plugin to inst
   the wallpaper fits (fit, fill or stretch, with a preview), FPS, sound and volume; or one
   wallpaper spanned across all of them. `wallux pantallas`,
   `wallux ajustar --pantalla 1 --encaje recortar --fps 30`.
-- **Wallhaven wallpapers**: the window's «Wallhaven» section searches wallhaven.cc (popular,
-  latest, by relevance or random; safe for work only, no account) and «Add» puts them in your
-  library with the «Wallhaven» tag, like any wallpaper of your own. Needs `curl`.
 - **Uninstall wallpapers** from the window (card menu or button, with confirmation) or with
   `wallux desinstalar <id>`: Workshop items are hidden and their Steam page opens so you can
   unsubscribe; your own projects go to the trash; the ones bundled with Wallpaper Engine are
@@ -58,9 +55,8 @@ them with its own Vulkan renderer and manages them, with no other plugin to inst
   settings you had before using it, whatever they were.
 
 Lightweight: the rotator uses ~4 MB and 0% CPU when idle; the window (~50 MB) and the picker
-(~65 MB) close completely. No telemetry, and it never writes to Wallpaper Engine's files. The only
-connection to the internet is the window's «Wallhaven» section, and only when you search or add
-there; the rotator never goes online.
+(~65 MB) close completely. No network, no telemetry, and it never writes to Wallpaper Engine's
+files.
 
 The window and the picker follow your system language: Spanish if it's Spanish, English
 otherwise. The command-line tool and its messages are in Spanish for now.
@@ -73,7 +69,6 @@ otherwise. The command-line tool and its messages are in Spanish for now.
   `~/.steam`, Flatpak or Snap Steam, and in any library on another drive. If it still doesn't see
   it, set the folder in `~/.config/wallux/config.toml` (`steam = "~/path"`) or in `WALLUX_STEAM`.
 - Stable Rust (to build it; the installer tells you if it's missing).
-- `curl`, only for the «Wallhaven» section (almost every distribution ships it).
 
 ### Compatibility
 

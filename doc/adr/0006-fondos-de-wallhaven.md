@@ -1,7 +1,13 @@
 # ADR 0006 — Buscar y agregar fondos de Wallhaven
 
-- **Estado:** aceptada
+- **Estado:** retirada (2026-12-13)
 - **Fecha:** 2026-12-13
+
+> **Retirada.** Se implementó tal como dice abajo y se quitó el mismo día, después de probarla en
+> la PC: Wallhaven da imágenes quietas, no fondos animados, que es lo que Wallux gestiona. Los fondos
+> ya agregados desde ahí son fondos propios normales y se desinstalan como cualquier otro (menú de
+> la tarjeta → «Desinstalar…», o `wallux desinstalar <id> --si`). El código está en la historia de
+> git (commit fd91ef1 y siguientes) por si algún día vuelve.
 
 ## Contexto
 

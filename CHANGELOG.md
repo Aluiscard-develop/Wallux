@@ -28,9 +28,6 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
   tuvo y lo siguen al cambiar.
 - README con **tabla de compatibilidad** (qué está probado y qué no) y cómo sacar el registro para
   **reportar un fallo**.
-- **Wallhaven** en la ventana: busca fondos en wallhaven.cc (populares, recientes, relevancia o al
-  azar, solo aptos para todo público) y agrégalos a tu biblioteca con un clic. La ventana se conecta
-  a internet solo al buscar o agregar ahí, con `curl`; el rotador no cambia.
 
 ### English
 
@@ -56,9 +53,6 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
   last wallpaper it had and follow it when it changes.
 - README with a **compatibility table** (what is tested and what isn't) and how to grab the log to
   **report a bug**.
-- **Wallhaven** in the window: search wallhaven.cc (popular, latest, relevance or random, safe for
-  work only) and add wallpapers to your library in one click. The window goes online only when you
-  search or add there, through `curl`; the rotator is unchanged.
 
 ## [0.3.0] — sin publicar / unreleased
 
