@@ -80,11 +80,13 @@ Reglas (el rotador las mira cada minuto y actúa al empezar a cumplirse una):
   wallux reglas                            las reglas, cuál manda ahora y el sol de hoy
   wallux reglas crear <nombre> --cuando «condición» --hacer «acción» [--pantalla N]
                  condición: hora:20-6  dia:lun-vie  fecha:12-01..12-31  sol:noche
-                            bateria:<20  enchufado:no  pantallas:>=2  (espacio = y, a|b = o,
-                            -x = no; repetir --cuando = cualquiera de ellas)
+                            bateria:<20  enchufado:no  pantallas:>=2  programa:krita
+                            escritorio:2  tema:oscuro  (espacio = y, a|b = o, -x = no;
+                            repetir --cuando = cualquiera de ellas)
                  acción: playlist:<nombre>  fondo:<id>  azar  detener  pausar  reanudar
                  (ahorro con batería: --cuando enchufado:no --hacer pausar, y otra
-                  --cuando enchufado:si --hacer reanudar)
+                  --cuando enchufado:si --hacer reanudar; fondo por escritorio virtual:
+                  una regla --cuando escritorio:N --hacer fondo:<id> por escritorio)
   wallux reglas borrar|activar|desactivar <nombre>
   wallux reglas lugar <latitud> <longitud> para sol:… (--quitar lo borra)
 

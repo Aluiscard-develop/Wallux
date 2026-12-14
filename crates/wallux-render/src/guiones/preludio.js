@@ -219,6 +219,89 @@ globalThis.thisScene = {
 };
 
 const guiones = [];
+
+// ----- Clics y música -----
+// Wallpaper Engine avisa a la capa que está bajo el cursor (la de más arriba). Aquí cuentan solo
+// las capas con algún guion que escuche al ratón, y el rectángulo de la capa sin su giro.
+const EVENTOS_CURSOR = ['cursorEnter', 'cursorLeave', 'cursorMove', 'cursorDown', 'cursorUp',
+  'cursorClick'];
+const MEDIOS = {
+  status: 'mediaStatusChanged', properties: 'mediaPropertiesChanged',
+  playback: 'mediaPlaybackChanged', timeline: 'mediaTimelineChanged',
+  thumbnail: 'mediaThumbnailChanged',
+};
+let encima = null;    // capa bajo el cursor
+let apretada = null;  // capa donde se apretó el botón
+let ultimoPunto = null;
+
+function escuchaRaton(c) {
+  return guiones.some((g) => g.vivo && g.c === c
+    && EVENTOS_CURSOR.some((n) => typeof g.ns[n] === 'function'));
+}
+function dentro(c, w) {
+  const mx = Math.abs(c.size.x * c.scale.x) / 2, my = Math.abs(c.size.y * c.scale.y) / 2;
+  return c.visible !== false && mx > 0 && my > 0 && Math.abs(w.x - c.origin.x) <= mx
+    && Math.abs(w.y - c.origin.y) <= my;
+}
+function capaEn(w) {
+  for (let i = capas.length - 1; i >= 0; i--) {
+    if (dentro(capas[i], w) && escuchaRaton(capas[i])) return capas[i];
+  }
+  return null;
+}
+// Llama a `nombre` en los guiones de la capa `c` (o en todos, sin capa).
+function avisar(c, nombre, evento, fallos) {
+  for (const g of guiones) {
+    if (!g.vivo || (c && g.c !== c) || typeof g.ns[nombre] !== 'function') continue;
+    globalThis.thisLayer = globalThis.thisObject = g.c;
+    try {
+      g.ns[nombre](evento);
+    } catch (e) {
+      g.vivo = false;
+      fallos.push(`${nombre} de «${g.c.name}»: ${e}`);
+    }
+  }
+}
+const eventoCursor = (c, w) => ({
+  worldPosition: w, localPosition: new Vec3(w.x - c.origin.x, w.y - c.origin.y, 0),
+});
+function moverCursor(w, fallos) {
+  const otra = capaEn(w);
+  if (otra !== encima) {
+    if (encima) avisar(encima, 'cursorLeave', eventoCursor(encima, w), fallos);
+    encima = otra;
+    if (encima) avisar(encima, 'cursorEnter', eventoCursor(encima, w), fallos);
+  }
+  const movido = !ultimoPunto || ultimoPunto.x !== w.x || ultimoPunto.y !== w.y;
+  ultimoPunto = w;
+  // Con el botón apretado, solo la capa donde empezó sigue el ratón.
+  const sigue = apretada || encima;
+  if (movido && sigue) avisar(sigue, 'cursorMove', eventoCursor(sigue, w), fallos);
+}
+function boton(abajo, w, fallos) {
+  moverCursor(w, fallos);
+  input.cursorLeftDown = abajo;
+  if (abajo) {
+    apretada = encima;
+    if (apretada) avisar(apretada, 'cursorDown', eventoCursor(apretada, w), fallos);
+    return;
+  }
+  const empezo = apretada;
+  apretada = null;
+  if (encima) avisar(encima, 'cursorUp', eventoCursor(encima, w), fallos);
+  if (empezo && empezo !== encima) avisar(empezo, 'cursorUp', eventoCursor(empezo, w), fallos);
+  if (empezo && empezo === encima) avisar(empezo, 'cursorClick', eventoCursor(empezo, w), fallos);
+}
+function medio(tipo, datos, fallos) {
+  const nombre = MEDIOS[tipo];
+  if (!nombre || !datos || typeof datos !== 'object') return;
+  const evento = Object.assign({}, datos);
+  for (const k of Object.keys(evento)) {
+    if (Array.isArray(evento[k]) && evento[k].length === 3) evento[k] = new Vec3(evento[k]);
+  }
+  avisar(null, nombre, evento, fallos);
+}
+
 const propio = (p) => (typeof p === 'string' && /^[-\d.]+ [-\d.]+ [-\d.]+$/.test(p) ? new Vec3(p) : p);
 
 globalThis.__wallux = {
@@ -256,11 +339,20 @@ globalThis.__wallux = {
   },
   // Avanza un cuadro: temporizadores y `update` de cada guion. Devuelve lo que cambió en las
   // capas, [capa, propiedad, valor] (texto, número, booleano o [x, y, z]), y los fallos.
-  cuadro(tiempo, medidas, izquierda, derecha) {
+  cuadro(tiempo, medidas, izquierda, derecha, avisos) {
     const [segundos, dt, dia] = tiempo;
     const [ancho, alto, anchoEscena, altoEscena, px, py] = medidas;
     input.cursorScreenPosition = new Vec2(px * ancho, py * alto);
     input.cursorWorldPosition = new Vec3(px * anchoEscena, (1 - py) * altoEscena, 0);
+    const cambios = [], fallos = [];
+    const mundo = (x, y) => new Vec3(x * anchoEscena, (1 - y) * altoEscena, 0);
+    for (const a of JSON.parse(avisos || '[]')) {
+      if (a[0] === 'boton') boton(a[1], mundo(a[2], a[3]), fallos);
+      else if (a[0] === 'medio') medio(a[1], a[2], fallos);
+    }
+    if (guiones.some((g) => g.vivo && EVENTOS_CURSOR.some((n) => typeof g.ns[n] === 'function'))) {
+      moverCursor(input.cursorWorldPosition, fallos);
+    }
     if (izquierda.length) {
       for (const b of bufAudio) {
         llenar(b.left, izquierda);
@@ -283,7 +375,6 @@ globalThis.__wallux = {
         else { temporizadores.splice(i, 1); i--; }
       }
     }
-    const cambios = [], fallos = [];
     for (const g of guiones) {
       if (!g.vivo || typeof g.ns.update !== 'function') continue;
       globalThis.thisLayer = globalThis.thisObject = g.c;

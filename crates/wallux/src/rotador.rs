@@ -87,16 +87,25 @@ fn minuto_de_reloj() -> u64 {
         .map_or(0, |d| d.as_secs() / 60)
 }
 
-/// Mira las reglas si cambió el minuto (o si `forzar`, tras recargar). Sin reglas no lee nada.
-fn reglas<S: Shell>(servicio: &mut Servicio<S>, visto: &mut u64, forzar: bool) {
+/// Cada cuánto se miran las reglas que dependen de programas, del escritorio virtual o del tema.
+const DEPRISA_S: u64 = 2;
+
+/// Mira las reglas si cambió el minuto (o si `forzar`, tras recargar), o cada [`DEPRISA_S`] si
+/// alguna mira programas, escritorio o tema. Sin reglas no lee nada.
+fn reglas<S: Shell>(servicio: &mut Servicio<S>, visto: &mut (u64, u64), forzar: bool) {
     let minuto = minuto_de_reloj();
-    if minuto == *visto && !forzar {
-        return;
-    }
-    *visto = minuto;
+    let ahora = segundos_monotonos();
     let Some(necesita) = servicio.necesita_reglas() else {
+        *visto = (minuto, ahora);
         return;
     };
+    let toca = forzar
+        || minuto != visto.0
+        || (necesita.deprisa() && ahora.saturating_sub(visto.1) >= DEPRISA_S);
+    if !toca {
+        return;
+    }
+    *visto = (minuto, ahora);
     match servicio.aplicar_reglas(crate::sensores::contexto(necesita), segundos_monotonos()) {
         Ok(hechas) => {
             for nombre in hechas {
@@ -129,12 +138,17 @@ pub fn ejecutar<S: Shell>(mut servicio: Servicio<S>, escucha: UnixListener) -> R
     let appletsrc = servicio.rutas().appletsrc();
     let mut visto = modificado(&appletsrc);
     let _ = servicio.comprobar_externo();
-    let mut minuto_reglas = 0;
+    let mut minuto_reglas = (0, 0);
     reglas(&mut servicio, &mut minuto_reglas, true);
 
     loop {
         let ahora = segundos_monotonos();
-        let espera = servicio.espera(ahora).unwrap_or(u64::MAX).min(VIGILANCIA_S);
+        let vigilancia = if servicio.necesita_reglas().is_some_and(nucleo::reglas::Necesita::deprisa) {
+            DEPRISA_S
+        } else {
+            VIGILANCIA_S
+        };
+        let espera = servicio.espera(ahora).unwrap_or(u64::MAX).min(vigilancia);
         match pedidos.recv_timeout(Duration::from_secs(espera.max(1))) {
             Ok((mensaje, responder)) => {
                 let recarga = matches!(mensaje.peticion, Peticion::Recargar);

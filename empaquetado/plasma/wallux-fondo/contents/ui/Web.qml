@@ -11,6 +11,7 @@ import QtQuick
 import QtQuick.Window
 import QtCore
 import QtWebEngine
+import "capa.js" as Capa
 
 Item {
     id: raiz
@@ -125,22 +126,6 @@ Item {
                              + p.y + "," + (dx || 0) + "," + (dy || 0) + ")");
     }
 
-    // ¿Hay un icono o un widget del escritorio en ese punto? Entonces el clic es suyo.
-    function ocupado(item, escena) {
-        for (const hijo of item.children) {
-            if (hijo === capa || !hijo.visible)
-                continue;
-            if (hijo.hoveredItem && hijo.hoveredItem.blank !== true)
-                return true;
-            const dentro = hijo.contains(hijo.mapFromItem(null, escena.x, escena.y));
-            if (dentro && /^(Basic)?AppletContainer|^ItemContainer|^ConfigOverlay/.test(String(hijo)))
-                return true;
-            if ((dentro || !hijo.clip) && ocupado(hijo, escena))
-                return true;
-        }
-        return false;
-    }
-
     Item {
         id: capa
         parent: raiz.Window.window ? raiz.Window.window.contentItem : raiz
@@ -177,7 +162,7 @@ Item {
             acceptedButtons: Qt.LeftButton
             onActiveChanged: {
                 const p = point.scenePosition;
-                if (active && !raiz.ocupado(capa.parent, p)) {
+                if (active && !Capa.ocupado(capa.parent, p, capa)) {
                     capa.apretado = true;
                     capa.ultimo = p;
                     raiz.contar("apretar", p);

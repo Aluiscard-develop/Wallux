@@ -1,7 +1,7 @@
 // Escena de Wallpaper Engine pintada por wallux-render (Vulkan) y recibida por PipeWire.
 // wallux-render escribe en NodeId el nodo de esta pantalla; si aún no hay, queda en negro.
 // En pausa o tapada por una ventana a pantalla completa (`quieto`, de main.qml) se deja de
-// recibir y wallux-render deja de pintar.
+// recibir y wallux-render deja de pintar. Avisos.qml le cuenta los clics y la música.
 import QtQuick
 import org.kde.pipewire as PipeWire
 
@@ -40,6 +40,15 @@ Item {
             raiz.esperando = false;
             raiz.listo();
         }
+    }
+
+    // Clics y música para los guiones de la escena.
+    Loader {
+        source: "Avisos.qml"
+        active: raiz.nodo > 0
+        onLoaded: item.quieto = Qt.binding(() => raiz.quieto)
+        onStatusChanged: if (status === Loader.Error)
+            console.warn("wallux: la escena no recibirá clics ni la música (falta el módulo D-Bus de Plasma)")
     }
 
     PipeWire.PipeWireSourceItem {

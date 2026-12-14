@@ -348,6 +348,9 @@ impl<S: Shell> Servicio<S> {
             pantallas.dedup();
             contexto.pantallas = u32::try_from(pantallas.len()).unwrap_or(0);
         }
+        if necesita.escritorio {
+            contexto.escritorio = self.plasma.escritorio_virtual().unwrap_or(0);
+        }
         let sol = self.reglas.sol(&contexto);
         let elegidas: Vec<Leida> = reglas::elegir(&self.leidas, &contexto, sol)
             .into_iter()

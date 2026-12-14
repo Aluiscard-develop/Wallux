@@ -57,6 +57,12 @@ pub trait Shell {
     fn salidas(&self) -> Option<Value> {
         None
     }
+
+    /// Escritorio virtual de KWin en el que se está, desde 1. `None` si no se sabe (y en las
+    /// pruebas).
+    fn escritorio_virtual(&self) -> Option<u32> {
+        None
+    }
 }
 
 impl<T: Shell + ?Sized> Shell for Box<T> {
@@ -71,6 +77,44 @@ impl<T: Shell + ?Sized> Shell for Box<T> {
     fn salidas(&self) -> Option<Value> {
         (**self).salidas()
     }
+
+    fn escritorio_virtual(&self) -> Option<u32> {
+        (**self).escritorio_virtual()
+    }
+}
+
+/// Posición (desde 1) del escritorio virtual actual, por `org.kde.KWin.VirtualDesktopManager`:
+/// `current` es el id y `desktops` la lista `(posición, id, nombre)`.
+fn escritorio_kwin() -> zbus::Result<Option<u32>> {
+    zbus::block_on(async {
+        let conexion = zbus::Connection::session().await?;
+        let propiedad = async |nombre: &str| {
+            conexion
+                .call_method(
+                    Some("org.kde.KWin"),
+                    "/VirtualDesktopManager",
+                    Some("org.freedesktop.DBus.Properties"),
+                    "Get",
+                    &("org.kde.KWin.VirtualDesktopManager", nombre),
+                )
+                .await
+        };
+        let actual = propiedad("current").await?;
+        let actual: zbus::OwnedVariant = actual.body().deserialize()?;
+        let actual = String::try_from(actual)?;
+        let lista = propiedad("desktops").await?;
+        let lista: zbus::OwnedVariant = lista.body().deserialize()?;
+        let lista: Vec<(u32, String, String)> = Vec::try_from(lista)?;
+        Ok(posicion_del_escritorio(&actual, &lista))
+    })
+}
+
+/// La posición, desde 1, del escritorio `id` en la lista de KWin.
+fn posicion_del_escritorio(id: &str, lista: &[(u32, String, String)]) -> Option<u32> {
+    lista
+        .iter()
+        .find(|(_, otro, _)| otro == id)
+        .map(|(posicion, _, _)| posicion + 1)
 }
 
 /// Habla con plasmashell por el bus de sesión. Abre una conexión por llamada: los cambios son
@@ -81,6 +125,10 @@ pub struct PlasmaDbus;
 impl Shell for PlasmaDbus {
     fn salidas(&self) -> Option<Value> {
         salidas_kscreen().ok()
+    }
+
+    fn escritorio_virtual(&self) -> Option<u32> {
+        escritorio_kwin().ok().flatten()
     }
 
     fn evaluar(&self, script: &str) -> Resultado<String> {
@@ -410,6 +458,13 @@ pub fn modo_global_activo(global_json: &Path) -> bool {
         .unwrap_or(false)
 }
 
+/// El escritorio virtual en que se está (ver [`Shell::escritorio_virtual`]).
+impl<S: Shell> Plasma<S> {
+    pub fn escritorio_virtual(&self) -> Option<u32> {
+        self.shell.escritorio_virtual()
+    }
+}
+
 pub struct Plasma<S: Shell> {
     shell: S,
     global_json: PathBuf,
@@ -704,6 +759,15 @@ impl<S: Shell> Plasma<S> {
 
 #[cfg(test)]
 mod pruebas {
+    #[test]
+    fn posicion_del_escritorio_virtual() {
+        let lista = vec![
+            (0, "a1".to_owned(), "Uno".to_owned()),
+            (1, "b2".to_owned(), "Dos".to_owned()),
+        ];
+        assert_eq!(super::posicion_del_escritorio("b2", &lista), Some(2));
+        assert_eq!(super::posicion_del_escritorio("zz", &lista), None);
+    }
     use super::*;
     use nucleo::we::Tipo;
     use std::cell::RefCell;
