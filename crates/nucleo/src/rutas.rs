@@ -138,6 +138,11 @@ impl Rutas {
         self.estado.join("estado.json")
     }
 
+    /// Colores del último tema para otros programas (`colors.sh`, `colors.json`…, como pywal).
+    pub fn colores_externos(&self) -> PathBuf {
+        self.cache.join("colores")
+    }
+
     pub fn miniaturas(&self) -> PathBuf {
         self.cache.join("miniaturas")
     }

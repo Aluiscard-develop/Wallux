@@ -18,6 +18,8 @@ pub trait Colores {
     fn instalar(&self, nombre: &str, contenido: &str) -> Resultado<()>;
     /// Aplica un esquema ya instalado.
     fn aplicar(&self, nombre: &str) -> Resultado<()>;
+    /// Deja los colores para otros programas (terminal, CSS, Konsole). Por defecto, nada.
+    fn exportar(&self, _archivos: &[(&str, String)]) {}
 }
 
 /// El escritorio de verdad: `kdeglobals` y `plasma-apply-colorscheme`.
@@ -26,6 +28,10 @@ pub struct ColoresKde {
     pub kdeglobals: PathBuf,
     /// Carpeta `color-schemes` del usuario.
     pub esquemas: PathBuf,
+    /// Donde quedan los colores para otros programas (`~/.cache/wallux/colores`).
+    pub externos: PathBuf,
+    /// Carpeta de esquemas de Konsole del usuario.
+    pub konsole: PathBuf,
 }
 
 impl ColoresKde {
@@ -43,6 +49,8 @@ impl ColoresKde {
         Self {
             kdeglobals: rutas.kdeglobals(),
             esquemas: datos.join("color-schemes"),
+            externos: rutas.colores_externos(),
+            konsole: datos.join("konsole"),
         }
     }
 }
@@ -75,6 +83,25 @@ impl Colores for ColoresKde {
     fn instalar(&self, nombre: &str, contenido: &str) -> Resultado<()> {
         let ruta = self.esquemas.join(format!("{nombre}.colors"));
         nucleo::escribir_atomico(&ruta, contenido.as_bytes())
+    }
+
+    /// Fallar aquí no impide el tema: solo se avisa.
+    fn exportar(&self, archivos: &[(&str, String)]) {
+        for (nombre, contenido) in archivos {
+            let carpeta = if nombre.ends_with(".colorscheme") {
+                &self.konsole
+            } else {
+                &self.externos
+            };
+            if let Err(e) = std::fs::create_dir_all(carpeta)
+                .map_err(|e| Error::io(carpeta, &e))
+                .and_then(|()| {
+                    nucleo::escribir_atomico(&carpeta.join(nombre), contenido.as_bytes())
+                })
+            {
+                eprintln!("wallux: no se pudieron dejar los colores para otros programas: {e}");
+            }
+        }
     }
 
     fn aplicar(&self, nombre: &str) -> Resultado<()> {
@@ -111,6 +138,7 @@ pub fn poner(colores: &dyn Colores, respaldo: &Path, paleta: &Paleta) -> Resulta
     let nombre = tema::siguiente_nombre(actual.as_deref());
     colores.instalar(&nombre, &tema::esquema_kde(paleta, &nombre))?;
     colores.aplicar(&nombre)?;
+    colores.exportar(&tema::archivos_externos(paleta));
     Ok(nombre)
 }
 
