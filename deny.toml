@@ -8,7 +8,12 @@ unmaintained = "workspace"
 yanked = "warn"
 # Un aviso se ignora solo con su id y el porqué, p. ej.:
 # { id = "RUSTSEC-0000-0000", reason = "no se usa la función afectada" },
-ignore = []
+ignore = [
+  # chrono «sin mantenimiento» (aviso, no vulnerabilidad). Lo trae Slint (i-slint-core) y no se
+  # puede quitar; Wallux lo usa para la hora local de las reglas. Aceptado por Luis 2026-12-14;
+  # revisar cuando Slint cambie de crate de fechas.
+  { id = "RUSTSEC-2026-0543", reason = "lo trae Slint; solo es aviso de mantenimiento" },
+]
 
 [bans]
 # Dos versiones del mismo crate no son un riesgo de seguridad, solo peso.
