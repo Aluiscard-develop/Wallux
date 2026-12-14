@@ -918,30 +918,34 @@ export component Selector inherits Window {
                 }
                 double-clicked => { root.poner(false); }
             }
-            // El número del fondo que se ve en la cuña grande, en el nacimiento del abanico.
-            Rectangle {
-                width: 46px;
-                height: 46px;
-                // Pegado al borde, donde nacen las cuñas.
-                x: root.width - self.width - 6px;
-                y: root.height / 2 - self.height / 2;
-                border-radius: self.width / 2;
-                background: #0b0d12e8;
-                border-width: 1px;
-                border-color: #ffffff40;
+            // El número del fondo que se ve en la cuña grande, en un círculo partido por el borde
+            // derecho: de él nacen las cuñas. El radio es el de `abanico::radio`.
+            circulo := Rectangle {
+                property <length> radio: min(root.width, root.height) * 0.09;
+                width: self.radio * 2;
+                height: self.radio * 2;
+                x: root.width - self.radio;
+                y: root.height / 2 - self.radio;
+                border-radius: self.radio;
+                background: #0b0d12f0;
+                border-width: 2px;
+                border-color: #ffffff38;
+                // El texto, en la mitad que se ve.
                 VerticalLayout {
+                    x: 0;
+                    width: parent.radio;
                     alignment: center;
                     Text {
                         text: root.numero-abanico + 1 < 10 ? "0" + (root.numero-abanico + 1) : root.numero-abanico + 1;
                         horizontal-alignment: center;
-                        font-size: 15px;
+                        font-size: max(15px, circulo.radio * 0.34);
                         font-weight: 700;
                         color: #ffffff;
                     }
                     Text {
                         text: "/ " + root.cartas.length;
                         horizontal-alignment: center;
-                        font-size: 9px;
+                        font-size: max(9px, circulo.radio * 0.14);
                         color: #ffffffa0;
                     }
                 }

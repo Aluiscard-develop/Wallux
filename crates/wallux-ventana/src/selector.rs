@@ -630,7 +630,8 @@ impl Estado {
         let Some(grados) = abanico::angulo(punto, abanico::centro(ancho, alto)) else {
             return;
         };
-        if let Some(i) = abanico::tarjeta_en(grados, self.foco, self.ids().len()) {
+        let abierta = abanico::abierta(ancho, alto);
+        if let Some(i) = abanico::tarjeta_en(grados, self.foco, self.ids().len(), abierta) {
             self.ir_a(ui, i);
         }
     }
