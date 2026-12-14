@@ -23,6 +23,9 @@ Biblioteca:
   wallux poner <id> [--pantalla N]        pone un fondo (todas las pantallas por defecto)
   wallux restaurar                         vuelve al fondo, ajustes y colores de antes de wallux
   wallux pantallas [--json]                resolución, fondo y ajustes de cada pantalla
+  wallux captura [--pantalla N] [archivo.png]
+                                           guarda como imagen el fondo de esa pantalla (por
+                                             defecto la primera, en tu carpeta de imágenes)
   wallux ajustar [--pantalla N] [--encaje ajustar|recortar|estirar] [--fps 5-60]
                  [--silencio si|no] [--volumen 0-100] [--extender si|no] [--pausa si|no]
   wallux pausar | reanudar [--pantalla N]  para el fondo (ni se anima ni suena) o lo sigue
@@ -275,6 +278,7 @@ fn ejecutar() -> Resultado<()> {
         "bloqueo" => bloqueo(&rutas, &mut args),
         "inicio" => inicio(&rutas, &mut args),
         "pantallas" => pantallas(&rutas, solo_json(&mut args)?),
+        "captura" => captura(&rutas, &mut args),
         "ajustar" => ajustar(&rutas, &mut args),
         "pausar" => pausar(&rutas, &mut args, Some(true)),
         "reanudar" => pausar(&rutas, &mut args, Some(false)),
@@ -969,6 +973,53 @@ fn comandos(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     lista.guardar(&ruta)?;
     let _ = cliente::pedir(&rutas.socket(), Peticion::Recargar);
     println!("{hecho}");
+    Ok(())
+}
+
+/// `wallux captura [--pantalla N] [archivo.png]`.
+fn captura(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
+    let mut pantalla = None;
+    let mut salida = None;
+    while let Some(arg) = args.next().map_err(error_args)? {
+        match arg {
+            Long("pantalla") => pantalla = Some(i32::try_from(numero(&texto(args)?)?).unwrap_or(0)),
+            Value(v) if salida.is_none() => {
+                salida = Some(std::path::PathBuf::from(v));
+            }
+            otro => return Err(error_args(otro.unexpected())),
+        }
+    }
+    let lista = servicio(rutas).pantallas_con_fondo()?;
+    let (p, fondo) = match pantalla {
+        Some(n) => lista
+            .into_iter()
+            .find(|(p, _)| p.numero == n)
+            .ok_or_else(|| {
+                Error::usuario(format!(
+                    "la pantalla {n} no tiene un fondo de Wallux (mira «wallux pantallas»)"
+                ))
+            })?,
+        None => lista
+            .into_iter()
+            .min_by_key(|(p, _)| p.numero)
+            .ok_or_else(|| Error::usuario("ninguna pantalla tiene un fondo de Wallux"))?,
+    };
+    let tam = match (p.ancho, p.alto) {
+        (Some(a), Some(h)) if a > 0 && h > 0 => [a.unsigned_abs(), h.unsigned_abs()],
+        _ => [1920, 1080],
+    };
+    let salida = salida.unwrap_or_else(|| {
+        wallux::captura::carpeta_imagenes().join(wallux::captura::nombre_por_defecto(&fondo))
+    });
+    let hecha = wallux::captura::capturar(&fondo, tam, &salida)?;
+    println!(
+        "«{}» (pantalla {}, {}×{}) guardado en {}",
+        fondo.titulo,
+        p.numero,
+        tam[0],
+        tam[1],
+        hecha.display()
+    );
     Ok(())
 }
 
