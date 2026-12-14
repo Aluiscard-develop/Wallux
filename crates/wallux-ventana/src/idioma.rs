@@ -299,6 +299,14 @@ const INGLES_DE: &[(&str, &str)] = &[
     ("{} · {} fondo · {} min", "{} · {} wallpaper · {} min"),
     (" · {} faltan", " · {} missing"),
     (" · {} falta", " · {} missing"),
+    (
+        "Reproduciendo «{}» en la pantalla {}.",
+        "Playing “{}” on screen {}.",
+    ),
+    (
+        "Bloqueo de la pantalla {}: «{}»; las demás llevan el fondo de su escritorio.",
+        "Lock screen of screen {}: “{}”; the others show their desktop wallpaper.",
+    ),
     ("Playlist de Wallpaper Engine", "Wallpaper Engine playlist"),
     (
         "Playlist de Wallpaper Engine (tiempo ajustado en Wallux)",

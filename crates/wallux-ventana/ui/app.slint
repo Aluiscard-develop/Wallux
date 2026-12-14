@@ -1698,6 +1698,14 @@ export component Ventana inherits Window {
                     accessible-label: @tr("Abrir el Workshop");
                     clicked => { root.abrir-workshop(); }
                 }
+                // Dónde suena: todas las pantallas o una (la misma elección que «Poner en»).
+                if root.vista >= 0: ComboBox {
+                    width: 170px;
+                    model: root.pantallas;
+                    current-index <=> root.pantalla-destino;
+                    accessible-label: @tr("Reproducir en");
+                    selected => { root.elegir-pantalla(self.current-index); }
+                }
                 if root.vista >= 0: Button {
                     text: root.vista-sonando ? @tr("Reproduciendo") : @tr("Reproducir");
                     primary: !root.vista-sonando;
@@ -1990,7 +1998,7 @@ export component Ventana inherits Window {
                             activated => { root.abrir-estudio(root.seleccion); }
                         }
                         MenuItem {
-                            title: @tr("Poner en la pantalla de bloqueo");
+                            title: root.pantalla-destino > 0 ? @tr("Poner en el bloqueo de esa pantalla") : @tr("Poner en la pantalla de bloqueo");
                             activated => { root.poner-en-bloqueo(root.seleccion); }
                         }
                         if root.vista-propia: MenuItem {

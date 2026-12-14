@@ -119,6 +119,60 @@ impl<S: Shell> Servicio<S> {
             .collect())
     }
 
+    /// El fondo de bloqueo de cada pantalla: el fijo elegido a mano (`wallux bloqueo <id>
+    /// --pantalla N`) o, si no tiene, el de su escritorio. Los que ya no están se saltan.
+    pub fn pantallas_para_bloqueo(&self) -> Resultado<Vec<(Pantalla, Fondo)>> {
+        let fijos = kde::bloqueo::fijos(&self.rutas.respaldo_bloqueo());
+        let pantallas = if fijos.is_empty() {
+            self.plasma
+                .pantallas_con_fondo()?
+                .into_iter()
+                .map(|(p, id)| (p, Some(id)))
+                .collect()
+        } else {
+            self.plasma.pantallas()?
+        };
+        Ok(nucleo::bloqueo::con_fijos(pantallas, &fijos)
+            .into_iter()
+            .filter_map(|(p, id)| Some((p, self.biblioteca.por_id(&id)?.clone())))
+            .collect())
+    }
+
+    /// Fija `fondo` en la pantalla de bloqueo de `pantalla` (o la suelta con `None`: vuelve a
+    /// seguir a su escritorio) y pone al día la pantalla de bloqueo, que pasa a ir por pantalla.
+    /// Devuelve cada pantalla con lo que tiene ahora. Los avisos van a [`Self::tomar_avisos`].
+    pub fn bloqueo_en_pantalla(
+        &mut self,
+        pantalla: i32,
+        fondo: Option<&str>,
+    ) -> Resultado<Vec<(Pantalla, Fondo)>> {
+        if let Some(id) = fondo {
+            self.biblioteca
+                .por_id(id)
+                .ok_or_else(|| Error::usuario(format!("no hay ningún fondo con id «{id}»")))?;
+        }
+        let existe = self
+            .plasma
+            .pantallas()?
+            .iter()
+            .any(|(p, _)| p.numero == pantalla);
+        if !existe {
+            return Err(Error::usuario(format!(
+                "no hay pantalla {pantalla} (mira «wallux pantallas»)"
+            )));
+        }
+        let respaldo = self.rutas.respaldo_bloqueo();
+        kde::bloqueo::fijar(&*self.bloqueo, &respaldo, pantalla, fondo)?;
+        let pantallas = self.pantallas_para_bloqueo()?;
+        let avisos = kde::bloqueo::poner_por_pantalla(&*self.bloqueo, &respaldo, &pantallas)?;
+        self.avisos.extend(
+            avisos
+                .into_iter()
+                .map(|a| format!("pantalla de bloqueo: {a}")),
+        );
+        Ok(pantallas)
+    }
+
     /// Pone en el inicio de sesión el fondo de cada pantalla: la vista previa quieta y, encima, el
     /// vídeo (fondos de vídeo) o el GIF de la vista previa. `Ok(false)` si el inicio de sesión no
     /// es de Wallux. Los avisos van a [`Self::tomar_avisos`].
@@ -165,7 +219,14 @@ impl<S: Shell> Servicio<S> {
             }
         };
         if bloqueo {
-            match kde::bloqueo::seguir_pantallas(&*self.bloqueo, &respaldo, &pantallas) {
+            let para_bloqueo = match self.pantallas_para_bloqueo() {
+                Ok(p) => p,
+                Err(e) => {
+                    self.avisos.push(format!("pantalla de bloqueo: {e}"));
+                    pantallas.clone()
+                }
+            };
+            match kde::bloqueo::seguir_pantallas(&*self.bloqueo, &respaldo, &para_bloqueo) {
                 Ok(avisos) => self.avisos.extend(
                     avisos
                         .into_iter()

@@ -488,11 +488,33 @@ impl App {
     }
 
     /// Pone un fondo en la pantalla de bloqueo; `igual`: que siga a la pantalla principal.
-    fn poner_en_bloqueo(&self, id: &str, igual: bool) -> Resultado<String> {
+    /// Pone `id` en la pantalla de bloqueo: en todas, o solo en `pantalla` (las demás siguen con
+    /// el fondo de su escritorio).
+    fn poner_en_bloqueo(&self, id: &str, igual: bool, pantalla: Option<i32>) -> Resultado<String> {
         let fondo = self
             .biblioteca
             .por_id(id)
             .ok_or_else(|| Error::usuario(format!("no hay ningún fondo con id «{id}»")))?;
+        if let Some(n) = pantalla {
+            let mut servicio = Servicio::nuevo(
+                self.rutas.clone(),
+                plasma(&self.rutas, &self.shell),
+                Box::new(Xorshift::nuevo(1)),
+            )
+            .con_bloqueo(Box::new(self.bloqueo.clone()));
+            servicio.bloqueo_en_pantalla(n, Some(id))?;
+            let avisos = servicio.tomar_avisos();
+            let mut texto = trf(
+                "Bloqueo de la pantalla {}: «{}»; las demás llevan el fondo de su escritorio.",
+                &[&n, &fondo.titulo],
+            );
+            if let Some(a) = avisos.first() {
+                texto.push_str(" (");
+                texto.push_str(a);
+                texto.push(')');
+            }
+            return Ok(texto);
+        }
         kde::bloqueo::poner(
             &self.bloqueo,
             &self.rutas.respaldo_bloqueo(),
@@ -758,7 +780,7 @@ fn conectar_bloqueo(ui: &Ventana) {
         c(&|ui, app| {
             let r = if si {
                 app.fondo_principal()
-                    .and_then(|id| app.poner_en_bloqueo(&id, true))
+                    .and_then(|id| app.poner_en_bloqueo(&id, true, None))
             } else {
                 kde::bloqueo::dejar_de_seguir(&app.rutas.respaldo_bloqueo()).map(|_| {
                     tr("La pantalla de bloqueo se queda con el fondo que tiene.").to_owned()
@@ -1298,7 +1320,8 @@ fn conectar_reproduccion(ui: &Ventana) {
     let c = con_ui.clone();
     ui.on_poner_en_bloqueo(move |id| {
         c(&|ui, app| {
-            let r = app.poner_en_bloqueo(&id, false);
+            let pantalla = app.pantalla;
+            let r = app.poner_en_bloqueo(&id, false, pantalla);
             app.pintar_bloqueo(ui);
             mostrar(ui, r);
         });
@@ -1329,7 +1352,14 @@ fn conectar_reproduccion(ui: &Ventana) {
             };
             let r = app.pedir(peticion);
             app.pintar(ui);
-            mostrar(ui, r.map(|()| trf("Reproduciendo «{}».", &[&p.nombre])));
+            let pantalla = app.pantalla;
+            mostrar(
+                ui,
+                r.map(|()| match pantalla {
+                    Some(n) => trf("Reproduciendo «{}» en la pantalla {}.", &[&p.nombre, &n]),
+                    None => trf("Reproduciendo «{}».", &[&p.nombre]),
+                }),
+            );
         });
     });
     for (registrar, peticion, texto) in [

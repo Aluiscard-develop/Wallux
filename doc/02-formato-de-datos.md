@@ -77,6 +77,10 @@ imagen = "file:///usr/share/wallpapers/x.png"  # [Greeter][Wallpaper][org.kde.im
 vista = "file:///usr/share/wallpapers/x.png"   # … PreviewImage
 sigue = true                                   # cambia con la pantalla principal (--igual)
 por_pantalla = true                            # cada pantalla con su último fondo (--por-pantalla)
+
+[[fijos]]                                      # wallux bloqueo <id> --pantalla N: no sigue al escritorio
+pantalla = 1
+fondo = "2829472561"
 ```
 
 Con `--por-pantalla` el greeter usa el fondo «Wallux» y su clave `PorPantalla` (en

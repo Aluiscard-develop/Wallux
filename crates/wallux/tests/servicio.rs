@@ -1090,3 +1090,74 @@ fn restaurar_devuelve_tambien_los_colores_de_plasma() {
     let estado = s.atender(Peticion::Estado, 0).unwrap();
     assert!(!estado.hay_respaldo);
 }
+
+#[test]
+fn bloqueo_con_un_fondo_fijo_en_una_pantalla() {
+    let e = Entorno::nuevo();
+    let bloqueo = BloqueoFalso::default();
+    let mut s = e.servicio().con_bloqueo(Box::new(bloqueo.clone()));
+    for (id, titulo, tipo, archivo) in [
+        ("111", "Rojo", "scene", "scene.json"),
+        ("333", "Azul", "web", "index.html"),
+    ] {
+        let carpeta = s.biblioteca().por_id(id).unwrap().carpeta.clone();
+        std::fs::write(carpeta.join("preview.jpg"), "jpg").unwrap();
+        let datos =
+            json!({"title": titulo, "type": tipo, "file": archivo, "preview": "preview.jpg"});
+        std::fs::write(carpeta.join("project.json"), datos.to_string()).unwrap();
+    }
+    s.atender(Peticion::Recargar, 0).unwrap();
+    let poner = |s: &mut Servicio<PlasmaFalso>, id: &str, pantalla: i32| {
+        s.atender(
+            Peticion::Poner {
+                fondo: id.into(),
+                pantalla: Some(pantalla),
+            },
+            0,
+        )
+        .unwrap();
+    };
+    // Qué fondo (por la carpeta en la fuente) tiene cada pantalla en el bloqueo.
+    let en_bloqueo = |b: &BloqueoFalso| -> Vec<(i64, String)> {
+        let texto =
+            b.0.lock()
+                .unwrap()
+                .get("Greeter/Wallpaper/com.github.aluiscard.wallux/General/PorPantalla")
+                .cloned()
+                .unwrap();
+        let l: Value = serde_json::from_str(&texto).unwrap();
+        l.as_array()
+            .unwrap()
+            .iter()
+            .map(|p| {
+                let fuente = p["fuente"].as_str().unwrap();
+                let id = ["111", "222", "333"]
+                    .into_iter()
+                    .find(|id| fuente.contains(&format!("/{id}/")))
+                    .unwrap();
+                (p["numero"].as_i64().unwrap(), id.to_owned())
+            })
+            .collect()
+    };
+    let par = |n: i64, id: &str| (n, id.to_owned());
+
+    poner(&mut s, "222", 0);
+    assert!(s.bloqueo_en_pantalla(9, Some("333")).is_err(), "no existe");
+    assert!(s.bloqueo_en_pantalla(1, Some("nada")).is_err(), "no existe");
+
+    // La pantalla 1 aún no tiene fondo de Wallux en el escritorio, pero sí en el bloqueo.
+    let lista = s.bloqueo_en_pantalla(1, Some("333")).unwrap();
+    assert_eq!(lista.len(), 2);
+    assert_eq!(en_bloqueo(&bloqueo), [par(0, "222"), par(1, "333")]);
+
+    // La 0 sigue a su escritorio; la 1 no cambia aunque su escritorio cambie.
+    poner(&mut s, "111", 0);
+    poner(&mut s, "222", 1);
+    assert_eq!(en_bloqueo(&bloqueo), [par(0, "111"), par(1, "333")]);
+
+    // Soltarla: vuelve a llevar el de su escritorio.
+    s.bloqueo_en_pantalla(1, None).unwrap();
+    assert_eq!(en_bloqueo(&bloqueo), [par(0, "111"), par(1, "222")]);
+    poner(&mut s, "333", 1);
+    assert_eq!(en_bloqueo(&bloqueo), [par(0, "111"), par(1, "333")]);
+}
