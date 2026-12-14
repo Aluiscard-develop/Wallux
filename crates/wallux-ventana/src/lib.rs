@@ -305,11 +305,17 @@ impl App {
                     tr("propia")
                 };
                 let mut detalle = trf(
-                    "{} · {} fondos · {} min",
+                    if hay.len() == 1 {
+                        "{} · {} fondo · {} min"
+                    } else {
+                        "{} · {} fondos · {} min"
+                    },
                     &[&origen, &hay.len(), &p.ajustes.intervalo_min],
                 );
-                if !faltan.is_empty() {
-                    detalle.push_str(&trf(" · {} faltan", &[&faltan.len()]));
+                match faltan.len() {
+                    0 => {}
+                    1 => detalle.push_str(&trf(" · {} falta", &[&1])),
+                    n => detalle.push_str(&trf(" · {} faltan", &[&n])),
                 }
                 ItemPlaylist {
                     nombre: p.nombre.as_str().into(),
@@ -482,11 +488,33 @@ impl App {
     }
 
     /// Pone un fondo en la pantalla de bloqueo; `igual`: que siga a la pantalla principal.
-    fn poner_en_bloqueo(&self, id: &str, igual: bool) -> Resultado<String> {
+    /// Pone `id` en la pantalla de bloqueo: en todas, o solo en `pantalla` (las demás siguen con
+    /// el fondo de su escritorio).
+    fn poner_en_bloqueo(&self, id: &str, igual: bool, pantalla: Option<i32>) -> Resultado<String> {
         let fondo = self
             .biblioteca
             .por_id(id)
             .ok_or_else(|| Error::usuario(format!("no hay ningún fondo con id «{id}»")))?;
+        if let Some(n) = pantalla {
+            let mut servicio = Servicio::nuevo(
+                self.rutas.clone(),
+                plasma(&self.rutas, &self.shell),
+                Box::new(Xorshift::nuevo(1)),
+            )
+            .con_bloqueo(Box::new(self.bloqueo.clone()));
+            servicio.bloqueo_en_pantalla(n, Some(id))?;
+            let avisos = servicio.tomar_avisos();
+            let mut texto = trf(
+                "Bloqueo de la pantalla {}: «{}»; las demás llevan el fondo de su escritorio.",
+                &[&n, &fondo.titulo],
+            );
+            if let Some(a) = avisos.first() {
+                texto.push_str(" (");
+                texto.push_str(a);
+                texto.push(')');
+            }
+            return Ok(texto);
+        }
         kde::bloqueo::poner(
             &self.bloqueo,
             &self.rutas.respaldo_bloqueo(),
@@ -752,7 +780,7 @@ fn conectar_bloqueo(ui: &Ventana) {
         c(&|ui, app| {
             let r = if si {
                 app.fondo_principal()
-                    .and_then(|id| app.poner_en_bloqueo(&id, true))
+                    .and_then(|id| app.poner_en_bloqueo(&id, true, None))
             } else {
                 kde::bloqueo::dejar_de_seguir(&app.rutas.respaldo_bloqueo()).map(|_| {
                     tr("La pantalla de bloqueo se queda con el fondo que tiene.").to_owned()
@@ -865,7 +893,7 @@ fn conectar_estudio(ui: &Ventana) {
             let r = e.aplicar_colores(&app.rutas, app.colores.as_ref());
             mostrar(
                 ui,
-                r.map(|n| trf("Colores puestos en Plasma (esquema {}).", &[&n])),
+                r.map(|n| trf("Colores puestos en Plasma (esquema {}). «Restaurar escritorio» los devuelve.", &[&n])),
             );
         });
     });
@@ -1275,7 +1303,14 @@ fn conectar_filtros(ui: &Ventana) {
             app.seccion = Seccion::Fondos;
             app.ajustes_de = None;
             ui.set_mensaje("".into());
+            ui.set_mensaje_error(false);
             app.pintar(ui);
+            // Un fondo elegido que no está en la vista nueva no debe dejar «Poner» a la vista.
+            let elegido = ui.get_seleccion();
+            if !elegido.is_empty() && !app.tarjetas.iter().any(|t| t.id == elegido) {
+                ui.set_seleccion("".into());
+                ui.set_confirmar_desinstalar(false);
+            }
         });
     });
 }
@@ -1285,7 +1320,8 @@ fn conectar_reproduccion(ui: &Ventana) {
     let c = con_ui.clone();
     ui.on_poner_en_bloqueo(move |id| {
         c(&|ui, app| {
-            let r = app.poner_en_bloqueo(&id, false);
+            let pantalla = app.pantalla;
+            let r = app.poner_en_bloqueo(&id, false, pantalla);
             app.pintar_bloqueo(ui);
             mostrar(ui, r);
         });
@@ -1316,7 +1352,14 @@ fn conectar_reproduccion(ui: &Ventana) {
             };
             let r = app.pedir(peticion);
             app.pintar(ui);
-            mostrar(ui, r.map(|()| trf("Reproduciendo «{}».", &[&p.nombre])));
+            let pantalla = app.pantalla;
+            mostrar(
+                ui,
+                r.map(|()| match pantalla {
+                    Some(n) => trf("Reproduciendo «{}» en la pantalla {}.", &[&p.nombre, &n]),
+                    None => trf("Reproduciendo «{}».", &[&p.nombre]),
+                }),
+            );
         });
     });
     for (registrar, peticion, texto) in [
@@ -1383,7 +1426,14 @@ fn conectar_filtro_playlist(ui: &Ventana) {
                 Ok(if filtro.is_empty() {
                     tr("La playlist vuelve a ser manual.").to_owned()
                 } else {
-                    trf("Playlist filtrada: {} fondos.", &[&n])
+                    trf(
+                        if n == 1 {
+                            "Playlist filtrada: {} fondo."
+                        } else {
+                            "Playlist filtrada: {} fondos."
+                        },
+                        &[&n],
+                    )
                 })
             });
             app.pintar(ui);

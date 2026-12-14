@@ -77,6 +77,10 @@ imagen = "file:///usr/share/wallpapers/x.png"  # [Greeter][Wallpaper][org.kde.im
 vista = "file:///usr/share/wallpapers/x.png"   # … PreviewImage
 sigue = true                                   # cambia con la pantalla principal (--igual)
 por_pantalla = true                            # cada pantalla con su último fondo (--por-pantalla)
+
+[[fijos]]                                      # wallux bloqueo <id> --pantalla N: no sigue al escritorio
+pantalla = 1
+fondo = "2829472561"
 ```
 
 Con `--por-pantalla` el greeter usa el fondo «Wallux» y su clave `PorPantalla` (en
@@ -93,10 +97,13 @@ luego por tamaño, luego por posición y, si nada casa, la primera.
 
 ## Inicio de sesión (SDDM)
 
-ADR 0007. `/var/lib/wallux/inicio/` (del usuario, la crea `wallux inicio --instalar`): una copia de
-la vista previa del fondo de cada pantalla (`<pantalla>-<id>.<ext>`, permisos 644) y
-`pantallas.js`, la misma lista de arriba con `imagen` en vez de `fuente`. El tema
-`/usr/share/sddm/themes/wallux` (Breeze con dos líneas cambiadas) la lee por un enlace;
+ADR 0007. `/var/lib/wallux/inicio/` (del usuario, la crea `wallux inicio --instalar`): por cada
+pantalla, una copia de la vista previa (`<pantalla>-<id>-imagen.<ext>`, permisos 644) y, en los
+fondos de vídeo, el vídeo (`<pantalla>-<id>-video.<ext>`: enlace duro si ya es legible para todos y
+está en el mismo disco, si no copia 644; más de 1 GiB no se pone); y `pantallas.js`, la misma lista
+de arriba con `imagen` (la quieta) y `animado` (vídeo, o la misma vista previa si es GIF) en vez de
+`fuente`. El tema `/usr/share/sddm/themes/wallux` (Breeze con dos líneas cambiadas y
+`WalluxAnimado.qml`/`WalluxVideo.qml`, que ponen el vídeo o el GIF encima) la lee por un enlace;
 `/etc/sddm.conf.d/zz-wallux.conf` lo elige. `wallux inicio --quitar` borra las tres cosas.
 
 ## Tema de color

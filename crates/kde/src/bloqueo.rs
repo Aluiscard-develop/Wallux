@@ -98,6 +98,7 @@ pub fn poner(
         r.sigue = s;
     }
     r.por_pantalla = false;
+    r.fijos.clear();
     r.guardar(respaldo)?;
     claves.iter().try_for_each(|c| b.escribir(c))
 }
@@ -114,7 +115,34 @@ fn respaldo_o_nuevo(b: &dyn Bloqueo, respaldo: &Path) -> Resultado<RespaldoBloqu
         vista: b.leer(&vista)?,
         sigue: false,
         por_pantalla: false,
+        fijos: Vec::new(),
     })
+}
+
+/// Fija (`Some`) o suelta (`None`) el fondo de bloqueo de una pantalla y pasa a «cada pantalla
+/// con su fondo». No escribe en `kscreenlockerrc`: luego hay que llamar a [`poner_por_pantalla`]
+/// con la lista que ya lleva los fijos.
+pub fn fijar(
+    b: &dyn Bloqueo,
+    respaldo: &Path,
+    pantalla: i32,
+    fondo: Option<&str>,
+) -> Resultado<()> {
+    let mut r = respaldo_o_nuevo(b, respaldo)?;
+    r.fijar(pantalla, fondo.map(str::to_owned));
+    r.sigue = false;
+    r.por_pantalla = true;
+    r.guardar(respaldo)
+}
+
+/// Los fondos fijos de cada pantalla (vacío si no hay respaldo o no va por pantalla).
+pub fn fijos(respaldo: &Path) -> Vec<bloqueo::FijoBloqueo> {
+    RespaldoBloqueo::leer(respaldo)
+        .ok()
+        .flatten()
+        .filter(|r| r.por_pantalla)
+        .map(|r| r.fijos)
+        .unwrap_or_default()
 }
 
 /// `WallpaperSource` del fondo «Wallux» para la pantalla de bloqueo: el vídeo tal cual; escena y

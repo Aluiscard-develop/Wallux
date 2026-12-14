@@ -841,6 +841,9 @@ fn bloqueo_e_inicio_llevan_el_ultimo_fondo_de_cada_pantalla() {
     assert_eq!(pantallas.len(), 1, "la 1 aún no tiene un fondo de Wallux");
     kde::bloqueo::poner_por_pantalla(&bloqueo, &respaldo, &pantallas).unwrap();
     std::fs::create_dir(&inicio).unwrap();
+    // El fondo de vídeo de la pantalla 0 no trae vista previa: va al inicio con su vídeo.
+    let video = s.biblioteca().por_id("222").unwrap().ruta_archivo();
+    std::fs::write(&video, "mp4").unwrap();
 
     let carpeta = s.biblioteca().por_id("333").unwrap().carpeta.clone();
     std::fs::write(carpeta.join("preview.gif"), "gif").unwrap();
@@ -861,14 +864,41 @@ fn bloqueo_e_inicio_llevan_el_ultimo_fondo_de_cada_pantalla() {
             .unwrap()
             .ends_with("/preview.gif+imagen")
     );
-    assert!(inicio.join("1-333.gif").is_file());
+    assert!(inicio.join("1-333-imagen.gif").is_file());
     let texto = std::fs::read_to_string(inicio.join("pantallas.js")).unwrap();
-    assert!(texto.contains("1-333.gif"));
+    let js: Value = serde_json::from_str(
+        texto
+            .split_once("var lista = ")
+            .unwrap()
+            .1
+            .trim_end()
+            .trim_end_matches(';'),
+    )
+    .unwrap();
+    // La web lleva su GIF quieto y animado; el vídeo sin vista previa va solo con el vídeo.
+    let gif = format!("file://{}", inicio.join("1-333-imagen.gif").display());
+    let web = js
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["numero"] == 1)
+        .unwrap();
+    assert_eq!(web["imagen"], gif.as_str());
+    assert_eq!(web["animado"], gif.as_str());
+    let video = js
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["numero"] == 0)
+        .unwrap();
+    assert!(video.get("imagen").is_none());
+    let animado = video["animado"].as_str().unwrap();
+    assert!(animado.starts_with(&format!("file://{}/0-222-video.", inicio.display())));
+    assert!(std::path::Path::new(animado.trim_start_matches("file://")).is_file());
+    let avisos = s.tomar_avisos();
     assert!(
-        s.tomar_avisos()
-            .iter()
-            .any(|a| a.contains("inicio de sesión") && a.contains("pantalla 0")),
-        "el vídeo sin vista previa no puede ir al inicio"
+        !avisos.iter().any(|a| a.contains("inicio de sesión")),
+        "{avisos:?}"
     );
 }
 
@@ -1017,4 +1047,117 @@ fn lanza_los_comandos_al_poner_un_fondo() {
     assert_eq!(texto, "222 video todas Vídeo\n");
     std::thread::sleep(std::time::Duration::from_millis(50));
     s.recoger_comandos();
+}
+
+/// Colores de Plasma de mentira: anota lo que se aplica.
+#[derive(Clone, Default)]
+struct ColoresFalsos(Arc<Mutex<Vec<String>>>);
+
+impl kde::colores::Colores for ColoresFalsos {
+    fn actual(&self) -> Resultado<Option<String>> {
+        Ok(self.0.lock().unwrap().last().cloned())
+    }
+    fn instalar(&self, _nombre: &str, _contenido: &str) -> Resultado<()> {
+        Ok(())
+    }
+    fn aplicar(&self, nombre: &str) -> Resultado<()> {
+        self.0.lock().unwrap().push(nombre.to_owned());
+        Ok(())
+    }
+}
+
+#[test]
+fn restaurar_devuelve_tambien_los_colores_de_plasma() {
+    let e = Entorno::nuevo();
+    let colores = ColoresFalsos::default();
+    let mut s = e.servicio().con_colores(Box::new(colores.clone()));
+    // Sin fondo ni colores cambiados no hay nada que restaurar.
+    assert!(s.atender(Peticion::Restaurar, 0).is_err());
+
+    // El Estudio (o la tecla T) cambió los colores; el fondo no se ha tocado.
+    std::fs::create_dir_all(e.rutas.respaldo_tema().parent().unwrap()).unwrap();
+    nucleo::tema::RespaldoTema {
+        esquema: "BreezeDark".into(),
+    }
+    .guardar(&e.rutas.respaldo_tema())
+    .unwrap();
+    let mut s = e.servicio().con_colores(Box::new(colores.clone()));
+    let estado = s.atender(Peticion::Estado, 0).unwrap();
+    assert!(estado.hay_respaldo, "el botón «Restaurar» debe verse");
+    s.atender(Peticion::Restaurar, 0).unwrap();
+    assert_eq!(*colores.0.lock().unwrap(), ["BreezeDark"]);
+    assert!(!e.rutas.respaldo_tema().exists());
+    let estado = s.atender(Peticion::Estado, 0).unwrap();
+    assert!(!estado.hay_respaldo);
+}
+
+#[test]
+fn bloqueo_con_un_fondo_fijo_en_una_pantalla() {
+    let e = Entorno::nuevo();
+    let bloqueo = BloqueoFalso::default();
+    let mut s = e.servicio().con_bloqueo(Box::new(bloqueo.clone()));
+    for (id, titulo, tipo, archivo) in [
+        ("111", "Rojo", "scene", "scene.json"),
+        ("333", "Azul", "web", "index.html"),
+    ] {
+        let carpeta = s.biblioteca().por_id(id).unwrap().carpeta.clone();
+        std::fs::write(carpeta.join("preview.jpg"), "jpg").unwrap();
+        let datos =
+            json!({"title": titulo, "type": tipo, "file": archivo, "preview": "preview.jpg"});
+        std::fs::write(carpeta.join("project.json"), datos.to_string()).unwrap();
+    }
+    s.atender(Peticion::Recargar, 0).unwrap();
+    let poner = |s: &mut Servicio<PlasmaFalso>, id: &str, pantalla: i32| {
+        s.atender(
+            Peticion::Poner {
+                fondo: id.into(),
+                pantalla: Some(pantalla),
+            },
+            0,
+        )
+        .unwrap();
+    };
+    // Qué fondo (por la carpeta en la fuente) tiene cada pantalla en el bloqueo.
+    let en_bloqueo = |b: &BloqueoFalso| -> Vec<(i64, String)> {
+        let texto =
+            b.0.lock()
+                .unwrap()
+                .get("Greeter/Wallpaper/com.github.aluiscard.wallux/General/PorPantalla")
+                .cloned()
+                .unwrap();
+        let l: Value = serde_json::from_str(&texto).unwrap();
+        l.as_array()
+            .unwrap()
+            .iter()
+            .map(|p| {
+                let fuente = p["fuente"].as_str().unwrap();
+                let id = ["111", "222", "333"]
+                    .into_iter()
+                    .find(|id| fuente.contains(&format!("/{id}/")))
+                    .unwrap();
+                (p["numero"].as_i64().unwrap(), id.to_owned())
+            })
+            .collect()
+    };
+    let par = |n: i64, id: &str| (n, id.to_owned());
+
+    poner(&mut s, "222", 0);
+    assert!(s.bloqueo_en_pantalla(9, Some("333")).is_err(), "no existe");
+    assert!(s.bloqueo_en_pantalla(1, Some("nada")).is_err(), "no existe");
+
+    // La pantalla 1 aún no tiene fondo de Wallux en el escritorio, pero sí en el bloqueo.
+    let lista = s.bloqueo_en_pantalla(1, Some("333")).unwrap();
+    assert_eq!(lista.len(), 2);
+    assert_eq!(en_bloqueo(&bloqueo), [par(0, "222"), par(1, "333")]);
+
+    // La 0 sigue a su escritorio; la 1 no cambia aunque su escritorio cambie.
+    poner(&mut s, "111", 0);
+    poner(&mut s, "222", 1);
+    assert_eq!(en_bloqueo(&bloqueo), [par(0, "111"), par(1, "333")]);
+
+    // Soltarla: vuelve a llevar el de su escritorio.
+    s.bloqueo_en_pantalla(1, None).unwrap();
+    assert_eq!(en_bloqueo(&bloqueo), [par(0, "111"), par(1, "222")]);
+    poner(&mut s, "333", 1);
+    assert_eq!(en_bloqueo(&bloqueo), [par(0, "111"), par(1, "333")]);
 }

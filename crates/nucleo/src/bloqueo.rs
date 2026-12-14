@@ -76,6 +76,9 @@ pub struct Pantalla {
     /// URL de la imagen para el inicio de sesión (la pone `inicio`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub imagen: Option<String>,
+    /// URL del vídeo o GIF que va encima de la imagen en el inicio de sesión (la pone `inicio`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub animado: Option<String>,
 }
 
 impl Pantalla {
@@ -95,6 +98,7 @@ impl Pantalla {
             alto: tamano.map(|t| t.1),
             fuente: String::new(),
             imagen: None,
+            animado: None,
         }
     }
 }
@@ -194,9 +198,48 @@ pub struct RespaldoBloqueo {
     /// Cada pantalla con el último fondo que tuvo (`--por-pantalla`). Va con `sigue`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub por_pantalla: bool,
+    /// Pantallas con un fondo elegido a mano para el bloqueo (`wallux bloqueo <id> --pantalla N`):
+    /// no cambian con el escritorio. Solo cuentan con `por_pantalla`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fijos: Vec<FijoBloqueo>,
+}
+
+/// Una pantalla con su fondo de bloqueo fijo.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FijoBloqueo {
+    pub pantalla: i32,
+    pub fondo: String,
+}
+
+/// El fondo de bloqueo de cada pantalla: el fijo si lo tiene, si no el del escritorio. Las
+/// pantallas sin ninguno de los dos se saltan.
+pub fn con_fijos(
+    pantallas: Vec<(Pantalla, Option<String>)>,
+    fijos: &[FijoBloqueo],
+) -> Vec<(Pantalla, String)> {
+    pantallas
+        .into_iter()
+        .filter_map(|(p, escritorio)| {
+            let fijo = fijos
+                .iter()
+                .find(|f| f.pantalla == p.numero)
+                .map(|f| f.fondo.clone());
+            Some((p, fijo.or(escritorio)?))
+        })
+        .collect()
 }
 
 impl RespaldoBloqueo {
+    /// Fija `fondo` en el bloqueo de `pantalla`, o la suelta con `None` (vuelve a seguir a su
+    /// escritorio).
+    pub fn fijar(&mut self, pantalla: i32, fondo: Option<String>) {
+        self.fijos.retain(|f| f.pantalla != pantalla);
+        if let Some(fondo) = fondo {
+            self.fijos.push(FijoBloqueo { pantalla, fondo });
+            self.fijos.sort_by_key(|f| f.pantalla);
+        }
+    }
+
     /// `None` si Wallux no ha tocado la pantalla de bloqueo (o ya la devolvió).
     pub fn leer(ruta: &Path) -> Resultado<Option<Self>> {
         match std::fs::read_to_string(ruta) {
@@ -315,6 +358,7 @@ mod pruebas {
             vista: None,
             sigue: true,
             por_pantalla: false,
+            fijos: Vec::new(),
         };
         let c = claves_para_quitar(&r);
         assert_eq!(c.last().unwrap().clave, "WallpaperPlugin");
@@ -334,18 +378,65 @@ mod pruebas {
         let dir = std::env::temp_dir().join(format!("wallux-bloqueo-{}", std::process::id()));
         let ruta = dir.join("bloqueo.toml");
         assert_eq!(RespaldoBloqueo::leer(&ruta).unwrap(), None);
-        let r = RespaldoBloqueo {
+        let mut r = RespaldoBloqueo {
             plugin: Some("org.kde.image".into()),
             imagen: Some("file:///a b.png".into()),
             vista: None,
             sigue: true,
             por_pantalla: true,
+            fijos: Vec::new(),
         };
+        r.fijar(1, Some("222".into()));
+        r.fijar(0, Some("111".into()));
+        r.fijar(1, Some("333".into()));
+        assert_eq!(
+            r.fijos,
+            [
+                FijoBloqueo {
+                    pantalla: 0,
+                    fondo: "111".into()
+                },
+                FijoBloqueo {
+                    pantalla: 1,
+                    fondo: "333".into()
+                }
+            ]
+        );
         r.guardar(&ruta).unwrap();
         assert_eq!(RespaldoBloqueo::leer(&ruta).unwrap(), Some(r));
         RespaldoBloqueo::borrar(&ruta).unwrap();
         RespaldoBloqueo::borrar(&ruta).unwrap();
         assert_eq!(RespaldoBloqueo::leer(&ruta).unwrap(), None);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn el_fijo_manda_sobre_el_escritorio() {
+        let p = |n| Pantalla::nueva(n, None, None, None);
+        let fijos = [FijoBloqueo {
+            pantalla: 1,
+            fondo: "fijo".into(),
+        }];
+        let lista = con_fijos(
+            vec![
+                (p(0), Some("a".into())),
+                (p(1), Some("b".into())),
+                (p(2), None),
+                (p(3), Some("d".into())),
+            ],
+            &fijos,
+        );
+        let ids: Vec<_> = lista
+            .iter()
+            .map(|(p, id)| (p.numero, id.as_str()))
+            .collect();
+        assert_eq!(ids, [(0, "a"), (1, "fijo"), (3, "d")]);
+        // Una pantalla sin fondo de Wallux en el escritorio también puede tener su fijo.
+        let fijos = [FijoBloqueo {
+            pantalla: 2,
+            fondo: "x".into(),
+        }];
+        let lista = con_fijos(vec![(p(2), None)], &fijos);
+        assert_eq!(lista[0].1, "x");
     }
 }

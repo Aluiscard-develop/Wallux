@@ -12,7 +12,7 @@ use nucleo::protocolo::{EstadoRotador, FondoActual, InfoReproduccion, Peticion};
 use nucleo::reglas::{self, Accion, Contexto, Leida, Necesita, Reglas};
 use nucleo::reproductor::{Azar, Posicion, Reproductor};
 use nucleo::rutas::Rutas;
-use nucleo::we::{self, Biblioteca, Fondo};
+use nucleo::we::{self, Biblioteca, Fondo, Tipo};
 use nucleo::{Error, Resultado};
 
 /// Reintento si un cambio programado falla (plasmashell reiniciándose, por ejemplo).
@@ -45,6 +45,8 @@ pub struct Servicio<S: Shell> {
     avisos: Vec<String>,
     /// Pantalla de bloqueo, por si sigue al escritorio (`wallux bloqueo --igual`).
     bloqueo: Box<dyn kde::bloqueo::Bloqueo + Send>,
+    /// Esquema de colores de Plasma (Estudio y tecla T del selector): «restaurar» lo devuelve.
+    colores: Box<dyn kde::colores::Colores + Send>,
     /// Carpeta que lee el tema de SDDM (`nucleo::inicio`); si no existe, el inicio no es nuestro.
     inicio: PathBuf,
     /// `reglas.toml` (para el lugar del sol) y sus reglas activas ya leídas.
@@ -61,6 +63,7 @@ pub struct Servicio<S: Shell> {
 impl<S: Shell> Servicio<S> {
     pub fn nuevo(rutas: Rutas, plasma: Plasma<S>, azar: Box<dyn Azar + Send>) -> Self {
         let (estado, aviso) = Estado::cargar(&rutas.archivo_estado());
+        let colores = Box::new(kde::colores::ColoresKde::desde_rutas(&rutas));
         let mut servicio = Self {
             rutas,
             plasma,
@@ -72,6 +75,7 @@ impl<S: Shell> Servicio<S> {
             ultimo: None,
             avisos: aviso.map(|e| e.to_string()).into_iter().collect(),
             bloqueo: Box::new(kde::bloqueo::BloqueoKde),
+            colores,
             inicio: PathBuf::from(nucleo::inicio::CARPETA),
             reglas: Reglas::default(),
             leidas: Vec::new(),
@@ -87,6 +91,13 @@ impl<S: Shell> Servicio<S> {
     #[must_use]
     pub fn con_bloqueo(mut self, bloqueo: Box<dyn kde::bloqueo::Bloqueo + Send>) -> Self {
         self.bloqueo = bloqueo;
+        self
+    }
+
+    /// Otros colores de Plasma (las pruebas usan un doble).
+    #[must_use]
+    pub fn con_colores(mut self, colores: Box<dyn kde::colores::Colores + Send>) -> Self {
+        self.colores = colores;
         self
     }
 
@@ -108,21 +119,88 @@ impl<S: Shell> Servicio<S> {
             .collect())
     }
 
-    /// Copia al inicio de sesión la vista previa del fondo de cada pantalla. `Ok(false)` si el
-    /// inicio de sesión no es de Wallux. Los avisos (pantallas sin vista previa) van a
-    /// [`Self::tomar_avisos`].
+    /// El fondo de bloqueo de cada pantalla: el fijo elegido a mano (`wallux bloqueo <id>
+    /// --pantalla N`) o, si no tiene, el de su escritorio. Los que ya no están se saltan.
+    pub fn pantallas_para_bloqueo(&self) -> Resultado<Vec<(Pantalla, Fondo)>> {
+        let fijos = kde::bloqueo::fijos(&self.rutas.respaldo_bloqueo());
+        let pantallas = if fijos.is_empty() {
+            self.plasma
+                .pantallas_con_fondo()?
+                .into_iter()
+                .map(|(p, id)| (p, Some(id)))
+                .collect()
+        } else {
+            self.plasma.pantallas()?
+        };
+        Ok(nucleo::bloqueo::con_fijos(pantallas, &fijos)
+            .into_iter()
+            .filter_map(|(p, id)| Some((p, self.biblioteca.por_id(&id)?.clone())))
+            .collect())
+    }
+
+    /// Fija `fondo` en la pantalla de bloqueo de `pantalla` (o la suelta con `None`: vuelve a
+    /// seguir a su escritorio) y pone al día la pantalla de bloqueo, que pasa a ir por pantalla.
+    /// Devuelve cada pantalla con lo que tiene ahora. Los avisos van a [`Self::tomar_avisos`].
+    pub fn bloqueo_en_pantalla(
+        &mut self,
+        pantalla: i32,
+        fondo: Option<&str>,
+    ) -> Resultado<Vec<(Pantalla, Fondo)>> {
+        if let Some(id) = fondo {
+            self.biblioteca
+                .por_id(id)
+                .ok_or_else(|| Error::usuario(format!("no hay ningún fondo con id «{id}»")))?;
+        }
+        let existe = self
+            .plasma
+            .pantallas()?
+            .iter()
+            .any(|(p, _)| p.numero == pantalla);
+        if !existe {
+            return Err(Error::usuario(format!(
+                "no hay pantalla {pantalla} (mira «wallux pantallas»)"
+            )));
+        }
+        let respaldo = self.rutas.respaldo_bloqueo();
+        kde::bloqueo::fijar(&*self.bloqueo, &respaldo, pantalla, fondo)?;
+        let pantallas = self.pantallas_para_bloqueo()?;
+        let avisos = kde::bloqueo::poner_por_pantalla(&*self.bloqueo, &respaldo, &pantallas)?;
+        self.avisos.extend(
+            avisos
+                .into_iter()
+                .map(|a| format!("pantalla de bloqueo: {a}")),
+        );
+        Ok(pantallas)
+    }
+
+    /// Pone en el inicio de sesión el fondo de cada pantalla: la vista previa quieta y, encima, el
+    /// vídeo (fondos de vídeo) o el GIF de la vista previa. `Ok(false)` si el inicio de sesión no
+    /// es de Wallux. Los avisos van a [`Self::tomar_avisos`].
     pub fn actualizar_inicio(&mut self, pantallas: &[(Pantalla, Fondo)]) -> Resultado<bool> {
-        let mut lista = Vec::with_capacity(pantallas.len());
+        let mut entradas = Vec::with_capacity(pantallas.len());
         for (p, f) in pantallas {
-            match &f.vista_previa {
-                Some(v) => lista.push((p.clone(), f.id.clone(), v.clone())),
-                None => self.avisos.push(format!(
+            let video = (f.tipo == Tipo::Video)
+                .then(|| f.ruta_archivo())
+                .filter(|r| r.is_file());
+            if f.vista_previa.is_none() && video.is_none() {
+                self.avisos.push(format!(
                     "inicio de sesión: «{}» (pantalla {}) no trae vista previa",
                     f.titulo, p.numero
-                )),
+                ));
+                continue;
             }
+            entradas.push(nucleo::inicio::Entrada {
+                pantalla: p.clone(),
+                id: f.id.clone(),
+                imagen: f.vista_previa.clone(),
+                video,
+            });
         }
-        nucleo::inicio::actualizar(&self.inicio, &lista)
+        let mut avisos = Vec::new();
+        let hecho = nucleo::inicio::actualizar(&self.inicio, &entradas, &mut avisos);
+        self.avisos
+            .extend(avisos.into_iter().map(|a| format!("inicio de sesión: {a}")));
+        hecho
     }
 
     /// Si la pantalla de bloqueo o el inicio de sesión llevan el fondo de cada pantalla, los pone
@@ -141,7 +219,14 @@ impl<S: Shell> Servicio<S> {
             }
         };
         if bloqueo {
-            match kde::bloqueo::seguir_pantallas(&*self.bloqueo, &respaldo, &pantallas) {
+            let para_bloqueo = match self.pantallas_para_bloqueo() {
+                Ok(p) => p,
+                Err(e) => {
+                    self.avisos.push(format!("pantalla de bloqueo: {e}"));
+                    pantallas.clone()
+                }
+            };
+            match kde::bloqueo::seguir_pantallas(&*self.bloqueo, &respaldo, &para_bloqueo) {
                 Ok(avisos) => self.avisos.extend(
                     avisos
                         .into_iter()
@@ -573,7 +658,7 @@ impl<S: Shell> Servicio<S> {
             fondo,
             reproduccion: infos.next(),
             otras: infos.collect(),
-            hay_respaldo: self.estado.respaldo.is_some(),
+            hay_respaldo: self.estado.respaldo.is_some() || self.rutas.respaldo_tema().is_file(),
             fijadas: self.estado.fijadas.iter().copied().collect(),
         }
     }
@@ -837,7 +922,12 @@ impl<S: Shell> Servicio<S> {
 
     fn restaurar(&mut self) -> Resultado<()> {
         self.detener()?;
+        // Los colores del Estudio o de la tecla T también son un cambio al escritorio.
+        let colores = kde::colores::quitar(&*self.colores, &self.rutas.respaldo_tema())?;
         let Some(respaldo) = self.estado.respaldo.clone() else {
+            if colores.is_some() {
+                return Ok(());
+            }
             return Err(Error::usuario(
                 "no hay nada que restaurar: el gestor no ha cambiado el fondo",
             ));

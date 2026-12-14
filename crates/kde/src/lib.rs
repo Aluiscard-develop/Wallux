@@ -557,10 +557,19 @@ impl<S: Shell> Plasma<S> {
     /// Cada pantalla con un fondo nuestro y el id de ese fondo, en orden de pantalla. Para la
     /// pantalla de bloqueo y el inicio de sesión «cada pantalla con su fondo».
     pub fn pantallas_con_fondo(&self) -> Resultado<Vec<(Pantalla, String)>> {
+        Ok(self
+            .pantallas()?
+            .into_iter()
+            .filter_map(|(p, id)| Some((p, id?)))
+            .collect())
+    }
+
+    /// Todas las pantallas, con el id del fondo de Wallux que tengan (`None` si llevan otro).
+    pub fn pantallas(&self) -> Resultado<Vec<(Pantalla, Option<String>)>> {
         let mut escritorios: Vec<Escritorio> = self
             .escritorios()?
             .into_iter()
-            .filter(|e| e.pantalla >= 0 && es_nuestro(&e.plugin))
+            .filter(|e| e.pantalla >= 0)
             .collect();
         escritorios.sort_by_key(|e| e.pantalla);
         let kscreen = if escritorios.is_empty() {
@@ -570,13 +579,18 @@ impl<S: Shell> Plasma<S> {
         };
         Ok(escritorios
             .iter()
-            .filter_map(|e| {
+            .map(|e| {
                 let nombre = e
                     .posicion
                     .zip(kscreen.as_ref())
                     .and_then(|(p, k)| salida_en(p, k));
                 let pantalla = Pantalla::nueva(e.pantalla, nombre, e.posicion, e.tamano);
-                Some((pantalla, id_de(e)?))
+                let id = if es_nuestro(&e.plugin) {
+                    id_de(e)
+                } else {
+                    None
+                };
+                (pantalla, id)
             })
             .collect())
     }

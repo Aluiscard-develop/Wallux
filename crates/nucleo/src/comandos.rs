@@ -1,7 +1,8 @@
 //! Comandos que se lanzan al poner un fondo (`comandos.toml`, como los «post-apply hooks» de
 //! skwd-wall): por ejemplo, sacar los colores del fondo con `wal -i %imagen%`.
 //!
-//! Marcadores (van ya entre comillas de shell, no hace falta ponerlas): `%ruta%` (el archivo del
+//! Marcadores (van ya entre comillas de shell, no hace falta ponerlas; si se ponen, también vale:
+//! dentro de `"…"` o `'…'` se escapan para esas comillas): `%ruta%` (el archivo del
 //! fondo), `%imagen%` (su vista previa, o el archivo si no tiene), `%carpeta%`, `%id%`,
 //! `%nombre%`, `%tipo%` (`scene`, `video` o `web`) y `%pantalla%` (`todas` o el número).
 //!
@@ -73,24 +74,71 @@ pub fn armar(plantilla: &str, fondo: &Fondo, pantalla: Option<i32>) -> String {
         ("%tipo%", fondo.tipo.clave().to_owned()),
         ("%pantalla%", pantalla),
     ];
-    // De una pasada, para que un valor con «%id%» dentro no se vuelva a sustituir.
+    // De una pasada, para que un valor con «%id%» dentro no se vuelva a sustituir. Se sigue en qué
+    // comillas de la plantilla cae cada marcador: el título y la carpeta vienen del Workshop y no
+    // deben poder ejecutar nada aunque el usuario escriba `"%nombre%"`.
     let mut salida = String::with_capacity(plantilla.len() + 64);
+    let mut comillas = Comillas::Ninguna;
     let mut resto = plantilla;
-    'fuera: while let Some(i) = resto.find('%') {
-        salida.push_str(&resto[..i]);
-        resto = &resto[i..];
-        for (marca, valor) in &valores {
-            if let Some(tras) = resto.strip_prefix(marca) {
-                salida.push_str(&citar(valor));
-                resto = tras;
-                continue 'fuera;
+    'fuera: while let Some(c) = resto.chars().next() {
+        if c == '%' {
+            for (marca, valor) in &valores {
+                if let Some(tras) = resto.strip_prefix(marca) {
+                    salida.push_str(&comillas.citar(valor));
+                    resto = tras;
+                    continue 'fuera;
+                }
             }
         }
-        salida.push('%');
-        resto = &resto[1..];
+        let largo = if c == '\\' && comillas != Comillas::Simples {
+            // La barra y lo que escapa van juntos (no abren ni cierran comillas).
+            resto.chars().nth(1).map_or(1, |n| 1 + n.len_utf8())
+        } else {
+            comillas = comillas.tras(c);
+            c.len_utf8()
+        };
+        salida.push_str(&resto[..largo]);
+        resto = &resto[largo..];
     }
-    salida.push_str(resto);
     salida
+}
+
+/// En qué comillas de shell va cayendo la plantilla.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Comillas {
+    Ninguna,
+    Simples,
+    Dobles,
+}
+
+impl Comillas {
+    fn tras(self, c: char) -> Self {
+        match (self, c) {
+            (Self::Ninguna, '\'') => Self::Simples,
+            (Self::Ninguna, '"') => Self::Dobles,
+            (Self::Simples, '\'') | (Self::Dobles, '"') => Self::Ninguna,
+            (otro, _) => otro,
+        }
+    }
+
+    /// El valor tal que el shell lo lea como texto, sin expandir nada.
+    fn citar(self, valor: &str) -> String {
+        match self {
+            Self::Ninguna => citar(valor),
+            // Cierra, pone la comilla escapada y vuelve a abrir.
+            Self::Simples => valor.replace('\'', r"'\''"),
+            Self::Dobles => {
+                let mut s = String::with_capacity(valor.len() + 8);
+                for c in valor.chars() {
+                    if matches!(c, '"' | '\\' | '$' | '`') {
+                        s.push('\\');
+                    }
+                    s.push(c);
+                }
+                s
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -123,5 +171,45 @@ mod pruebas {
         c.anadir("notify-send %nombre%").unwrap();
         assert!(c.quitar(2).is_err());
         assert_eq!(c.quitar(1).unwrap(), "notify-send %nombre%");
+    }
+
+    /// Un título del Workshop malicioso no ejecuta nada, vaya entre comillas o no en la plantilla.
+    #[test]
+    fn un_titulo_del_workshop_no_ejecuta_nada() {
+        let dir = std::env::temp_dir().join(format!("wallux-comandos-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let marca = dir.join("pwned");
+        let malo = format!(
+            "a\"b'c $(touch {m}) `touch {m}` \\\"; touch {m}; '; touch {m}; '",
+            m = marca.display()
+        );
+        let f = Fondo {
+            id: "1".into(),
+            titulo: malo.clone(),
+            tipo: Tipo::Web,
+            carpeta: PathBuf::from("/b/1"),
+            archivo: "index.html".into(),
+            vista_previa: None,
+            etiquetas: vec![],
+        };
+        for plantilla in [
+            "printf %s %nombre%",
+            "printf %s \"%nombre%\"",
+            "printf %s '%nombre%'",
+            "printf %s \"t: %nombre% (%pantalla%)\"",
+            "printf %s 'x'\"%nombre%\"'y' \\\" %nombre%",
+        ] {
+            let comando = armar(plantilla, &f, Some(2));
+            let salida = std::process::Command::new("sh")
+                .arg("-c")
+                .arg(&comando)
+                .output()
+                .unwrap();
+            assert!(!marca.exists(), "{plantilla} → {comando}");
+            let texto = String::from_utf8(salida.stdout).unwrap();
+            assert!(texto.contains(&malo), "{plantilla} → {comando} → {texto}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

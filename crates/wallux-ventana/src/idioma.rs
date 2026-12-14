@@ -156,8 +156,8 @@ const INGLES_DE: &[(&str, &str)] = &[
         "Saved as a new wallpaper: “{}”.",
     ),
     (
-        "Colores puestos en Plasma (esquema {}).",
-        "Colors applied to Plasma (scheme {}).",
+        "Colores puestos en Plasma (esquema {}). «Restaurar escritorio» los devuelve.",
+        "Colors applied to Plasma (scheme {}). “Restore desktop” brings them back.",
     ),
     // Filtros, etiquetas, reverso y perfiles (ideas de skwd-wall).
     ("Sin etiqueta", "Untagged"),
@@ -296,7 +296,17 @@ const INGLES_DE: &[(&str, &str)] = &[
     ("usados hace poco", "recently used"),
     // Ventana.
     ("{} · {} fondos · {} min", "{} · {} wallpapers · {} min"),
+    ("{} · {} fondo · {} min", "{} · {} wallpaper · {} min"),
     (" · {} faltan", " · {} missing"),
+    (" · {} falta", " · {} missing"),
+    (
+        "Reproduciendo «{}» en la pantalla {}.",
+        "Playing “{}” on screen {}.",
+    ),
+    (
+        "Bloqueo de la pantalla {}: «{}»; las demás llevan el fondo de su escritorio.",
+        "Lock screen of screen {}: “{}”; the others show their desktop wallpaper.",
+    ),
     ("Playlist de Wallpaper Engine", "Wallpaper Engine playlist"),
     (
         "Playlist de Wallpaper Engine (tiempo ajustado en Wallux)",
@@ -408,6 +418,10 @@ const INGLES_DE: &[(&str, &str)] = &[
     (
         "Playlist filtrada: {} fondos.",
         "Filtered playlist: {} wallpapers.",
+    ),
+    (
+        "Playlist filtrada: {} fondo.",
+        "Filtered playlist: {} wallpaper.",
     ),
     ("Playlist «{}» borrada.", "Playlist “{}” deleted."),
     ("Ajustes guardados.", "Settings saved."),

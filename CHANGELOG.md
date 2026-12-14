@@ -7,6 +7,26 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### Español
 
+- **El inicio de sesión se mueve**: el tema «wallux» de SDDM pone en cada pantalla el vídeo de su
+  fondo de vídeo, o la vista previa animada (GIF) de una escena o web, encima de la imagen quieta.
+  Sin QtMultimedia, o si el vídeo falla, queda la imagen. Los vídeos se enlazan en vez de copiarse
+  cuando se puede. `wallux inicio` avisa si el tema instalado es el de antes (solo imágenes):
+  hay que volver a ejecutar `wallux inicio --instalar`.
+- Seguridad: en `comandos.toml`, los marcadores (`%nombre%`, `%carpeta%`…) ya no pueden ejecutar
+  nada aunque la plantilla los ponga entre comillas (`"%nombre%"`): el título de un fondo del
+  Workshop con `$(…)` se quedaba como orden.
+- **Playlist en una pantalla**: junto a «Reproducir» se elige si suena en todas las pantallas o
+  en una; cada pantalla puede llevar su playlist.
+- **Bloqueo de una sola pantalla**: `wallux bloqueo <id> --pantalla N` (o, en la ventana, «Poner
+  en» una pantalla y «Más ▾ → Poner en el bloqueo de esa pantalla») fija ese fondo en el bloqueo
+  de esa pantalla; las demás siguen con el de su escritorio. `wallux bloqueo --soltar N` la
+  devuelve; `wallux bloqueo <id>` sin pantalla los quita todos.
+- Ventana más clara: «Restaurar escritorio» también devuelve los colores de Plasma que pusieron el
+  Estudio o la tecla T (antes solo se podían quitar con `wallux tema --quitar`); al elegir otro
+  fondo se borra el aviso viejo y el rojo de un error ya no se queda pegado al nombre; al abrir
+  una playlist se suelta el fondo elegido si no está en ella; «Reproducir» se apaga con la
+  playlist vacía; «1 fondo», «1 falta» en singular; la Biblioteca sigue marcada en Propiedades y
+  Estudio.
 - El selector gasta mucha menos CPU en Rebanadas (ya no anima el fondo que tapa el abanico) y no
   relanza la vista previa si el fondo elegido no cambió. `wallux reglas crear --pantalla N` avisa
   si esa pantalla no existe.
@@ -92,6 +112,24 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### English
 
+- **The login screen moves**: the «wallux» SDDM theme shows each screen's video wallpaper, or the
+  animated (GIF) preview of a scene or web wallpaper, on top of the still image. Without
+  QtMultimedia, or if the video fails, the image stays. Videos are hard-linked instead of copied
+  when possible. `wallux inicio` warns if the installed theme is the old one (images only): run
+  `wallux inicio --instalar` again.
+- Security: in `comandos.toml`, placeholders (`%nombre%`, `%carpeta%`…) can no longer run anything
+  even when the template quotes them (`"%nombre%"`): a Workshop title with `$(…)` used to run.
+- **Playlist on one screen**: next to “Play” you choose all screens or one; each screen can run
+  its own playlist.
+- **Lock screen for a single screen**: `wallux bloqueo <id> --pantalla N` (or, in the window,
+  “Set on” a screen and “More ▾ → Put on that screen's lock screen”) pins that wallpaper on that
+  screen's lock screen; the others keep their desktop's. `wallux bloqueo --soltar N` releases it;
+  `wallux bloqueo <id>` without a screen clears them all.
+- Clearer window: “Restore desktop” also brings back the Plasma colors set by the Studio or the T
+  key (before, only `wallux tema --quitar` could); choosing another wallpaper clears the old
+  notice and an error's red no longer sticks to the name; opening a playlist drops the chosen
+  wallpaper if it is not in it; “Play” is disabled on an empty playlist; singular “1 wallpaper”;
+  Library stays highlighted in Properties and Studio.
 - The selector uses much less CPU in Slices (it no longer animates the background hidden by the
   fan) and does not restart the preview if the chosen wallpaper did not change. `wallux reglas
   crear --pantalla N` warns if that screen does not exist.

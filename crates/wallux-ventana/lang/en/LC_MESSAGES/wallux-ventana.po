@@ -349,6 +349,12 @@ msgstr "Add to a playlist"
 
 msgid "Poner en"
 msgstr "Set on"
+
+msgid "Reproducir en"
+msgstr "Play on"
+
+msgid "Poner en el bloqueo de esa pantalla"
+msgstr "Put on that screen's lock screen"
 # --- Filtros, etiquetas y perfiles (skwd-wall) ---------------------------------------
 
 msgid "Insignias"

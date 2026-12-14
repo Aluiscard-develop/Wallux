@@ -98,9 +98,11 @@ Pantalla de bloqueo (vídeo tal cual; escenas y web, con su vista previa):
   wallux bloqueo <id>                      le pone ese fondo
   wallux bloqueo --igual                   el de la pantalla principal, y cambia con él
   wallux bloqueo --por-pantalla            cada pantalla con el último fondo que tuvo
+  wallux bloqueo <id> --pantalla N         ese fondo solo en la pantalla N (las demás, el suyo)
+  wallux bloqueo --soltar N                la pantalla N vuelve a llevar el de su escritorio
   wallux bloqueo --quitar                  vuelve a la de antes (también con restaurar)
 
-Inicio de sesión (SDDM; cada pantalla con la vista previa de su último fondo):
+Inicio de sesión (SDDM; cada pantalla con su último fondo: vídeo, GIF o imagen):
   wallux inicio                            cómo está y lo pone al día
   wallux inicio --instalar                 instala el tema «wallux» de SDDM (pide contraseña)
   wallux inicio --quitar                   vuelve al tema de antes (pide contraseña)
@@ -506,17 +508,32 @@ fn playlists(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
 
 fn bloqueo(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     let (mut id, mut igual, mut quitar, mut cada) = (None, false, false, false);
+    let (mut en_pantalla, mut soltar) = (None, None);
     while let Some(arg) = args.next().map_err(error_args)? {
         match arg {
             Long("igual") => igual = true,
             Long("por-pantalla") => cada = true,
             Long("quitar") => quitar = true,
+            Long("pantalla") => en_pantalla = Some(pantalla(args.value().map_err(error_args)?)?),
+            Long("soltar") => soltar = Some(pantalla(args.value().map_err(error_args)?)?),
             Value(v) if id.is_none() => id = Some(v.string().map_err(error_args)?),
             otro => return Err(error_args(otro.unexpected())),
         }
     }
     let b = kde::bloqueo::BloqueoKde;
     let respaldo = rutas.respaldo_bloqueo();
+    if en_pantalla.is_some() || soltar.is_some() {
+        let (numero, fondo) = match (en_pantalla, soltar, &id) {
+            (Some(n), None, Some(id)) if !igual && !cada && !quitar => (n, Some(id.as_str())),
+            (None, Some(n), None) if !igual && !cada && !quitar => (n, None),
+            _ => {
+                return Err(Error::usuario(
+                    "usa «wallux bloqueo <id> --pantalla N» o «wallux bloqueo --soltar N»",
+                ));
+            }
+        };
+        return bloqueo_en_pantalla(rutas, numero, fondo);
+    }
     if quitar {
         if id.is_some() || igual || cada {
             return Err(Error::usuario("--quitar va solo"));
@@ -533,7 +550,7 @@ fn bloqueo(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
             return Err(Error::usuario("--por-pantalla va solo"));
         }
         let s = servicio(rutas);
-        let pantallas = s.pantallas_con_fondo()?;
+        let pantallas = s.pantallas_para_bloqueo()?;
         for aviso in kde::bloqueo::poner_por_pantalla(&b, &respaldo, &pantallas)? {
             eprintln!("wallux: aviso: {aviso}");
         }
@@ -591,6 +608,30 @@ fn bloqueo(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     Ok(())
 }
 
+/// `wallux bloqueo <id> --pantalla N` y `wallux bloqueo --soltar N`.
+fn bloqueo_en_pantalla(rutas: &Rutas, numero: i32, fondo: Option<&str>) -> Resultado<()> {
+    let mut s = servicio(rutas);
+    let pantallas = s.bloqueo_en_pantalla(numero, fondo)?;
+    for aviso in s.tomar_avisos() {
+        eprintln!("wallux: aviso: {aviso}");
+    }
+    let fijos = kde::bloqueo::fijos(&rutas.respaldo_bloqueo());
+    for (p, f) in &pantallas {
+        let nombre = p.nombre.as_deref().unwrap_or("sin nombre");
+        let como = if fijos.iter().any(|x| x.pantalla == p.numero) {
+            "fijo"
+        } else {
+            "el de su escritorio"
+        };
+        println!(
+            "  pantalla {} ({nombre}): «{}» ({como})",
+            p.numero, f.titulo
+        );
+    }
+    println!("Pantalla de bloqueo puesta al día. Se verá la próxima vez que bloquees.");
+    Ok(())
+}
+
 /// El tema de SDDM se instala y se quita con permisos de administrador (`pkexec`); el script va con
 /// Wallux en `~/.local/share/wallux/sddm/` (lo copia `instalar.sh`).
 fn inicio(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
@@ -641,9 +682,15 @@ fn inicio(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     if !nucleo::inicio::activo(carpeta) {
         println!(
             "El inicio de sesión no es de Wallux. «wallux inicio --instalar» pone en cada pantalla \
-             la vista previa de su último fondo."
+             su último fondo (el vídeo, la vista previa animada o la imagen)."
         );
         return Ok(());
+    }
+    if !nucleo::inicio::tema_al_dia(Path::new(nucleo::inicio::TEMA)) {
+        eprintln!(
+            "wallux: aviso: el tema de SDDM es de una versión anterior y solo muestra imágenes \
+             quietas; «wallux inicio --instalar» lo pone al día (vídeo y GIF)."
+        );
     }
     let mut s = servicio(rutas);
     let pantallas = s.pantallas_con_fondo()?;
