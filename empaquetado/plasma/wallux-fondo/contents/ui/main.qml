@@ -91,6 +91,8 @@ WallpaperItem {
         bloqueo: raiz.configuration.AlBloquear || "pausar",
         bateria: raiz.configuration.ConBateria || "nada",
         juego: raiz.configuration.ConJuego || "nada",
+        sonido: raiz.configuration.AlSonar || "nada",
+        sonidoExcluido: raiz.configuration.SonidoExcluido || "",
         // La cámara lenta solo la saben hacer los vídeos y las escenas.
         lento: raiz.configuration.EnVezDePausa === "lento" && (tipo === "video" || tipo === "scene")
     })
@@ -98,7 +100,8 @@ WallpaperItem {
         ventanas: vigia.status === Loader.Ready ? vigia.item.ventanas : [],
         bloqueado: sistema.status === Loader.Ready && sistema.item.bloqueado,
         bateria: sistema.status === Loader.Ready && sistema.item.bateria,
-        juego: sistema.status === Loader.Ready && sistema.item.juego
+        juego: sistema.status === Loader.Ready && sistema.item.juego,
+        sonando: sonido.status === Loader.Ready ? sonido.item.sonando : null
     })
     // Lo que se aplica: va detrás de `deseo` el tiempo del retardo al soltar.
     property var auto: ({ pausar: false, oculto: false, silenciar: false, lento: false })
@@ -191,6 +194,15 @@ WallpaperItem {
         source: "Tapado.qml"
         onStatusChanged: if (status === Loader.Error)
             console.warn("wallux: sin pausa por ventanas (falta org.kde.taskmanager)")
+    }
+
+    // Solo con «si otra app suena» puesto: MPRIS no se mira si no hace falta.
+    Loader {
+        id: sonido
+        active: raiz.reglas.sonido !== "nada"
+        source: "Sonido.qml"
+        onStatusChanged: if (status === Loader.Error)
+            console.warn("wallux: sin pausa por sonido (falta org.kde.plasma.private.mpris)")
     }
 
     Loader {
