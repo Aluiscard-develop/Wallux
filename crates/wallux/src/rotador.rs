@@ -143,7 +143,10 @@ pub fn ejecutar<S: Shell>(mut servicio: Servicio<S>, escucha: UnixListener) -> R
 
     loop {
         let ahora = segundos_monotonos();
-        let vigilancia = if servicio.necesita_reglas().is_some_and(nucleo::reglas::Necesita::deprisa) {
+        let vigilancia = if servicio
+            .necesita_reglas()
+            .is_some_and(nucleo::reglas::Necesita::deprisa)
+        {
             DEPRISA_S
         } else {
             VIGILANCIA_S

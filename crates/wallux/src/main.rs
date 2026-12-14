@@ -38,7 +38,8 @@ Biblioteca:
                                              proyecto propio: a la papelera (pide --si)
   wallux mostrar <id>                      vuelve a mostrar un fondo oculto
   wallux agregar <ruta> [--titulo T] [--etiqueta E]... [--sin-optimizar]
-                                           copia a Wallux una imagen, un vídeo, una carpeta web
+                                           copia a Wallux una imagen, un vídeo, un shader GLSL
+                                             (.glsl/.frag, estilo Shadertoy), una carpeta web
                                              (con index.html) o un proyecto (con project.json)
   wallux optimizar [si|no] [--lado N] [--calidad N]
                                            cómo se reducen las imágenes al agregarlas
