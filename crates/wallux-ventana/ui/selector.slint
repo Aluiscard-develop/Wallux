@@ -152,18 +152,18 @@ component Tarjeta inherits Rectangle {
     width: self.tw;
     height: self.th;
     animate x, y, width, height {
-        duration: root.suave ? 240ms : 0ms;
+        duration: root.suave ? 180ms : 0ms;
         easing: ease-out;
     }
     property <float> escala-suave: self.escala * (1 + 0.035 * self.realce);
     animate escala-suave {
-        duration: root.suave ? 240ms : 0ms;
+        duration: root.suave ? 180ms : 0ms;
         easing: ease-out;
     }
     // Un pequeño salto al quedar elegida.
     property <float> realce: self.elegida ? 1 : 0;
     animate realce {
-        duration: 320ms;
+        duration: 240ms;
         easing: ease-out-back;
     }
 
@@ -285,7 +285,7 @@ export component Selector inherits Window {
     out property <bool> rejilla: root.modo == 1;
     // Filas y columnas: ↑ ↓ mueven una fila.
     out property <bool> cuadricula: root.modo == 1 || root.modo == 5 || root.modo == 7 || root.modo == 9 || root.modo == 12;
-    // Curva de las cuadrículas (0 plana, 1 arco, 2 cinta, 3 curva S, 4 cilindro), tecla K.
+    // Curva de las cuadrículas (0 plana, 1 arco, 2 cinta, 3 curva S, 4 cilindro), en Ajustes.
     in property <int> curva;
     // Estantes del modo Colección.
     in property <[string]> grupos;
@@ -297,7 +297,7 @@ export component Selector inherits Window {
     in property <[string]> acciones;
     in-out property <int> accion;
     in property <bool> insignias: true;
-    // Panel de etiquetas (E): la lista filtrada por lo escrito, la marcada y si se piden todas.
+    // Panel de etiquetas (reverso → Etiquetas…): la lista filtrada por lo escrito, la marcada y si se piden todas.
     in-out property <bool> etiquetando;
     in property <[Etiqueta]> etiquetas;
     in-out property <int> etiqueta-actual;
@@ -317,21 +317,18 @@ export component Selector inherits Window {
     // 2 cortina, 3 círculo, 4 persiana).
     in property <int> estilo-entrada;
     in property <int> estilo-poner;
-    // Organizar en pantalla (tecla L): tamaño de las tarjetas, altura del centro, barra arriba o
-    // abajo y ayuda. Rust los carga de `selector.toml` y los guarda con `guardar-disposicion`.
-    in-out property <float> tamano: 1.0;
-    in-out property <float> altura: 0.45;
-    in-out property <bool> barra-abajo;
-    in-out property <bool> sin-ayuda;
-    in-out property <bool> organizando;
-    callback guardar-disposicion();
-    // Teclas configurables, en el orden de `nucleo::teclas::Accion::TODAS`: azar, favorito,
-    // colores, modo, animación, curva, forma, color, carpeta, perfil, etiquetas, buscar y
-    // organizar. `teclas-mayus` son las mismas con Mayús.
-    in property <[string]> teclas: ["r", "f", "t", "m", "a", "k", "s", "c", "o", "p", "e", "/", "l"];
-    // Ayuda de teclas; Rust la rehace si se cambió alguna tecla.
-    in property <string> ayuda: @tr("← → ↑ ↓ elegir   ·   Ctrl+↑ ↓ lista   ·   Enter: esta pantalla   ·   Mayús+Enter: todas   ·   Esc: cerrar\n/ buscar   ·   Tab tipo   ·   Alt+← → orden   ·   R azar   ·   F favorito   ·   Mayús+F solo favoritos   ·   Espacio detalles\nM modo   ·   A animación al abrir   ·   Mayús+A animación al poner   ·   T colores (Mayús+T: claros)\nS forma   ·   C color   ·   O carpeta   ·   P perfil   ·   E etiquetas   ·   K curva   ·   L organizar");
-    in property <[string]> teclas-mayus: ["R", "F", "T", "M", "A", "K", "S", "C", "O", "P", "E", "/", "L"];
+    // Disposición en pantalla (Ajustes → Selector en pantalla): tamaño de las tarjetas, altura
+    // del centro, barra arriba o abajo y ayuda. Rust los carga de `selector.toml`.
+    in property <float> tamano: 1.0;
+    in property <float> altura: 0.45;
+    in property <bool> barra-abajo;
+    in property <bool> sin-ayuda;
+    // Teclas configurables, en el orden de `nucleo::teclas::Accion::TODAS`: azar, favorito, modo y
+    // buscar. `teclas-mayus` son las mismas con Mayús. Lo demás se elige en Ajustes.
+    in property <[string]> teclas: ["r", "f", "m", "/"];
+    // Ayuda de teclas, en una línea; Rust la rehace si se cambió alguna tecla.
+    in property <string> ayuda: @tr("← → elegir   ·   Enter poner (Mayús: todas)   ·   / buscar   ·   Tab tipo   ·   Ctrl+↑ ↓ lista   ·   F favorito   ·   R azar   ·   M modo   ·   Espacio detalles   ·   Esc cerrar");
+    in property <[string]> teclas-mayus: ["R", "F", "M", "/"];
 
     callback mover(int);
     callback cambiar-lista(int);
@@ -341,30 +338,22 @@ export component Selector inherits Window {
     callback favorito();
     callback solo-favoritos();
     callback cambiar-tipo(int);
-    callback cambiar-orden(int);
     callback cambiar-modo(int);
-    callback cambiar-entrada(int);
-    callback cambiar-al-poner(int);
     callback voltear();
     callback buscar(string);
-    // Colores del fondo elegido como esquema de Plasma; true: oscuro.
-    callback tema(bool);
     // Cambiaron las columnas o filas a la vista: hay que cargar más (o menos) imágenes.
     callback medir();
     // Clic en el abanico, en proporción del ancho y el alto.
     callback tocar-abanico(float, float);
-    // Filtros de forma (S), color (C), carpeta (O) y perfil (P).
-    callback cambiar-forma(int);
-    callback cambiar-color(int);
-    callback cambiar-carpeta(int);
-    callback cambiar-perfil(int);
     // ↑ ↓ fuera de las cuadrículas: estante (Colección) o lista.
     callback mover-grupo(int);
-    callback cambiar-curva(int);
     // Acción del reverso.
     callback accionar(int);
-    // Panel de etiquetas.
-    callback abrir-etiquetas();
+    // Panel de etiquetas (se abre desde el reverso de la tarjeta).
+    public function abrir-panel-etiquetas() {
+        root.etiquetando = true;
+        campo-etiqueta.focus();
+    }
     callback filtrar-etiquetas(string);
     callback alternar-etiqueta(int);
     callback cambiar-coincidencia();
@@ -391,7 +380,7 @@ export component Selector inherits Window {
     // el movimiento siga su curva y no una recta.
     property <float> foco: root.actual;
     animate foco {
-        duration: 320ms;
+        duration: 220ms;
         easing: ease-out;
     }
 
@@ -451,7 +440,7 @@ export component Selector inherits Window {
     // más cuadros (`entrando` se apaga).
     property <bool> entrando;
     property <duration> inicio-entrada;
-    property <duration> dura-entrada: 1100ms;
+    property <duration> dura-entrada: 450ms;
     property <float> entrada: root.entrando ? clamp((animation-tick() - root.inicio-entrada) / root.dura-entrada, 0, 1) : 1;
     public function entrar() {
         root.inicio-entrada = animation-tick();
@@ -470,7 +459,7 @@ export component Selector inherits Window {
     // Animación al poner un fondo: `salida` va de 0 a 1 y luego Rust cierra el selector.
     property <bool> poniendo;
     property <duration> inicio-poner;
-    property <float> salida: root.poniendo ? clamp((animation-tick() - root.inicio-poner) / 650ms, 0, 1) : 0;
+    property <float> salida: root.poniendo ? clamp((animation-tick() - root.inicio-poner) / 400ms, 0, 1) : 0;
     // Con freno al final.
     property <float> salida-suave: 1 - Math.pow(1 - root.salida, 3);
     public function animar-poner() {
@@ -482,7 +471,7 @@ export component Selector inherits Window {
     // Arena: al cambiar de elegida, sus granos caen durante `dura-arena` y luego queda la imagen.
     property <bool> armando;
     property <duration> inicio-arena;
-    property <duration> dura-arena: 950ms;
+    property <duration> dura-arena: 600ms;
     property <float> arena-t: root.armando ? clamp((animation-tick() - root.inicio-arena) / root.dura-arena, 0, 1) : 1;
     // Los granos se colocan con estas medidas (copiadas del modo para leerlas desde el `for`).
     property <length> arena-ancho: min(root.width * 0.62, (root.height - 300px) * 16 / 9);
@@ -1188,7 +1177,7 @@ export component Selector inherits Window {
             accion: root.accion;
         }
 
-        // Panel de etiquetas (E): escribir filtra la lista y Enter añade la etiqueta al elegido.
+        // Panel de etiquetas: escribir filtra la lista y Enter añade la etiqueta al elegido.
         if root.etiquetando: Rectangle {
             property <int> por-pagina: max(1, Math.floor((self.height - 150px) / 30px));
             property <int> primera: max(0, min(root.etiqueta-actual - Math.floor(self.por-pagina / 2), root.etiquetas.length - self.por-pagina));
@@ -1270,12 +1259,13 @@ export component Selector inherits Window {
             y: root.y-barra;
             texto: "↑ ↓  " + root.lista;
         }
-        Pastilla {
+        // Solo si hay algo que contar: filtros activos y la pantalla (con más de una).
+        if root.filtros != "": Pastilla {
             x: (root.width - self.width) / 2;
             y: root.y-barra;
             texto: root.filtros;
         }
-        Pastilla {
+        if root.pantalla != "": Pastilla {
             x: root.width - self.width - 28px;
             y: root.y-barra;
             texto: root.pantalla;
@@ -1290,13 +1280,7 @@ export component Selector inherits Window {
                 : root.cartas[root.actual].titulo + "  ·  " + root.cartas[root.actual].tipo
                   + "  ·  " + (root.actual + 1) + " / " + root.cartas.length;
         }
-        if root.organizando: Pastilla {
-            x: (root.width - self.width) / 2;
-            y: root.barra-abajo ? 24px : root.height - 56px;
-            tamano: 14px;
-            texto: @tr("Organizar:  ↑ ↓ altura   ·   ← → tamaño   ·   B barra arriba/abajo   ·   H ayuda   ·   0 como venía   ·   Enter o Esc: guardar");
-        }
-        if !root.organizando && (!root.sin-ayuda || root.mensaje != "" || root.buscando): Pastilla {
+        if (!root.sin-ayuda || root.mensaje != "" || root.buscando): Pastilla {
             x: (root.width - self.width) / 2;
             y: root.pie + (root.buscando || campo.text != "" ? 96px : 48px);
             tamano: 12px;
@@ -1500,25 +1484,6 @@ export component Selector inherits Window {
                 if e.modifiers.control && (e.text == "x" || e.text == "X") { root.quitar-etiqueta(root.etiqueta-actual); return accept; }
                 return reject;
             }
-            if root.organizando {
-                if e.text == Key.Escape || e.text == Key.Return || e.text == root.teclas[12] || e.text == root.teclas-mayus[12] {
-                    root.organizando = false;
-                    root.guardar-disposicion();
-                }
-                if e.text == Key.UpArrow { root.altura = max(0.25, root.altura - 0.02); }
-                if e.text == Key.DownArrow { root.altura = min(0.65, root.altura + 0.02); }
-                if e.text == Key.LeftArrow || e.text == "-" { root.tamano = max(0.6, root.tamano - 0.05); }
-                if e.text == Key.RightArrow || e.text == "+" { root.tamano = min(1.4, root.tamano + 0.05); }
-                if e.text == "b" || e.text == "B" { root.barra-abajo = !root.barra-abajo; }
-                if e.text == "h" || e.text == "H" { root.sin-ayuda = !root.sin-ayuda; }
-                if e.text == "0" {
-                    root.tamano = 1.0;
-                    root.altura = 0.45;
-                    root.barra-abajo = false;
-                    root.sin-ayuda = false;
-                }
-                return accept;
-            }
             if e.text == Key.Escape {
                 if root.volteada { root.voltear(); } else { root.cerrar(); }
                 return accept;
@@ -1531,8 +1496,6 @@ export component Selector inherits Window {
             }
             if e.modifiers.control && e.text == Key.UpArrow { root.cambiar-lista(-1); return accept; }
             if e.modifiers.control && e.text == Key.DownArrow { root.cambiar-lista(1); return accept; }
-            if e.modifiers.alt && e.text == Key.LeftArrow { root.cambiar-orden(-1); return accept; }
-            if e.modifiers.alt && e.text == Key.RightArrow { root.cambiar-orden(1); return accept; }
             if e.text == Key.LeftArrow { root.mover(-1); return accept; }
             if e.text == Key.RightArrow { root.mover(1); return accept; }
             if e.text == Key.UpArrow {
@@ -1551,7 +1514,7 @@ export component Selector inherits Window {
             if e.text == Key.Tab { root.cambiar-tipo(e.modifiers.shift ? -1 : 1); return accept; }
             if e.text == Key.Backtab { root.cambiar-tipo(-1); return accept; }
             if e.text == " " { root.voltear(); return accept; }
-            if e.text == root.teclas[11] {
+            if e.text == root.teclas[3] {
                 root.buscando = true;
                 campo.focus();
                 return accept;
@@ -1559,29 +1522,8 @@ export component Selector inherits Window {
             if e.text == root.teclas[0] || e.text == root.teclas-mayus[0] { root.azar(); return accept; }
             if e.text == root.teclas[1] { root.favorito(); return accept; }
             if e.text == root.teclas-mayus[1] { root.solo-favoritos(); return accept; }
-            if e.text == root.teclas[2] { root.tema(true); return accept; }
-            if e.text == root.teclas-mayus[2] { root.tema(false); return accept; }
-            if e.text == root.teclas[3] { root.cambiar-modo(1); return accept; }
-            if e.text == root.teclas-mayus[3] { root.cambiar-modo(-1); return accept; }
-            if e.text == root.teclas[4] { root.cambiar-entrada(1); return accept; }
-            if e.text == root.teclas-mayus[4] { root.cambiar-al-poner(1); return accept; }
-            if e.text == root.teclas[5] { root.cambiar-curva(1); return accept; }
-            if e.text == root.teclas-mayus[5] { root.cambiar-curva(-1); return accept; }
-            if e.text == root.teclas[6] { root.cambiar-forma(1); return accept; }
-            if e.text == root.teclas-mayus[6] { root.cambiar-forma(-1); return accept; }
-            if e.text == root.teclas[7] { root.cambiar-color(1); return accept; }
-            if e.text == root.teclas-mayus[7] { root.cambiar-color(-1); return accept; }
-            if e.text == root.teclas[8] { root.cambiar-carpeta(1); return accept; }
-            if e.text == root.teclas-mayus[8] { root.cambiar-carpeta(-1); return accept; }
-            if e.text == root.teclas[9] { root.cambiar-perfil(1); return accept; }
-            if e.text == root.teclas-mayus[9] { root.cambiar-perfil(-1); return accept; }
-            if e.text == root.teclas[10] || e.text == root.teclas-mayus[10] {
-                root.abrir-etiquetas();
-                root.etiquetando = true;
-                campo-etiqueta.focus();
-                return accept;
-            }
-            if e.text == root.teclas[12] || e.text == root.teclas-mayus[12] { root.organizando = true; return accept; }
+            if e.text == root.teclas[2] { root.cambiar-modo(1); return accept; }
+            if e.text == root.teclas-mayus[2] { root.cambiar-modo(-1); return accept; }
             reject
         }
     }

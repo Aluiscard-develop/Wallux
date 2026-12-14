@@ -1144,6 +1144,20 @@ fn conectar_ajustes_selector(ui: &Ventana) {
         });
     });
     let c = con_ui(ui);
+    ui.on_alternar_modo(move |indice, usar| {
+        c(&|ui, app| {
+            mostrar(ui, perfiles::alternar_modo(&app.rutas, indice, usar));
+            perfiles::pintar(ui, &app.rutas);
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_cambiar_opcion_selector(move |que, valor| {
+        c(&|ui, app| {
+            mostrar(ui, perfiles::opcion(&app.rutas, que, valor));
+            perfiles::pintar(ui, &app.rutas);
+        });
+    });
+    let c = con_ui(ui);
     ui.on_cambiar_optimizar(move |activo, lado| {
         c(&|ui, app| {
             mostrar(ui, perfiles::optimizar(&app.rutas, activo, lado));

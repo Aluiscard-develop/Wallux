@@ -6,12 +6,12 @@ use std::path::PathBuf;
 use nucleo::Resultado;
 use nucleo::agregar::{LADOS, Optimizar};
 use nucleo::rutas::Rutas;
-use nucleo::selector::{Disposicion, Perfil, Preferencias};
+use nucleo::selector::{AlPoner, Curva, Disposicion, Entrada, Modo, Orden, Perfil, Preferencias};
 use nucleo::teclas::{self, Accion};
 use slint::{ModelRc, VecModel};
 
 use crate::idioma::{tr, trf};
-use crate::interfaz::{ItemPerfil, ItemTecla, Ventana};
+use crate::interfaz::{ItemModo, ItemPerfil, ItemTecla, Ventana};
 
 const NOMBRES_CARPETAS: [&str; 4] = [
     "Steam Workshop",
@@ -62,6 +62,7 @@ pub(crate) fn pintar(ui: &Ventana, rutas: &Rutas) {
     ui.set_insignias(!p.sin_insignias);
     ui.set_previa_al_pasar(!p.sin_previa_al_pasar);
     pintar_teclas(ui, &p);
+    pintar_opciones(ui, &p);
     let d = p.disposicion.acotada();
     ui.set_sel_tamano(i32::from(d.tamano));
     ui.set_sel_altura(i32::from(d.altura));
@@ -74,6 +75,108 @@ pub(crate) fn pintar(ui: &Ventana, rutas: &Rutas) {
         .position(|&l| l >= o.lado_maximo)
         .unwrap_or(LADOS.len() - 1);
     ui.set_optimizar_lado(i32::try_from(lado).unwrap_or(2));
+}
+
+/// Nombres traducidos, para un desplegable.
+fn nombres<T: Copy>(
+    todos: &[T],
+    nombre: impl Fn(T) -> &'static str,
+) -> ModelRc<slint::SharedString> {
+    let v: Vec<slint::SharedString> = todos.iter().map(|&t| tr(nombre(t)).into()).collect();
+    ModelRc::new(VecModel::from(v))
+}
+
+fn posicion<T: PartialEq>(todos: &[T], actual: &T) -> i32 {
+    todos
+        .iter()
+        .position(|t| t == actual)
+        .and_then(|i| i32::try_from(i).ok())
+        .unwrap_or(0)
+}
+
+/// Lo del selector que se elige aquí y no con teclas: modos de M, orden, curva, animaciones y
+/// perfil.
+fn pintar_opciones(ui: &Ventana, p: &Preferencias) {
+    let en_uso = p.modos_en_uso();
+    let modos: Vec<ItemModo> = Modo::TODOS
+        .iter()
+        .map(|&m| ItemModo {
+            nombre: tr(m.nombre()).into(),
+            activo: en_uso.contains(&m),
+            indice: i32::try_from(m.indice()).unwrap_or(0),
+        })
+        .collect();
+    let (a, b) = modos.split_at(7);
+    ui.set_modos_a(ModelRc::new(VecModel::from(a.to_vec())));
+    ui.set_modos_b(ModelRc::new(VecModel::from(b.to_vec())));
+    ui.set_opciones_orden(nombres(&Orden::TODOS, Orden::nombre));
+    ui.set_opciones_curva(nombres(&Curva::TODAS, Curva::nombre));
+    ui.set_opciones_entrada(nombres(&Entrada::TODAS, Entrada::nombre));
+    ui.set_opciones_al_poner(nombres(&AlPoner::TODAS, AlPoner::nombre));
+    let perfiles: Vec<slint::SharedString> = std::iter::once(tr("todo (sin perfil)").into())
+        .chain(p.perfiles.iter().map(|x| x.nombre.as_str().into()))
+        .collect();
+    ui.set_opciones_perfil(ModelRc::new(VecModel::from(perfiles)));
+    let perfil = p
+        .perfil()
+        .and_then(|a| p.perfiles.iter().position(|x| x.nombre == a.nombre))
+        .and_then(|i| i32::try_from(i + 1).ok())
+        .unwrap_or(0);
+    let elegidas = vec![
+        posicion(&Orden::TODOS, &p.orden),
+        posicion(&Curva::TODAS, &p.curva),
+        posicion(&Entrada::TODAS, &p.entrada),
+        posicion(&AlPoner::TODAS, &p.al_poner),
+        perfil,
+    ];
+    ui.set_sel_opciones(ModelRc::new(VecModel::from(elegidas)));
+}
+
+/// Añade o quita un modo de los que recorre la tecla M.
+pub(crate) fn alternar_modo(rutas: &Rutas, indice: i32, usar: bool) -> Resultado<String> {
+    let ruta = rutas.selector();
+    let mut p = Preferencias::leer(&ruta)?;
+    let modo = usize::try_from(indice)
+        .ok()
+        .and_then(|i| Modo::TODOS.get(i).copied())
+        .ok_or_else(|| nucleo::Error::usuario("ese modo no existe"))?;
+    if !p.alternar_modo(modo, usar) {
+        return Ok(if usar {
+            String::new()
+        } else {
+            tr("Tiene que quedar al menos un modo.").to_owned()
+        });
+    }
+    p.guardar(&ruta)?;
+    Ok(String::new())
+}
+
+/// Cambia una opción del selector: 0 orden, 1 curva, 2 animación al abrir, 3 al poner y
+/// 4 perfil (0 = ninguno).
+pub(crate) fn opcion(rutas: &Rutas, que: i32, valor: i32) -> Resultado<String> {
+    fn de<T: Copy>(todos: &[T], valor: i32) -> Option<T> {
+        usize::try_from(valor)
+            .ok()
+            .and_then(|i| todos.get(i).copied())
+    }
+    let ruta = rutas.selector();
+    let mut p = Preferencias::leer(&ruta)?;
+    let fuera = || nucleo::Error::usuario("esa opción no existe");
+    match que {
+        0 => p.orden = de(&Orden::TODOS, valor).ok_or_else(fuera)?,
+        1 => p.curva = de(&Curva::TODAS, valor).ok_or_else(fuera)?,
+        2 => p.entrada = de(&Entrada::TODAS, valor).ok_or_else(fuera)?,
+        3 => p.al_poner = de(&AlPoner::TODAS, valor).ok_or_else(fuera)?,
+        4 => {
+            p.perfil_activo = match usize::try_from(valor).ok().filter(|&i| i > 0) {
+                None => None,
+                Some(i) => Some(p.perfiles.get(i - 1).ok_or_else(fuera)?.nombre.clone()),
+            };
+        }
+        _ => return Err(fuera()),
+    }
+    p.guardar(&ruta)?;
+    Ok(String::new())
 }
 
 fn pintar_teclas(ui: &Ventana, p: &Preferencias) {
@@ -215,8 +318,9 @@ pub(crate) fn insignias(rutas: &Rutas, mostrar: bool) -> Resultado<String> {
 const GRUPOS: [&str; 8] = [
     "selector atajo teclado insignias tipo raton pasar vista previa video gif imagenes nuevas \
      reducir comprimir optimizar shortcut badges hover preview images compress",
-    "selector en pantalla tamano altura barra lista filtros abajo arriba ayuda organizar \
-     size height bar bottom help arrange layout",
+    "selector en pantalla tamano altura barra lista filtros abajo arriba ayuda organizar modos \
+     orden curva animacion abrir poner perfil size height bar bottom help arrange layout modes \
+     order sort curve animation open profile",
     "teclas del selector tecla atajos fabrica keys shortcuts bindings default",
     "perfiles de biblioteca perfil carpetas etiquetas ocultar profiles folders tags hide",
     "reglas automatizacion hora dias sol amanecer bateria enchufado lugar latitud longitud \

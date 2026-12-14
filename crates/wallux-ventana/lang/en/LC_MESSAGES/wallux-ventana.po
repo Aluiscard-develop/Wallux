@@ -187,8 +187,8 @@ msgstr "No wallpapers match these filters"
 msgid "Título o etiqueta; -palabra excluye; a|b cualquiera; ancho:1920..3840  duracion:<30s  tamano:>=10MiB  color:azul  forma:alto   ·   Enter: listo   ·   Esc: borrar"
 msgstr "Title or tag; -word excludes; a|b either; width:1920..3840  duration:<30s  size:>=10MiB  color:blue  shape:tall   ·   Enter: done   ·   Esc: clear"
 
-msgid "← → ↑ ↓ elegir   ·   Ctrl+↑ ↓ lista   ·   Enter: esta pantalla   ·   Mayús+Enter: todas   ·   Esc: cerrar\n/ buscar   ·   Tab tipo   ·   Alt+← → orden   ·   R azar   ·   F favorito   ·   Mayús+F solo favoritos   ·   Espacio detalles\nM modo   ·   A animación al abrir   ·   Mayús+A animación al poner   ·   T colores (Mayús+T: claros)\nS forma   ·   C color   ·   O carpeta   ·   P perfil   ·   E etiquetas   ·   K curva   ·   L organizar"
-msgstr "← → ↑ ↓ choose   ·   Ctrl+↑ ↓ list   ·   Enter: this screen   ·   Shift+Enter: all   ·   Esc: close\n/ search   ·   Tab type   ·   Alt+← → sort   ·   R random   ·   F favorite   ·   Shift+F favorites only   ·   Space details\nM mode   ·   A opening animation   ·   Shift+A apply animation   ·   T colors (Shift+T: light)\nS shape   ·   C color   ·   O folder   ·   P profile   ·   E tags   ·   K curve   ·   L arrange"
+msgid "← → elegir   ·   Enter poner (Mayús: todas)   ·   / buscar   ·   Tab tipo   ·   Ctrl+↑ ↓ lista   ·   F favorito   ·   R azar   ·   M modo   ·   Espacio detalles   ·   Esc cerrar"
+msgstr "← → choose   ·   Enter apply (Shift: all)   ·   / search   ·   Tab type   ·   Ctrl+↑ ↓ list   ·   F favorite   ·   R random   ·   M mode   ·   Space details   ·   Esc close"
 
 msgid "Buscar:"
 msgstr "Search:"
@@ -366,8 +366,8 @@ msgstr "Show the type (IMG, VID, WE, WEB) on cards"
 msgid "Perfiles de biblioteca"
 msgstr "Library profiles"
 
-msgid "Un perfil esconde carpetas o etiquetas en el selector (tecla P para cambiar de perfil). No toca playlists ni la rotación."
-msgstr "A profile hides folders or tags in the picker (P switches profile). It does not touch playlists or rotation."
+msgid "Un perfil esconde carpetas o etiquetas en el selector (se elige en «Perfil en uso», arriba). No toca playlists ni la rotación."
+msgstr "A profile hides folders or tags in the selector (pick it in “Profile in use”, above). It doesn't touch playlists or rotation."
 
 msgid "Borrar"
 msgstr "Delete"
@@ -558,8 +558,8 @@ msgstr "Longest side of new images"
 msgid "Selector en pantalla"
 msgstr "Selector on screen"
 
-msgid "También se organiza dentro del selector con la tecla L."
-msgstr "You can also arrange it inside the selector with the L key."
+msgid "Dentro del selector quedan solo las teclas principales; esto se elige aquí."
+msgstr "Inside the selector only the main keys remain; these are chosen here."
 
 msgid "Tamaño"
 msgstr "Size"
@@ -579,8 +579,6 @@ msgstr "List and filters at the bottom"
 msgid "Ayuda de teclas"
 msgstr "Key help"
 
-msgid "Organizar:  ↑ ↓ altura   ·   ← → tamaño   ·   B barra arriba/abajo   ·   H ayuda   ·   0 como venía   ·   Enter o Esc: guardar"
-msgstr "Arrange:  ↑ ↓ height   ·   ← → size   ·   B bar top/bottom   ·   H help   ·   0 reset   ·   Enter or Esc: save"
 
 msgid "Teclas del selector"
 msgstr "Selector keys"
@@ -620,3 +618,20 @@ msgstr "Unmute all"
 
 msgid "Cada pantalla"
 msgstr "Each screen"
+
+# --- Selector simplificado: lo que salió de las teclas -------------------------------------
+
+msgid "Modos con M"
+msgstr "Modes with M"
+
+msgid "Curva de las cuadrículas"
+msgstr "Grid curve"
+
+msgid "Animación al abrir"
+msgstr "Opening animation"
+
+msgid "Animación al poner"
+msgstr "Apply animation"
+
+msgid "Perfil en uso"
+msgstr "Profile in use"

@@ -739,7 +739,7 @@ fn recorrido_por_la_ventana() {
     );
 
     // Teclas configurables y buscador de Ajustes.
-    assert_eq!(ui.get_teclas_selector().row_count(), 13);
+    assert_eq!(ui.get_teclas_selector().row_count(), 4);
     ui.invoke_cambiar_tecla(0, "z".into());
     assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
     ui.invoke_cambiar_tecla(3, "z".into());
@@ -767,6 +767,31 @@ fn recorrido_por_la_ventana() {
         (80, 50, true, true)
     );
     assert!(ui.get_sel_barra_abajo() && !ui.get_sel_ayuda());
+
+    // Lo que salió de las teclas del selector: modos de M, orden, curva, animaciones y perfil.
+    assert_eq!(
+        ui.get_modos_a().row_count() + ui.get_modos_b().row_count(),
+        13
+    );
+    assert!(
+        ui.get_modos_a().row_data(0).unwrap().activo,
+        "Carrusel, de fábrica"
+    );
+    ui.invoke_alternar_modo(5, true);
+    ui.invoke_cambiar_opcion_selector(0, 1);
+    ui.invoke_cambiar_opcion_selector(1, 2);
+    ui.invoke_cambiar_opcion_selector(2, 1);
+    ui.invoke_cambiar_opcion_selector(3, 2);
+    let p = nucleo::selector::Preferencias::leer(&rutas.selector()).unwrap();
+    assert!(p.modos_en_uso().contains(&nucleo::selector::Modo::Panal));
+    assert_eq!(p.orden, nucleo::selector::Orden::Nombre);
+    assert_eq!(p.curva, nucleo::selector::Curva::Cinta);
+    assert_eq!(p.entrada, nucleo::selector::Entrada::Subir);
+    assert_eq!(p.al_poner, nucleo::selector::AlPoner::Expandir);
+    assert_eq!(ui.get_sel_opciones().row_data(1), Some(2));
+    ui.invoke_cambiar_opcion_selector(4, 7);
+    assert!(ui.get_mensaje_error(), "ese perfil no existe");
+    ui.invoke_cambiar_opcion_selector(3, 0);
 
     // Optimizar imágenes al agregarlas.
     assert!(ui.get_optimizar_activo());
@@ -797,15 +822,6 @@ fn teclear(ui: &wallux_ventana::Selector, texto: &str) {
     }
 }
 
-fn con_modificador(ui: &wallux_ventana::Selector, modificador: Key, tecla_: Key) {
-    let m: slint::SharedString = modificador.into();
-    ui.window()
-        .dispatch_event(WindowEvent::KeyPressed { text: m.clone() });
-    tecla(ui, tecla_);
-    ui.window()
-        .dispatch_event(WindowEvent::KeyReleased { text: m });
-}
-
 fn favoritos(ui: &wallux_ventana::Selector) -> Vec<bool> {
     ui.get_cartas().iter().map(|c| c.favorito).collect()
 }
@@ -830,7 +846,10 @@ fn vista_del_selector(ui: &wallux_ventana::Selector, rutas: &Rutas) {
     for _ in 0..3 {
         tecla(ui, Key::Tab);
     }
-    assert!(ui.get_filtros().contains("Tipo: todos"));
+    assert!(
+        !ui.get_filtros().contains("Tipo"),
+        "sin filtro, sin pastilla"
+    );
     assert_eq!(ui.get_cartas().row_count(), 3);
 
     teclear(ui, "/");
@@ -849,11 +868,6 @@ fn vista_del_selector(ui: &wallux_ventana::Selector, rutas: &Rutas) {
     assert_eq!(ui.get_actual(), 2, "sigue en Reloj web");
     tecla(ui, Key::LeftArrow);
 
-    con_modificador(ui, Key::Alt, Key::RightArrow);
-    assert!(ui.get_filtros().contains("Orden: nombre"));
-    con_modificador(ui, Key::Alt, Key::LeftArrow);
-    assert!(ui.get_filtros().contains("Orden: el de la lista"));
-
     teclear(ui, " ");
     assert!(ui.get_volteada());
     assert!(ui.get_detalles().contains("Cyberpunk"));
@@ -863,7 +877,10 @@ fn vista_del_selector(ui: &wallux_ventana::Selector, rutas: &Rutas) {
         "Esc da la vuelta a la tarjeta sin cerrar"
     );
 
-    teclear(ui, "t");
+    // Sus colores, desde el reverso (segunda acción).
+    teclear(ui, " ");
+    tecla(ui, Key::DownArrow);
+    tecla(ui, Key::Return);
     assert!(
         ui.get_mensaje()
             .contains("Colores de «Ciudad de noche» puestos"),
@@ -871,6 +888,7 @@ fn vista_del_selector(ui: &wallux_ventana::Selector, rutas: &Rutas) {
         ui.get_mensaje()
     );
     ui.set_mensaje("".into());
+    tecla(ui, Key::Escape);
 
     teclear(ui, "r");
     assert_ne!(ui.get_actual(), 1, "al azar, otro distinto");
@@ -888,16 +906,16 @@ fn vista_del_selector(ui: &wallux_ventana::Selector, rutas: &Rutas) {
         "Biblioteca",
         "en la rejilla ↑ ↓ no cambian de lista"
     );
-    // Profundidad, abanico, rueda, panal (con filas otra vez), pila, triángulos (con filas),
-    // rebanadas, muro (con filas), colección, arena y diamantes (con filas); de vuelta al
-    // carrusel.
-    for modo in 2..=12 {
+    // M recorre solo los modos elegidos en Ajustes (de fábrica: carrusel, rejilla, abanico,
+    // rebanadas y muro, con filas); de vuelta al carrusel.
+    for (modo, filas) in [(3, false), (8, false), (9, true)] {
         teclear(ui, "m");
         assert_eq!(ui.get_modo(), modo);
-        assert_eq!(
-            ui.get_cuadricula(),
-            matches!(modo, 5 | 7 | 9 | 12),
-            "modo {modo}"
+        assert_eq!(ui.get_cuadricula(), filas, "modo {modo}");
+        assert!(
+            ui.get_mensaje().starts_with("Modo: "),
+            "{}",
+            ui.get_mensaje()
         );
         tecla(ui, Key::RightArrow);
         tecla(ui, Key::LeftArrow);
@@ -905,19 +923,18 @@ fn vista_del_selector(ui: &wallux_ventana::Selector, rutas: &Rutas) {
     }
     teclear(ui, "m");
     assert!(!ui.get_rejilla());
-    teclear(ui, "m");
-    teclear(ui, "M");
     assert_eq!(ui.get_modo(), 0);
+    teclear(ui, "M");
+    assert_eq!(ui.get_modo(), 9, "Mayús+M, el anterior");
+    teclear(ui, "m");
     let guardadas = nucleo::selector::Preferencias::leer(&rutas.selector()).unwrap();
     assert_eq!(guardadas.modo, nucleo::selector::Modo::Carrusel);
-
-    teclear(ui, "a");
-    assert!(ui.get_mensaje().contains("subir"), "{}", ui.get_mensaje());
-    teclear(ui, "A");
-    assert!(ui.get_mensaje().contains("al azar"), "{}", ui.get_mensaje());
-    let guardadas = nucleo::selector::Preferencias::leer(&rutas.selector()).unwrap();
-    assert_eq!(guardadas.entrada, nucleo::selector::Entrada::Subir);
-    assert_eq!(guardadas.al_poner, nucleo::selector::AlPoner::Azar);
+    // Las teclas que se fueron a Ajustes ya no hacen nada.
+    for t in ["a", "A", "k", "s", "c", "o", "p", "l", "t"] {
+        teclear(ui, t);
+    }
+    assert_eq!(ui.get_modo(), 0);
+    assert!(!ui.get_buscando() && !ui.get_etiquetando());
     ui.set_mensaje("".into());
     tecla(ui, Key::RightArrow);
 }
@@ -983,6 +1000,9 @@ fn selector_filtros_etiquetas_y_reverso() {
     let mut propias = nucleo::propias::Propias::default();
     propias.crear("Mía").unwrap();
     propias.guardar(&e.rutas.playlists_propias()).unwrap();
+    let mut p = nucleo::selector::Preferencias::default();
+    p.alternar_modo(nucleo::selector::Modo::Coleccion, true);
+    p.guardar(&e.rutas.selector()).unwrap();
     let ui = montar_selector(OpcionesSelector {
         rutas: e.rutas.clone(),
         shell: e.shell(),
@@ -997,29 +1017,10 @@ fn selector_filtros_etiquetas_y_reverso() {
     assert_eq!(ui.get_cartas().row_count(), 3);
     assert!(ui.get_cartas().iter().any(|c| c.insignia == "WE"));
 
-    // Los fondos de prueba no tienen resolución ni vista previa: ninguno es ancho ni rojo.
-    teclear(&ui, "s");
-    assert!(
-        ui.get_filtros().contains("Forma: ancha"),
-        "{}",
-        ui.get_filtros()
-    );
-    assert_eq!(ui.get_cartas().row_count(), 0);
-    teclear(&ui, "S");
-    teclear(&ui, "c");
-    assert!(ui.get_filtros().contains("Color: rojo"));
-    teclear(&ui, "C");
-    teclear(&ui, "o");
-    assert!(ui.get_filtros().contains("Carpeta: Steam Workshop"));
-    let en_workshop = ui.get_cartas().row_count();
-    teclear(&ui, "O");
-    assert_eq!(ui.get_cartas().row_count(), 3);
-    assert!(en_workshop <= 3);
-
-    // Etiquetas: la escrita se añade al elegido y se puede filtrar por ella.
+    // Etiquetas (primera acción del reverso): la escrita se añade al elegido y se puede filtrar
+    // por ella.
     let elegido = ui.get_cartas().row_data(0).unwrap().id.to_string();
-    teclear(&ui, "e");
-    assert!(ui.get_etiquetando());
+    abrir_etiquetas(&ui);
     assert!(ui.get_etiquetas().iter().any(|t| t.nombre == "Anime"));
     teclear(&ui, "Paisaje");
     tecla(&ui, Key::Return);
@@ -1061,47 +1062,24 @@ fn selector_filtros_etiquetas_y_reverso() {
     assert!(ui.get_detalles().contains("Puesto desde Wallux: 0 veces"));
     tecla(&ui, Key::Escape);
 
-    teclear(&ui, "p");
-    assert!(ui.get_mensaje().contains("No hay perfiles"));
-
-    coleccion_y_curva(&ui);
-    organizar(&ui, &e.rutas);
+    coleccion(&ui);
     ui.hide().unwrap();
 }
 
-/// L: organizar en pantalla; se guarda al salir y la ventana lo ve.
-fn organizar(ui: &wallux_ventana::Selector, rutas: &Rutas) {
-    teclear(ui, "l");
-    assert!(ui.get_organizando());
-    tecla(ui, Key::RightArrow);
-    tecla(ui, Key::RightArrow);
-    tecla(ui, Key::UpArrow);
-    teclear(ui, "b");
-    teclear(ui, "h");
-    assert!(ui.get_barra_abajo() && ui.get_sin_ayuda());
+/// Espacio y la primera acción del reverso: el panel de etiquetas.
+fn abrir_etiquetas(ui: &wallux_ventana::Selector) {
+    teclear(ui, " ");
+    assert!(ui.get_volteada());
+    assert_eq!(ui.get_acciones().row_data(0).unwrap(), "Etiquetas…");
     tecla(ui, Key::Return);
-    assert!(!ui.get_organizando());
-    let d = nucleo::selector::Preferencias::leer(&rutas.selector())
-        .unwrap()
-        .disposicion;
-    assert_eq!(
-        (d.tamano, d.altura, d.barra_abajo, d.sin_ayuda),
-        (110, 43, true, true)
-    );
-    teclear(ui, "l");
-    teclear(ui, "0");
-    tecla(ui, Key::Escape);
-    assert!(!ui.get_organizando(), "Esc sale de organizar sin cerrar");
-    let d = nucleo::selector::Preferencias::leer(&rutas.selector())
-        .unwrap()
-        .disposicion;
-    assert_eq!(d, nucleo::selector::Disposicion::default());
+    assert!(ui.get_etiquetando());
+    assert!(!ui.get_volteada());
 }
 
-/// Quita el filtro de etiqueta y recorre los estantes de Colección y la curva (tecla K).
-fn coleccion_y_curva(ui: &wallux_ventana::Selector) {
+/// Quita el filtro de etiqueta y recorre los estantes de Colección (activado en Ajustes).
+fn coleccion(ui: &wallux_ventana::Selector) {
     // Se quita el filtro de etiqueta.
-    teclear(ui, "e");
+    abrir_etiquetas(ui);
     let fila = ui
         .get_etiquetas()
         .iter()
@@ -1128,8 +1106,4 @@ fn coleccion_y_curva(ui: &wallux_ventana::Selector) {
         "Biblioteca",
         "en Colección ↓ no cambia de lista"
     );
-    teclear(ui, "k");
-    assert!(ui.get_mensaje().contains("arco"), "{}", ui.get_mensaje());
-    assert_eq!(ui.get_curva(), 1);
-    teclear(ui, "K");
 }

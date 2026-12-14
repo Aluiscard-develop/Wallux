@@ -10,7 +10,6 @@ use std::sync::mpsc;
 
 use image::RgbaImage;
 use nucleo::etiquetas::Etiquetas;
-use nucleo::metadatos::{Familia, Forma as FormaFondo};
 use nucleo::propias::{self, Propias};
 use nucleo::protocolo::Peticion;
 use nucleo::rutas::Rutas;
@@ -37,7 +36,7 @@ const GIRO: std::time::Duration = std::time::Duration::from_millis(480);
 const CUADRO: std::time::Duration = std::time::Duration::from_millis(16);
 const ESPERA_VIVO: std::time::Duration = std::time::Duration::from_millis(350);
 /// Lo que dura la animación al poner un fondo (`salida` en el .slint) antes de cerrar.
-const DURA_PONER: std::time::Duration = std::time::Duration::from_millis(720);
+const DURA_PONER: std::time::Duration = std::time::Duration::from_millis(450);
 
 /// Forma de las tarjetas de cada modo.
 fn forma(modo: Modo) -> Forma {
@@ -103,6 +102,10 @@ struct Pedido {
 /// Lo que hace cada fila de acciones del reverso de la tarjeta.
 #[derive(Clone)]
 enum AccionReverso {
+    /// Abre el panel de etiquetas del fondo.
+    Etiquetas,
+    /// Sus colores como esquema de Plasma: oscuro (`true`) o claro.
+    Colores(bool),
     CopiarImagen,
     CopiarRuta,
     AbrirCarpeta,
@@ -139,7 +142,6 @@ struct Estado {
     /// primera vez que hace falta.
     medidas: Option<crate::medidas::Medidas>,
     /// Carpetas de fondos para el filtro de carpeta (O), con su nombre.
-    carpetas: Vec<(&'static str, PathBuf)>,
     /// Panel de etiquetas: lo escrito y las etiquetas que se muestran.
     texto_etiquetas: String,
     lista_etiquetas: Vec<String>,
@@ -207,30 +209,13 @@ fn pintar_teclas(ui: &Selector, cambios: &std::collections::BTreeMap<String, Str
     }
 }
 
-/// La ayuda de teclas con las teclas en uso.
-pub(crate) fn ayuda_de_teclas(en_uso: &[char; 13]) -> String {
-    let mut partes = vec![
-        tr("Tab tipo").to_owned(),
-        tr("Alt+← → orden").to_owned(),
-        tr("Espacio detalles").to_owned(),
-    ];
-    for (accion, &tecla) in nucleo::teclas::Accion::TODAS.iter().zip(en_uso) {
-        let (sola, con_mayus) = accion.descripcion();
-        let grande = nucleo::teclas::mayuscula(tecla);
-        partes.push(format!("{grande} {}", tr(sola)));
-        if let Some(otra) = con_mayus {
-            partes.push(trf("Mayús+{} {}", &[&grande, &tr(otra)]));
-        }
-    }
-    let mut texto = tr(
-        "← → ↑ ↓ elegir   ·   Ctrl+↑ ↓ lista   ·   Enter: esta pantalla   ·   Mayús+Enter: todas   ·   Esc: cerrar",
+/// La ayuda de teclas, en una línea, con las teclas en uso.
+pub(crate) fn ayuda_de_teclas(en_uso: &[char; 4]) -> String {
+    let [azar, favorito, modo, buscar] = en_uso.map(nucleo::teclas::mayuscula);
+    trf(
+        "← → elegir   ·   Enter poner (Mayús: todas)   ·   {} buscar   ·   Tab tipo   ·   Ctrl+↑ ↓ lista   ·   {} favorito   ·   {} azar   ·   {} modo   ·   Espacio detalles   ·   Esc cerrar",
+        &[&buscar, &favorito, &azar, &modo],
     )
-    .to_owned();
-    for fila in partes.chunks(7) {
-        texto.push('\n');
-        texto.push_str(&fila.join("   ·   "));
-    }
-    texto
 }
 
 fn pintar_disposicion(ui: &Selector, d: Disposicion) {
@@ -239,19 +224,6 @@ fn pintar_disposicion(ui: &Selector, d: Disposicion) {
     ui.set_altura(f32::from(d.altura) / 100.0);
     ui.set_barra_abajo(d.barra_abajo);
     ui.set_sin_ayuda(d.sin_ayuda);
-}
-
-fn leer_disposicion(ui: &Selector) -> Disposicion {
-    // Ya acotados a 0,25–1,4 en el selector: caben en u8.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let por_ciento = |v: f32| (v * 100.0).round().clamp(0.0, 255.0) as u8;
-    Disposicion {
-        tamano: por_ciento(ui.get_tamano()),
-        altura: por_ciento(ui.get_altura()),
-        barra_abajo: ui.get_barra_abajo(),
-        sin_ayuda: ui.get_sin_ayuda(),
-    }
-    .acotada()
 }
 
 fn buffer(rgba: &RgbaImage) -> SharedPixelBuffer<Rgba8Pixel> {
@@ -279,12 +251,6 @@ impl Estado {
 
     fn modo(&self) -> Modo {
         self.preferencias.modo
-    }
-
-    /// Lo organizado con L (tamaño, altura, barra y ayuda) se guarda al salir de organizar.
-    fn guardar_disposicion(&mut self, ui: &Selector) {
-        self.preferencias.disposicion = leer_disposicion(ui);
-        self.guardar_preferencias(ui);
     }
 
     fn guardar_preferencias(&self, ui: &Selector) {
@@ -340,31 +306,19 @@ impl Estado {
         ui.set_curva(i32::try_from(self.preferencias.curva.indice()).unwrap_or(0));
         ui.set_lista(self.listas[self.lista].nombre.as_str().into());
         ui.set_modo(i32::try_from(self.modo().indice()).unwrap_or(0));
-        let tipo = tr(self.vista.tipo.map_or("todos", |t| t.nombre()));
-        let mut filtros = trf(
-            "{}  ·  Tipo: {}  ·  Orden: {}",
-            &[
-                &tr(self.modo().nombre()),
-                &tipo,
-                &tr(self.vista.orden.nombre()),
-            ],
-        );
+        // Solo lo que se aparta de lo normal; vacío, la pastilla no se ve.
+        let mut partes: Vec<String> = Vec::new();
+        if let Some(tipo) = self.vista.tipo {
+            partes.push(trf("Tipo: {}", &[&tr(tipo.nombre())]));
+        }
+        if self.vista.orden != preferencias::Orden::Lista {
+            partes.push(trf("Orden: {}", &[&tr(self.vista.orden.nombre())]));
+        }
         if self.vista.solo_favoritos {
-            filtros.push_str(tr("  ·  ★ solo favoritos"));
-        }
-        if let Some(forma) = self.vista.forma {
-            filtros.push_str(&trf("  ·  Forma: {}", &[&tr(nombre_forma(forma))]));
-        }
-        if let Some(familia) = self.vista.familia {
-            filtros.push_str(&trf("  ·  Color: {}", &[&tr(familia.nombre())]));
-        }
-        if let Some(carpeta) = &self.vista.carpeta
-            && let Some((nombre, _)) = self.carpetas.iter().find(|(_, c)| c == carpeta)
-        {
-            filtros.push_str(&trf("  ·  Carpeta: {}", &[&tr(nombre)]));
+            partes.push(tr("★ solo favoritos").to_owned());
         }
         if let Some(perfil) = &self.vista.perfil {
-            filtros.push_str(&trf("  ·  Perfil: {}", &[&perfil.nombre]));
+            partes.push(trf("Perfil: {}", &[&perfil.nombre]));
         }
         if !self.vista.etiquetas.is_empty() {
             let union = if self.vista.todas_las_etiquetas {
@@ -372,12 +326,9 @@ impl Estado {
             } else {
                 " | "
             };
-            filtros.push_str(&trf(
-                "  ·  Etiquetas: {}",
-                &[&self.vista.etiquetas.join(union)],
-            ));
+            partes.push(trf("Etiquetas: {}", &[&self.vista.etiquetas.join(union)]));
         }
-        ui.set_filtros(filtros.into());
+        ui.set_filtros(partes.join("  ·  ").into());
         self.pintar_actual(ui);
     }
 
@@ -875,50 +826,12 @@ impl Estado {
         self.ir_a(ui, inicio);
     }
 
-    fn cambiar_curva(&mut self, ui: &Selector, paso: i32) {
-        self.preferencias.curva = self.preferencias.curva.mover(paso);
-        self.guardar_preferencias(ui);
-        ui.set_curva(i32::try_from(self.preferencias.curva.indice()).unwrap_or(0));
-        ui.set_mensaje(
-            trf(
-                "Curva de la cuadrícula: {}",
-                &[&tr(self.preferencias.curva.nombre())],
-            )
-            .into(),
-        );
-    }
-
     /// Repite la animación de entrada de las tarjetas con el estilo que toque.
     fn entrar(&mut self, ui: &Selector) {
         let estilo = self.preferencias.entrada.elegir(self.entrada, semilla());
         self.entrada = Some(estilo);
         ui.set_estilo_entrada(i32::try_from(estilo).unwrap_or(0));
         ui.invoke_entrar();
-    }
-
-    fn cambiar_entrada(&mut self, ui: &Selector, paso: i32) {
-        self.preferencias.entrada = self.preferencias.entrada.mover(paso);
-        self.guardar_preferencias(ui);
-        ui.set_mensaje(
-            trf(
-                "Animación al abrir: {}",
-                &[&tr(self.preferencias.entrada.nombre())],
-            )
-            .into(),
-        );
-        self.entrar(ui);
-    }
-
-    fn cambiar_al_poner(&mut self, ui: &Selector, paso: i32) {
-        self.preferencias.al_poner = self.preferencias.al_poner.mover(paso);
-        self.guardar_preferencias(ui);
-        ui.set_mensaje(
-            trf(
-                "Animación al poner: {}",
-                &[&tr(self.preferencias.al_poner.nombre())],
-            )
-            .into(),
-        );
     }
 
     fn cambiar_lista(&mut self, ui: &Selector, paso: i32) {
@@ -962,15 +875,10 @@ impl Estado {
         self.recalcular(ui);
     }
 
-    fn cambiar_orden(&mut self, ui: &Selector, paso: i32) {
-        self.vista.orden = self.vista.orden.mover(paso);
-        self.preferencias.orden = self.vista.orden;
-        self.guardar_preferencias(ui);
-        self.recalcular(ui);
-    }
-
     fn cambiar_modo(&mut self, ui: &Selector, paso: i32) {
-        self.preferencias.modo = self.modo().mover(paso);
+        let modos = self.preferencias.modos_en_uso();
+        self.preferencias.modo = self.modo().mover_entre(&modos, paso);
+        ui.set_mensaje(trf("Modo: {}", &[&tr(self.modo().nombre())]).into());
         self.guardar_preferencias(ui);
         // Las imágenes cargadas son de otra forma.
         self.imagenes.clear();
@@ -990,6 +898,9 @@ impl Estado {
 
     fn texto_accion(accion: &AccionReverso) -> String {
         match accion {
+            AccionReverso::Etiquetas => tr("Etiquetas…").into(),
+            AccionReverso::Colores(true) => tr("Usar sus colores (oscuro)").into(),
+            AccionReverso::Colores(false) => tr("Usar sus colores (claro)").into(),
             AccionReverso::CopiarImagen => tr("Copiar imagen").into(),
             AccionReverso::CopiarRuta => tr("Copiar ruta").into(),
             AccionReverso::AbrirCarpeta => tr("Abrir la carpeta").into(),
@@ -1015,6 +926,17 @@ impl Estado {
             return;
         };
         let resultado: Resultado<String> = match accion {
+            AccionReverso::Etiquetas => {
+                self.volteada = false;
+                self.pintar_actual(ui);
+                self.abrir_etiquetas(ui);
+                ui.invoke_abrir_panel_etiquetas();
+                return;
+            }
+            AccionReverso::Colores(oscuro) => {
+                self.tema(ui, oscuro);
+                return;
+            }
             AccionReverso::CopiarImagen => match &f.vista_previa {
                 Some(previa) => {
                     crate::escritorio::copiar_imagen(previa).map(|()| tr("Imagen copiada").into())
@@ -1059,41 +981,6 @@ impl Estado {
             Ok(mensaje) => ui.set_mensaje(mensaje.into()),
             Err(error) => ui.set_mensaje(error.to_string().into()),
         }
-    }
-
-    fn cambiar_forma(&mut self, ui: &Selector, paso: i32) {
-        const FORMAS: [Option<FormaFondo>; 4] = [
-            None,
-            Some(FormaFondo::Ancha),
-            Some(FormaFondo::Alta),
-            Some(FormaFondo::Cuadrada),
-        ];
-        self.vista.forma = rotar(&FORMAS, &self.vista.forma, paso);
-        self.recalcular(ui);
-    }
-
-    fn cambiar_color(&mut self, ui: &Selector, paso: i32) {
-        self.vista.familia = Familia::mover(self.vista.familia, paso);
-        self.recalcular(ui);
-    }
-
-    fn cambiar_carpeta(&mut self, ui: &Selector, paso: i32) {
-        let opciones: Vec<Option<PathBuf>> = std::iter::once(None)
-            .chain(self.carpetas.iter().map(|(_, c)| Some(c.clone())))
-            .collect();
-        self.vista.carpeta = rotar(&opciones, &self.vista.carpeta, paso);
-        self.recalcular(ui);
-    }
-
-    fn cambiar_perfil(&mut self, ui: &Selector, paso: i32) {
-        if self.preferencias.perfiles.is_empty() {
-            ui.set_mensaje(tr("No hay perfiles: créalos en la ventana, sección Ajustes").into());
-            return;
-        }
-        self.preferencias.cambiar_perfil(paso);
-        self.vista.perfil = self.preferencias.perfil().cloned();
-        self.guardar_preferencias(ui);
-        self.recalcular(ui);
     }
 
     /// Abre el panel de etiquetas con todas las de la biblioteca.
@@ -1363,39 +1250,13 @@ fn insignia(f: &Fondo) -> &'static str {
     }
 }
 
-fn nombre_forma(forma: FormaFondo) -> &'static str {
-    match forma {
-        FormaFondo::Ancha => "ancha",
-        FormaFondo::Alta => "alta",
-        FormaFondo::Cuadrada => "cuadrada",
-    }
-}
-
-/// El siguiente de `opciones` (o el anterior), dando la vuelta.
-fn rotar<T: Clone + PartialEq>(opciones: &[T], actual: &T, paso: i32) -> T {
-    let n = i64::try_from(opciones.len()).unwrap_or(1);
-    let i = opciones.iter().position(|o| o == actual).unwrap_or(0);
-    let nuevo = (i64::try_from(i).unwrap_or(0) + i64::from(paso)).rem_euclid(n);
-    opciones[usize::try_from(nuevo).unwrap_or(0)].clone()
-}
-
-/// Carpetas de fondos con nombre, para el filtro de carpeta.
-fn carpetas(rutas: &Rutas) -> Vec<(&'static str, PathBuf)> {
-    const NOMBRES: [&str; 4] = [
-        "Steam Workshop",
-        "Mis proyectos",
-        "Incluidos con Wallpaper Engine",
-        "Agregados con Wallux",
-    ];
-    NOMBRES
-        .into_iter()
-        .zip(rutas.carpetas_de_fondos())
-        .collect()
-}
-
-/// Acciones del reverso: copiar, abrir, regenerar y una por cada playlist propia.
+/// Acciones del reverso: etiquetas, colores, copiar, abrir, regenerar y una por cada playlist
+/// propia.
 fn acciones(rutas: &Rutas) -> Vec<AccionReverso> {
     let mut lista = vec![
+        AccionReverso::Etiquetas,
+        AccionReverso::Colores(true),
+        AccionReverso::Colores(false),
         AccionReverso::CopiarImagen,
         AccionReverso::CopiarRuta,
         AccionReverso::AbrirCarpeta,
@@ -1558,7 +1419,6 @@ pub fn montar_selector(opciones: OpcionesSelector) -> Result<Selector, slint::Pl
         },
         grandes: HashMap::new(),
         medidas,
-        carpetas: carpetas(&rutas),
         texto_etiquetas: String::new(),
         lista_etiquetas: Vec::new(),
         acciones: Vec::new(),
@@ -1628,17 +1488,17 @@ fn conectar(ui: &Selector) {
         let Some(ui) = debil.upgrade() else {
             return;
         };
+        let estilo = con_estado(|e| e.preferencias.al_poner.elegir(semilla())).flatten();
+        // Sin animación propia el selector se esconde antes de hablar con el escritorio: así la
+        // transición del fondo empieza sin esperar a que se cierre.
+        if estilo.is_none() {
+            let _ = ui.hide();
+        }
         match con_estado(|e| e.poner(todas)) {
             Some(Ok(())) => {
-                let estilo = con_estado(|e| {
-                    e.anotar_puesto();
-                    e.preferencias.al_poner.elegir(semilla())
-                })
-                .flatten();
-                // Sin animación propia se cierra ya y se ve solo la transición del escritorio.
+                con_estado(Estado::anotar_puesto);
                 let Some(estilo) = estilo else {
                     con_estado(|e| e.vivo = None);
-                    let _ = ui.hide();
                     let _ = slint::quit_event_loop();
                     return;
                 };
@@ -1654,7 +1514,10 @@ fn conectar(ui: &Selector) {
                     let _ = slint::quit_event_loop();
                 });
             }
-            Some(Err(error)) => ui.set_mensaje(error.to_string().into()),
+            Some(Err(error)) => {
+                ui.set_mensaje(error.to_string().into());
+                let _ = ui.show();
+            }
             None => {}
         }
     });
@@ -1694,9 +1557,7 @@ fn conectar_vista(ui: &Selector) {
     unir!(ui, on_solo_favoritos, solo_favoritos);
     unir!(ui, on_voltear, voltear);
     unir!(ui, on_cambiar_tipo, cambiar_tipo, i32);
-    unir!(ui, on_cambiar_orden, cambiar_orden, i32);
     unir!(ui, on_cambiar_modo, cambiar_modo, i32);
-    unir!(ui, on_tema, tema, bool);
     unir!(ui, on_medir, remedir);
     let debil = ui.as_weak();
     ui.on_tocar_abanico(move |x, y| {
@@ -1704,17 +1565,8 @@ fn conectar_vista(ui: &Selector) {
             con_estado(|e| e.tocar_abanico(&ui, x, y));
         }
     });
-    unir!(ui, on_cambiar_entrada, cambiar_entrada, i32);
-    unir!(ui, on_cambiar_al_poner, cambiar_al_poner, i32);
-    unir!(ui, on_cambiar_forma, cambiar_forma, i32);
     unir!(ui, on_mover_grupo, mover_grupo, i32);
-    unir!(ui, on_cambiar_curva, cambiar_curva, i32);
-    unir!(ui, on_guardar_disposicion, guardar_disposicion);
-    unir!(ui, on_cambiar_color, cambiar_color, i32);
-    unir!(ui, on_cambiar_carpeta, cambiar_carpeta, i32);
-    unir!(ui, on_cambiar_perfil, cambiar_perfil, i32);
     unir!(ui, on_accionar, accionar, i32);
-    unir!(ui, on_abrir_etiquetas, abrir_etiquetas);
     unir!(ui, on_alternar_etiqueta, alternar_etiqueta, i32);
     unir!(ui, on_cambiar_coincidencia, cambiar_coincidencia);
     unir!(ui, on_quitar_etiqueta, quitar_etiqueta, i32);

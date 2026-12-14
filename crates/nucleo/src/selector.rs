@@ -98,6 +98,26 @@ impl Modo {
         Self::TODOS.iter().position(|&m| m == self).unwrap_or(0)
     }
 
+    /// Los que recorre la tecla M si no se eligieron otros en «Ajustes».
+    pub const DE_FABRICA: [Modo; 5] = [
+        Modo::Carrusel,
+        Modo::Rejilla,
+        Modo::Abanico,
+        Modo::Rebanadas,
+        Modo::Muro,
+    ];
+
+    /// El siguiente (`paso` > 0) o el anterior dentro de `lista`; si este no está en ella, el
+    /// primero (o el último hacia atrás).
+    #[must_use]
+    pub fn mover_entre(self, lista: &[Modo], paso: i32) -> Self {
+        match lista.iter().position(|&m| m == self) {
+            Some(_) => mover_en(lista, &self, paso),
+            None if paso < 0 => lista.last().copied().unwrap_or(self),
+            None => lista.first().copied().unwrap_or(self),
+        }
+    }
+
     /// El siguiente (`paso` > 0) o el anterior, dando la vuelta.
     #[must_use]
     pub fn mover(self, paso: i32) -> Self {
@@ -446,6 +466,9 @@ pub struct Preferencias {
     /// Dónde y de qué tamaño se dibuja el selector.
     #[serde(default)]
     pub disposicion: Disposicion,
+    /// Modos que recorre la tecla M, en el orden de [`Modo::TODOS`]. Vacío = [`Modo::DE_FABRICA`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modos: Vec<Modo>,
     /// Teclas cambiadas (acción → tecla); ver [`crate::teclas`].
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub teclas: BTreeMap<String, String>,
@@ -545,6 +568,37 @@ impl Preferencias {
     #[must_use]
     pub fn opacidad(&self) -> f32 {
         1.0 - f32::from(self.transparencia.min(MAX_TRANSPARENCIA)) / 100.0
+    }
+
+    /// Los modos que recorre la tecla M.
+    pub fn modos_en_uso(&self) -> Vec<Modo> {
+        if self.modos.is_empty() {
+            Modo::DE_FABRICA.to_vec()
+        } else {
+            self.modos.clone()
+        }
+    }
+
+    /// Añade o quita un modo de los que recorre M (siempre queda al menos uno). Devuelve si
+    /// cambió algo.
+    pub fn alternar_modo(&mut self, modo: Modo, usar: bool) -> bool {
+        let mut modos = self.modos_en_uso();
+        let esta = modos.contains(&modo);
+        if usar == esta || (!usar && modos.len() == 1) {
+            return false;
+        }
+        if usar {
+            modos.push(modo);
+        } else {
+            modos.retain(|&m| m != modo);
+        }
+        modos.sort_by_key(|m| m.indice());
+        self.modos = if modos == Modo::DE_FABRICA {
+            Vec::new()
+        } else {
+            modos
+        };
+        true
     }
 
     /// Marca o desmarca un favorito. Devuelve si quedó marcado.
@@ -769,6 +823,34 @@ mod pruebas {
             vista_previa: None,
             etiquetas: etiquetas.iter().map(|&e| e.to_owned()).collect(),
         }
+    }
+
+    #[test]
+    fn la_tecla_m_recorre_solo_los_modos_elegidos() {
+        let mut p = Preferencias::default();
+        assert_eq!(p.modos_en_uso(), Modo::DE_FABRICA.to_vec());
+        let lista = p.modos_en_uso();
+        assert_eq!(Modo::Carrusel.mover_entre(&lista, 1), Modo::Rejilla);
+        assert_eq!(Modo::Muro.mover_entre(&lista, 1), Modo::Carrusel);
+        assert_eq!(Modo::Panal.mover_entre(&lista, 1), Modo::Carrusel);
+        assert_eq!(Modo::Panal.mover_entre(&lista, -1), Modo::Muro);
+
+        assert!(p.alternar_modo(Modo::Panal, true));
+        assert!(!p.alternar_modo(Modo::Panal, true), "ya estaba");
+        assert_eq!(Modo::Abanico.mover_entre(&p.modos_en_uso(), 1), Modo::Panal);
+        assert!(p.alternar_modo(Modo::Panal, false));
+        assert!(
+            p.modos.is_empty(),
+            "de vuelta a los de fábrica no se guarda nada"
+        );
+
+        for m in Modo::DE_FABRICA {
+            p.alternar_modo(m, false);
+        }
+        assert_eq!(p.modos_en_uso().len(), 1, "siempre queda uno");
+        let texto = toml::to_string_pretty(&p).unwrap();
+        let leido: Preferencias = toml::from_str(&texto).unwrap();
+        assert_eq!(leido.modos_en_uso(), p.modos_en_uso());
     }
 
     fn biblioteca() -> Biblioteca {
