@@ -131,6 +131,26 @@ fn tono_dominante(pixeles: impl IntoIterator<Item = [u8; 3]>) -> Option<(f32, f3
     (w > 0.0).then(|| (suma[mejor].0 / w, suma[mejor].1 / w, w))
 }
 
+/// Un color vivo para la clave de color de un fondo ([`clave_color`]): su tono, bien saturado;
+/// los grises, un blanco o gris según su luz. Para luces RGB (`%color%` en `comandos.toml`).
+pub fn color_de_clave(clave: u16) -> Rgb {
+    if clave < 360 {
+        Rgb::de_hsl(f32::from(clave), 0.85, 0.5)
+    } else if (400..=500).contains(&clave) {
+        let luz = 1.0 - f32::from(clave - 400) / 100.0;
+        Rgb::de_hsl(0.0, 0.0, 0.3 + luz * 0.6)
+    } else {
+        Rgb(255, 255, 255)
+    }
+}
+
+impl Rgb {
+    /// `rrggbb`, sin almohadilla.
+    pub fn hex(self) -> String {
+        format!("{:02x}{:02x}{:02x}", self.0, self.1, self.2)
+    }
+}
+
 /// Saca la paleta de los píxeles de un fondo (basta una miniatura de unos 64×64).
 ///
 /// El acento es el tono (en 24 sectores) con más peso entre los píxeles con color, pesando más

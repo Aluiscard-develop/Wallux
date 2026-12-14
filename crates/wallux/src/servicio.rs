@@ -297,13 +297,21 @@ impl<S: Shell> Servicio<S> {
         /// Tope de comandos a la vez: si se cuelgan, no se acumulan sin fin.
         const TOPE: usize = 16;
         self.recoger_comandos();
+        // Solo si algún comando lo pide: los colores los guarda la ventana en metadatos.tsv.
+        let color = nucleo::comandos::usa_color(&self.comandos)
+            .then(|| {
+                nucleo::metadatos::Cache::leer(&self.rutas.cache_metadatos())
+                    .de(&fondo.id)
+                    .map(|m| m.color)
+            })
+            .flatten();
         for plantilla in &self.comandos {
             if self.hijos.len() >= TOPE {
                 self.avisos
                     .push("demasiados comandos sin terminar: no se lanzan más".to_owned());
                 break;
             }
-            let comando = nucleo::comandos::armar(plantilla, fondo, pantalla);
+            let comando = nucleo::comandos::armar_con_color(plantilla, fondo, pantalla, color);
             match std::process::Command::new("sh")
                 .arg("-c")
                 .arg(&comando)

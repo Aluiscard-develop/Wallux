@@ -70,8 +70,10 @@ Playlists propias:
 Comandos al poner un fondo (por ejemplo, sacar sus colores):
   wallux comandos                          los que hay, numerados
   wallux comandos anadir «comando»         marcadores: %ruta% %imagen% %carpeta% %id%
-                                           %nombre% %tipo% %pantalla% (ya van entre comillas)
+                                           %nombre% %tipo% %pantalla% %color% (ya van entre
+                                           comillas)
   wallux comandos quitar <n>
+  wallux rgb [si|no]                       luces RGB (OpenRGB) con el color de cada fondo
 
 Pantallas fijadas:
   wallux fijar <pantalla>                  lo que va a todas las pantallas no la cambia
@@ -318,6 +320,7 @@ fn ejecutar() -> Resultado<()> {
         accion @ ("fijar" | "soltar") => fijar(&rutas, &mut args, accion == "fijar"),
         "reglas" => wallux::reglas_cli::ejecutar(&rutas, &mut args, || pantallas_de(&rutas)),
         "comandos" => comandos(&rutas, &mut args),
+        "rgb" => rgb(&rutas, &mut args),
         "rotador" => sin_argumentos(&mut args, || {
             let escucha = rotador::abrir_socket(&rutas.socket())?;
             eprintln!("wallux rotador escuchando en {}", rutas.socket().display());
@@ -966,6 +969,60 @@ fn comandos(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     lista.guardar(&ruta)?;
     let _ = cliente::pedir(&rutas.socket(), Peticion::Recargar);
     println!("{hecho}");
+    Ok(())
+}
+
+/// `wallux rgb [si|no]`: las luces de OpenRGB con el color de cada fondo que se pone (un
+/// comando más de `comandos.toml`).
+fn rgb(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
+    use nucleo::comandos::{Comandos, OPENRGB};
+    let valor = match args.next().map_err(error_args)? {
+        None => None,
+        Some(Value(v)) => Some(v.string().map_err(error_args)?),
+        Some(otro) => return Err(error_args(otro.unexpected())),
+    };
+    let ruta = rutas.comandos();
+    let mut lista = Comandos::leer(&ruta)?;
+    let activo = lista.al_poner.iter().any(|c| c == OPENRGB);
+    let quiere = match valor.as_deref().map(nucleo::filtro::normalizar).as_deref() {
+        None => {
+            println!(
+                "Luces RGB con el color del fondo: {}",
+                if activo { "sí" } else { "no" }
+            );
+            return Ok(());
+        }
+        Some("si" | "yes" | "on") => true,
+        Some("no" | "off") => false,
+        Some(_) => return Err(Error::usuario("uso: wallux rgb [si|no]")),
+    };
+    if quiere == activo {
+        println!("Ya estaba así.");
+        return Ok(());
+    }
+    if quiere {
+        lista.anadir(OPENRGB)?;
+    } else {
+        lista.al_poner.retain(|c| c != OPENRGB);
+    }
+    lista.guardar(&ruta)?;
+    let _ = cliente::pedir(&rutas.socket(), Peticion::Recargar);
+    if quiere {
+        let hay = std::env::var_os("PATH").is_some_and(|p| {
+            std::env::split_paths(&p).any(|d| d.join("openrgb").is_file())
+        });
+        println!(
+            "Listo: al poner un fondo, las luces toman su color ({OPENRGB}).{}",
+            if hay {
+                ""
+            } else {
+                "\nOjo: no encuentro «openrgb»; instálalo (y deja su servidor en marcha si lo usas)."
+            }
+        );
+        println!("El color sale de la ventana de Wallux: ábrela una vez para que lo calcule.");
+    } else {
+        println!("Listo: las luces ya no cambian con el fondo.");
+    }
     Ok(())
 }
 

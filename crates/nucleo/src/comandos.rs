@@ -4,7 +4,9 @@
 //! Marcadores (van ya entre comillas de shell, no hace falta ponerlas; si se ponen, también vale:
 //! dentro de `"…"` o `'…'` se escapan para esas comillas): `%ruta%` (el archivo del
 //! fondo), `%imagen%` (su vista previa, o el archivo si no tiene), `%carpeta%`, `%id%`,
-//! `%nombre%`, `%tipo%` (`scene`, `video` o `web`) y `%pantalla%` (`todas` o el número).
+//! `%nombre%`, `%tipo%` (`scene`, `video` o `web`), `%pantalla%` (`todas` o el número) y
+//! `%color%` (el color con más presencia del fondo, `rrggbb`; para luces RGB:
+//! `openrgb --mode static --color %color%`, ver `wallux rgb`).
 //!
 //! Este módulo solo los guarda y arma el texto; quien los lanza es el rotador.
 
@@ -60,8 +62,27 @@ impl Comandos {
     }
 }
 
-/// El comando con los marcadores sustituidos, listo para `sh -c`.
+/// El comando de `wallux rgb`: las luces de OpenRGB con el color del fondo.
+pub const OPENRGB: &str = "openrgb --mode static --color %color%";
+
+/// Si alguna plantilla usa `%color%` (entonces hay que leer los colores de la biblioteca).
+pub fn usa_color(plantillas: &[String]) -> bool {
+    plantillas.iter().any(|p| p.contains("%color%"))
+}
+
+/// El comando con los marcadores sustituidos, listo para `sh -c`. `color` es la clave de color
+/// del fondo ([`crate::tema::clave_color`]), si se sabe.
 pub fn armar(plantilla: &str, fondo: &Fondo, pantalla: Option<i32>) -> String {
+    armar_con_color(plantilla, fondo, pantalla, None)
+}
+
+/// Como [`armar`], con la clave de color del fondo para `%color%` (sin ella, blanco).
+pub fn armar_con_color(
+    plantilla: &str,
+    fondo: &Fondo,
+    pantalla: Option<i32>,
+    color: Option<u16>,
+) -> String {
     let ruta = fondo.ruta_archivo();
     let imagen = fondo.vista_previa.clone().unwrap_or_else(|| ruta.clone());
     let pantalla = pantalla.map_or_else(|| "todas".to_owned(), |p| p.to_string());
@@ -73,6 +94,10 @@ pub fn armar(plantilla: &str, fondo: &Fondo, pantalla: Option<i32>) -> String {
         ("%nombre%", fondo.titulo.clone()),
         ("%tipo%", fondo.tipo.clave().to_owned()),
         ("%pantalla%", pantalla),
+        (
+            "%color%",
+            crate::tema::color_de_clave(color.unwrap_or(u16::MAX)).hex(),
+        ),
     ];
     // De una pasada, para que un valor con «%id%» dentro no se vuelva a sustituir. Se sigue en qué
     // comillas de la plantilla cae cada marcador: el título y la carpeta vienen del Workshop y no
@@ -166,6 +191,15 @@ mod pruebas {
             ),
             r"wal -i '/b/123/mi vídeo.mp4' && echo 'It'\''s %id% night' 'video' '1' 100%"
         );
+        assert_eq!(
+            armar_con_color(OPENRGB, &f, None, Some(0)),
+            "openrgb --mode static --color 'ec1313'"
+        );
+        assert_eq!(
+            armar(OPENRGB, &f, None),
+            "openrgb --mode static --color 'ffffff'"
+        );
+        assert!(usa_color(&[OPENRGB.to_owned()]) && !usa_color(&["wal -i %imagen%".into()]));
         let mut c = Comandos::default();
         assert!(c.anadir("  ").is_err());
         c.anadir("notify-send %nombre%").unwrap();
