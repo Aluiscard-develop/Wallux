@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<!-- Fondo de modelo 3D de Wallux (idea de waywallen): pinta un glTF 2.0 (.glb o .gltf) con
+     WebGL2, sin bibliotecas. Materiales PBR (color, metal, rugosidad, emisión, alfa), jerarquía de
+     nodos, animaciones (traslación, giro, escala) y pieles con huesos. La cámara encuadra el
+     modelo sola, gira despacio y sigue un poco al ratón. El modelo va en modelo.js. -->
+<html><head><meta charset="utf-8"><title>Wallux</title>
+<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000}
+canvas{width:100%;height:100%;display:block}
+#fallo{position:fixed;left:1em;bottom:1em;right:1em;color:#f88;font:13px monospace;white-space:pre-wrap}</style>
+</head><body><canvas id="lienzo"></canvas><div id="fallo"></div>
+<script src="modelo.js"></script>
+<script>
+"use strict";
+(function () {
+  const fallo = (t) => { document.getElementById("fallo").textContent = t; };
+  const lienzo = document.getElementById("lienzo");
+  const gl = lienzo.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "low-power" });
+  if (!gl) { fallo("WebGL2 no está disponible"); return; }
+  if (!window.WALLUX_MODELO) { fallo("Falta modelo.js"); return; }
+
+  // ---------------------------------------------------------------- matemáticas (columnas, como GL)
+  const M = {
+    id: () => new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]),
+    mul(a, b) {
+      const o = new Float32Array(16);
+      for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+        let s = 0;
+        for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k];
+        o[c * 4 + r] = s;
+      }
+      return o;
+    },
+    trs(t, q, s) {
+      const [x, y, z, w] = q, x2 = x + x, y2 = y + y, z2 = z + z;
+      const xx = x * x2, xy = x * y2, xz = x * z2, yy = y * y2, yz = y * z2, zz = z * z2;
+      const wx = w * x2, wy = w * y2, wz = w * z2;
+      return new Float32Array([
+        (1 - (yy + zz)) * s[0], (xy + wz) * s[0], (xz - wy) * s[0], 0,
+        (xy - wz) * s[1], (1 - (xx + zz)) * s[1], (yz + wx) * s[1], 0,
+        (xz + wy) * s[2], (yz - wx) * s[2], (1 - (xx + yy)) * s[2], 0,
+        t[0], t[1], t[2], 1]);
+    },
+    perspectiva(fov, asp, cerca, lejos) {
+      const f = 1 / Math.tan(fov / 2), nf = 1 / (cerca - lejos);
+      return new Float32Array([f / asp,0,0,0, 0,f,0,0, 0,0,(lejos + cerca) * nf,-1, 0,0,2 * lejos * cerca * nf,0]);
+    },
+    mirar(ojo, c, arriba) {
+      let z = [ojo[0] - c[0], ojo[1] - c[1], ojo[2] - c[2]];
+      const nz = Math.hypot(...z) || 1; z = z.map((v) => v / nz);
+      let x = [arriba[1] * z[2] - arriba[2] * z[1], arriba[2] * z[0] - arriba[0] * z[2], arriba[0] * z[1] - arriba[1] * z[0]];
+      const nx = Math.hypot(...x) || 1; x = x.map((v) => v / nx);
+      const y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
+      const d = (a) => -(a[0] * ojo[0] + a[1] * ojo[1] + a[2] * ojo[2]);
+      return new Float32Array([x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0, d(x),d(y),d(z),1]);
+    },
+    punto(m, p) {
+      return [m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12],
+              m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13],
+              m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14]];
+    },
+  };
+  function slerp(a, b, k) {
+    let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+    const s = d < 0 ? -1 : 1; d *= s;
+    let ka = 1 - k, kb = k * s;
+    if (d < 0.9995) {
+      const th = Math.acos(d), sn = Math.sin(th);
+      ka = Math.sin((1 - k) * th) / sn; kb = Math.sin(k * th) / sn * s;
+    }
+    const q = [0, 1, 2, 3].map((i) => a[i] * ka + b[i] * kb);
+    const n = Math.hypot(...q) || 1;
+    return q.map((v) => v / n);
+  }
+
+  // ---------------------------------------------------------------- lectura del glTF
+  function deBase64(t) {
+    const b = atob(t), o = new Uint8Array(b.length);
+    for (let i = 0; i < b.length; i++) o[i] = b.charCodeAt(i);
+    return o;
+  }
+  let json, binario = null;
+  try {
+    if (WALLUX_MODELO.glb) {
+      const d = deBase64(WALLUX_MODELO.glb);
+      const v = new DataView(d.buffer);
+      if (v.getUint32(0, true) !== 0x46546C67) throw new Error("no es un .glb");
+      let p = 12;
+      while (p + 8 <= d.length) {
+        const largo = v.getUint32(p, true), tipo = v.getUint32(p + 4, true);
+        const trozo = d.subarray(p + 8, p + 8 + largo);
+        if (tipo === 0x4E4F534A) json = JSON.parse(new TextDecoder().decode(trozo));
+        else if (tipo === 0x004E4942) binario = trozo;
+        p += 8 + largo;
+      }
+    } else {
+      json = WALLUX_MODELO.gltf;
+    }
+    if (!json) throw new Error("el modelo no trae JSON");
+  } catch (e) { fallo("No se pudo leer el modelo: " + e.message); return; }
+
+  const buffers = (json.buffers || []).map((b, i) => {
+    if (b.uri && b.uri.startsWith("data:")) return deBase64(b.uri.slice(b.uri.indexOf(",") + 1));
+    if (i === 0 && binario) return binario;
+    return new Uint8Array(b.byteLength || 0);
+  });
+  function vista(i) {
+    const bv = json.bufferViews[i], b = buffers[bv.buffer];
+    return { datos: b.subarray(bv.byteOffset || 0, (bv.byteOffset || 0) + bv.byteLength), paso: bv.byteStride || 0 };
+  }
+  const COMP = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
+  const TIPOS = { 5120: [Int8Array, 1, 127], 5121: [Uint8Array, 1, 255], 5122: [Int16Array, 2, 32767],
+    5123: [Uint16Array, 2, 65535], 5125: [Uint32Array, 4, 0], 5126: [Float32Array, 4, 0] };
+  // Un accesor como Float32Array (o Uint32Array si `enteros`), sin huecos entre elementos.
+  const cacheAcc = new Map();
+  function accesor(i, enteros) {
+    const clave = i + (enteros ? "e" : "f");
+    if (cacheAcc.has(clave)) return cacheAcc.get(clave);
+    const a = json.accessors[i], n = COMP[a.type], cuantos = a.count;
+    const [Tipo, tam, maximo] = TIPOS[a.componentType];
+    const salida = new (enteros ? Uint32Array : Float32Array)(cuantos * n);
+    if (a.bufferView !== undefined) {
+      const v = vista(a.bufferView);
+      const base = v.datos.byteOffset + (a.byteOffset || 0);
+      const paso = v.paso || tam * n;
+      const dv = new DataView(v.datos.buffer);
+      const lee = { 5120: "getInt8", 5121: "getUint8", 5122: "getInt16", 5123: "getUint16", 5125: "getUint32", 5126: "getFloat32" }[a.componentType];
+      for (let e = 0; e < cuantos; e++) for (let c = 0; c < n; c++) {
+        let x = dv[lee](base + e * paso + c * tam, true);
+        if (a.normalized && maximo) x = Math.max(x / maximo, -1);
+        salida[e * n + c] = x;
+      }
+    }
+    const r = { datos: salida, n, min: a.min, max: a.max };
+    cacheAcc.set(clave, r);
+    return r;
+  }
+
+  // ---------------------------------------------------------------- shaders
+  const VERT = `#version 300 es
+  in vec3 aPos; in vec3 aNormal; in vec2 aUv; in vec4 aHuesos; in vec4 aPesos;
+  uniform mat4 uModelo, uVistaProy; uniform bool uPiel; uniform highp sampler2D uMatrices;
+  out vec3 vPos; out vec3 vNormal; out vec2 vUv;
+  mat4 hueso(float i) {
+    int f = int(i);
+    return mat4(texelFetch(uMatrices, ivec2(0, f), 0), texelFetch(uMatrices, ivec2(1, f), 0),
+                texelFetch(uMatrices, ivec2(2, f), 0), texelFetch(uMatrices, ivec2(3, f), 0));
+  }
+  void main() {
+    mat4 m = uModelo;
+    if (uPiel) m = hueso(aHuesos.x) * aPesos.x + hueso(aHuesos.y) * aPesos.y
+                 + hueso(aHuesos.z) * aPesos.z + hueso(aHuesos.w) * aPesos.w;
+    vec4 p = m * vec4(aPos, 1.0);
+    vPos = p.xyz; vNormal = mat3(m) * aNormal; vUv = aUv;
+    gl_Position = uVistaProy * p;
+  }`;
+  const FRAG = `#version 300 es
+  precision highp float;
+  in vec3 vPos; in vec3 vNormal; in vec2 vUv;
+  uniform vec4 uColor; uniform vec3 uEmision; uniform float uMetal, uRugoso, uCorte, uExposicion;
+  uniform sampler2D uTexColor, uTexMr, uTexEmision; uniform vec3 uOjo, uCielo, uSuelo;
+  uniform bool uSinNormal;
+  out vec4 color;
+  vec3 lineal(vec3 c) { return pow(c, vec3(2.2)); }
+  vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+  vec3 luz(vec3 n, vec3 v, vec3 l, vec3 c, vec3 base, float metal, float r) {
+    vec3 h = normalize(l + v);
+    float nl = max(dot(n, l), 0.0), nh = max(dot(n, h), 0.0), nv = max(dot(n, v), 1e-3);
+    float a = r * r, a2 = a * a, d = nh * nh * (a2 - 1.0) + 1.0;
+    float D = a2 / (3.14159 * d * d);
+    float k = (r + 1.0) * (r + 1.0) / 8.0;
+    float G = nl / (nl * (1.0 - k) + k) * nv / (nv * (1.0 - k) + k);
+    vec3 F0 = mix(vec3(0.04), base, metal);
+    vec3 F = F0 + (1.0 - F0) * pow(1.0 - max(dot(h, v), 0.0), 5.0);
+    vec3 esp = D * G * F / max(4.0 * nl * nv, 1e-3);
+    vec3 dif = (1.0 - F) * (1.0 - metal) * base / 3.14159;
+    return (dif + esp) * c * nl;
+  }
+  void main() {
+    vec4 t = texture(uTexColor, vUv);
+    vec4 base = uColor * vec4(lineal(t.rgb), t.a);
+    if (base.a < uCorte) discard;
+    vec4 mr = texture(uTexMr, vUv);
+    float metal = clamp(uMetal * mr.b, 0.0, 1.0), r = clamp(uRugoso * mr.g, 0.05, 1.0);
+    vec3 n = normalize(vNormal);
+    if (uSinNormal) n = normalize(cross(dFdx(vPos), dFdy(vPos)));
+    vec3 v = normalize(uOjo - vPos);
+    if (!gl_FrontFacing) n = -n;
+    vec3 c = luz(n, v, normalize(vec3(0.5, 0.8, 0.6)), vec3(3.0, 2.85, 2.6), base.rgb, metal, r)
+           + luz(n, v, normalize(vec3(-0.7, 0.3, -0.5)), vec3(0.9, 1.0, 1.25), base.rgb, metal, r)
+           + luz(n, v, normalize(vec3(0.0, 0.2, -1.0)), vec3(0.8), base.rgb, metal, r);
+    vec3 ambiente = mix(uSuelo, uCielo, n.y * 0.5 + 0.5);
+    c += ambiente * base.rgb * (1.0 - 0.6 * metal) + ambiente * mix(vec3(0.04), base.rgb, metal) * (1.0 - r) * 0.6;
+    c += uEmision * lineal(texture(uTexEmision, vUv).rgb);
+    c = aces(c * uExposicion);
+    color = vec4(pow(c, vec3(1.0 / 2.2)), base.a);
+  }`;
+  const FONDO_V = `#version 300 es
+  in vec2 p; out vec2 vP; void main() { vP = p; gl_Position = vec4(p, 0.999, 1.0); }`;
+  const FONDO_F = `#version 300 es
+  precision highp float; in vec2 vP; uniform vec3 uArriba, uAbajo; out vec4 color;
+  void main() {
+    vec3 c = mix(uAbajo, uArriba, smoothstep(-1.0, 1.0, vP.y));
+    c *= 1.0 - 0.35 * dot(vP * 0.7, vP * 0.7);
+    color = vec4(c, 1.0);
+  }`;
+  const SOMBRA_V = `#version 300 es
+  in vec2 p; uniform mat4 uVistaProy; uniform vec4 uSitio; out vec2 vP;
+  void main() { vP = p; gl_Position = uVistaProy * vec4(uSitio.x + p.x * uSitio.w, uSitio.y, uSitio.z + p.y * uSitio.w, 1.0); }`;
+  const SOMBRA_F = `#version 300 es
+  precision highp float; in vec2 vP; uniform float uFuerza; out vec4 color;
+  void main() { float d = length(vP); color = vec4(0.0, 0.0, 0.0, uFuerza * (1.0 - smoothstep(0.15, 1.0, d))); }`;
+
+  function programa(vs, fs, atributos) {
+    const hacer = (tipo, texto) => {
+      const s = gl.createShader(tipo);
+      gl.shaderSource(s, texto); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+      return s;
+    };
+    const p = gl.createProgram();
+    gl.attachShader(p, hacer(gl.VERTEX_SHADER, vs));
+    gl.attachShader(p, hacer(gl.FRAGMENT_SHADER, fs));
+    atributos.forEach((a, i) => gl.bindAttribLocation(p, i, a));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    const u = {};
+    const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < n; i++) { const nombre = gl.getActiveUniform(p, i).name; u[nombre] = gl.getUniformLocation(p, nombre); }
+    return { p, u };
+  }
+  let P, PF, PS;
+  try {
+    P = programa(VERT, FRAG, ["aPos", "aNormal", "aUv", "aHuesos", "aPesos"]);
+    PF = programa(FONDO_V, FONDO_F, ["p"]);
+    PS = programa(SOMBRA_V, SOMBRA_F, ["p"]);
+  } catch (e) { fallo("WebGL: " + e.message); return; }
+
+  // ---------------------------------------------------------------- texturas
+  function texturaDe(rgba) {
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(rgba));
+    return t;
+  }
+  const BLANCA = texturaDe([255, 255, 255, 255]);
+  const texturas = (json.textures || []).map(() => null);
+  (json.textures || []).forEach((tx, i) => {
+    const img = json.images && json.images[tx.source];
+    if (!img) return;
+    let blob;
+    if (img.bufferView !== undefined) blob = new Blob([vista(img.bufferView).datos], { type: img.mimeType || "image/png" });
+    else if (img.uri && img.uri.startsWith("data:")) blob = new Blob([deBase64(img.uri.slice(img.uri.indexOf(",") + 1))]);
+    if (!blob) return;
+    createImageBitmap(blob).then((bmp) => {
+      const t = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bmp);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      const m = (json.samplers || [])[tx.sampler] || {};
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, m.magFilter || gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, m.wrapS || gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, m.wrapT || gl.REPEAT);
+      texturas[i] = t;
+      pedirCuadro();
+    }).catch(() => {});
+  });
+  const tex = (info) => (info && texturas[info.index]) || BLANCA;
+
+  // ---------------------------------------------------------------- mallas
+  function bufferDe(datos, objetivo) {
+    const b = gl.createBuffer();
+    gl.bindBuffer(objetivo || gl.ARRAY_BUFFER, b);
+    gl.bufferData(objetivo || gl.ARRAY_BUFFER, datos, gl.STATIC_DRAW);
+    return b;
+  }
+  const mallas = (json.meshes || []).map((m) => m.primitives.filter((p) => (p.mode === undefined || p.mode === 4) && p.attributes.POSITION !== undefined).map((p) => {
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const atr = (nombre, i, n, enteros) => {
+      if (p.attributes[nombre] === undefined) { gl.disableVertexAttribArray(i); return false; }
+      const a = accesor(p.attributes[nombre], false);
+      bufferDe(a.datos);
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i, n, gl.FLOAT, false, 0, 0);
+      return true;
+    };
+    const pos = accesor(p.attributes.POSITION);
+    atr("POSITION", 0, 3);
+    const conNormal = atr("NORMAL", 1, 3);
+    if (!atr("TEXCOORD_0", 2, 2)) gl.vertexAttrib2f(2, 0, 0);
+    const piel = atr("JOINTS_0", 3, 4) && atr("WEIGHTS_0", 4, 4);
+    let cuantos = pos.datos.length / 3, indices = false;
+    if (p.indices !== undefined) {
+      const ix = accesor(p.indices, true);
+      bufferDe(ix.datos, gl.ELEMENT_ARRAY_BUFFER);
+      cuantos = ix.datos.length; indices = true;
+    }
+    gl.bindVertexArray(null);
+    const mat = (json.materials || [])[p.material] || {};
+    const pbr = mat.pbrMetallicRoughness || {};
+    return {
+      vao, cuantos, indices, piel, conNormal, min: pos.min, max: pos.max,
+      color: pbr.baseColorFactor || [1, 1, 1, 1],
+      metal: pbr.metallicFactor === undefined ? 1 : pbr.metallicFactor,
+      rugoso: pbr.roughnessFactor === undefined ? 1 : pbr.roughnessFactor,
+      emision: mat.emissiveFactor || [0, 0, 0],
+      texColor: pbr.baseColorTexture, texMr: pbr.metallicRoughnessTexture, texEmision: mat.emissiveTexture,
+      alfa: mat.alphaMode || "OPAQUE", corte: mat.alphaMode === "MASK" ? (mat.alphaCutoff === undefined ? 0.5 : mat.alphaCutoff) : 0,
+      dosCaras: !!mat.doubleSided,
+    };
+  }));
+
+  // ---------------------------------------------------------------- nodos y animaciones
+  const nodos = (json.nodes || []).map((n) => ({
+    t: n.translation || [0, 0, 0], r: n.rotation || [0, 0, 0, 1], s: n.scale || [1, 1, 1],
+    matriz: n.matrix ? new Float32Array(n.matrix) : null, hijos: n.children || [],
+    malla: n.mesh, piel: n.skin, mundo: M.id(),
+  }));
+  const base = nodos.map((n) => ({ t: n.t.slice(), r: n.r.slice(), s: n.s.slice() }));
+  const escena = (json.scenes || [])[json.scene || 0] || { nodes: nodos.map((_, i) => i) };
+  function recorrer(i, padre) {
+    const n = nodos[i];
+    const local = n.matriz || M.trs(n.t, n.r, n.s);
+    n.mundo = padre ? M.mul(padre, local) : local;
+    n.hijos.forEach((h) => recorrer(h, n.mundo));
+  }
+  const actualizarNodos = () => escena.nodes.forEach((i) => recorrer(i, null));
+
+  const animaciones = (json.animations || []).map((a) => {
+    let dura = 0;
+    const canales = a.channels.map((c) => {
+      const s = a.samplers[c.sampler];
+      const entrada = accesor(s.input).datos, salida = accesor(s.output);
+      dura = Math.max(dura, entrada[entrada.length - 1] || 0);
+      return { nodo: c.target.node, que: c.target.path, entrada, salida: salida.datos, n: salida.n, modo: s.interpolation || "LINEAR" };
+    }).filter((c) => c.nodo !== undefined && c.que !== "weights");
+    return { canales, dura };
+  });
+  function animar(indice, t) {
+    nodos.forEach((n, i) => { n.t = base[i].t.slice(); n.r = base[i].r.slice(); n.s = base[i].s.slice(); });
+    const a = animaciones[indice];
+    if (!a || a.dura <= 0) return;
+    t %= a.dura;
+    for (const c of a.canales) {
+      const e = c.entrada, k = e.length;
+      let i = 0;
+      while (i < k - 1 && e[i + 1] <= t) i++;
+      const j = Math.min(i + 1, k - 1);
+      const f = j === i || c.modo === "STEP" ? 0 : Math.min(1, Math.max(0, (t - e[i]) / (e[j] - e[i])));
+      // CUBICSPLINE guarda (tangente, valor, tangente): se usa solo el valor.
+      const paso = c.modo === "CUBICSPLINE" ? 3 : 1, desp = c.modo === "CUBICSPLINE" ? c.n : 0;
+      const valor = (x) => Array.from(c.salida.subarray((x * paso) * c.n + desp, (x * paso) * c.n + desp + c.n));
+      const a0 = valor(i), a1 = valor(j);
+      const nodo = nodos[c.nodo];
+      if (nodo.matriz) continue;
+      if (c.que === "rotation") nodo.r = slerp(a0, a1, f);
+      else if (c.que === "translation") nodo.t = a0.map((v, m) => v + (a1[m] - v) * f);
+      else if (c.que === "scale") nodo.s = a0.map((v, m) => v + (a1[m] - v) * f);
+    }
+  }
+
+  // Pieles: las matrices de los huesos van en una textura (4 texeles por hueso).
+  const pieles = (json.skins || []).map((s) => {
+    const inv = s.inverseBindMatrices !== undefined ? accesor(s.inverseBindMatrices).datos : null;
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    return { huesos: s.joints, inv, t, datos: new Float32Array(s.joints.length * 16) };
+  });
+  function subirPiel(p) {
+    p.huesos.forEach((h, i) => {
+      const inv = p.inv ? p.inv.subarray(i * 16, i * 16 + 16) : M.id();
+      p.datos.set(M.mul(nodos[h].mundo, inv), i * 16);
+    });
+    gl.bindTexture(gl.TEXTURE_2D, p.t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 4, p.huesos.length, 0, gl.RGBA, gl.FLOAT, p.datos);
+  }
+
+  // ---------------------------------------------------------------- encuadre
+  actualizarNodos();
+  let cajaMin = [Infinity, Infinity, Infinity], cajaMax = [-Infinity, -Infinity, -Infinity];
+  nodos.forEach((n) => {
+    if (n.malla === undefined) return;
+    for (const pr of mallas[n.malla] || []) {
+      if (!pr.min || !pr.max) continue;
+      for (let e = 0; e < 8; e++) {
+        const q = M.punto(n.piel !== undefined ? M.id() : n.mundo, [e & 1 ? pr.max[0] : pr.min[0], e & 2 ? pr.max[1] : pr.min[1], e & 4 ? pr.max[2] : pr.min[2]]);
+        for (let k = 0; k < 3; k++) { cajaMin[k] = Math.min(cajaMin[k], q[k]); cajaMax[k] = Math.max(cajaMax[k], q[k]); }
+      }
+    }
+  });
+  if (!isFinite(cajaMin[0])) { cajaMin = [-1, -1, -1]; cajaMax = [1, 1, 1]; }
+  const centro = [0, 1, 2].map((k) => (cajaMin[k] + cajaMax[k]) / 2);
+  const radio = Math.max(1e-3, Math.hypot(cajaMax[0] - cajaMin[0], cajaMax[1] - cajaMin[1], cajaMax[2] - cajaMin[2]) / 2);
+
+  // ---------------------------------------------------------------- ajustes
+  const ajustes = { giro: 30, altura: 12, distancia: 100, exposicion: 100, animacion: 0, velanim: 100,
+    arriba: [0.16, 0.19, 0.26], abajo: [0.03, 0.035, 0.05], sombra: true, fps: 30 };
+  const color = (v) => String(v).trim().split(/\s+/).map(Number).slice(0, 3);
+  window.wallpaperPropertyListener = {
+    applyUserProperties(p) {
+      for (const k of ["giro", "altura", "distancia", "exposicion", "animacion", "velanim"]) if (p[k]) ajustes[k] = Number(p[k].value);
+      if (p.colorarriba) ajustes.arriba = color(p.colorarriba.value);
+      if (p.colorabajo) ajustes.abajo = color(p.colorabajo.value);
+      if (p.sombra) ajustes.sombra = !!p.sombra.value;
+      pedirCuadro();
+    },
+    applyGeneralProperties(p) { if (p.fps) ajustes.fps = Math.max(1, Number(p.fps)); },
+  };
+  let raton = [0, 0], ratonSuave = [0, 0];
+  addEventListener("mousemove", (e) => { raton = [e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1]; });
+
+  function medir() {
+    const w = Math.max(1, Math.round(innerWidth * devicePixelRatio));
+    const h = Math.max(1, Math.round(innerHeight * devicePixelRatio));
+    if (lienzo.width !== w || lienzo.height !== h) { lienzo.width = w; lienzo.height = h; }
+  }
+  addEventListener("resize", () => { medir(); pedirCuadro(); });
+  medir();
+
+  const tri = gl.createVertexArray();
+  gl.bindVertexArray(tri);
+  bufferDe(new Float32Array([-1, -1, 3, -1, -1, 3]));
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  const cuadrado = gl.createVertexArray();
+  gl.bindVertexArray(cuadrado);
+  bufferDe(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]));
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.bindVertexArray(null);
+
+  // ---------------------------------------------------------------- pintar
+  function dibujar(pr, n, ojo, vp, transparentes) {
+    const esAlfa = pr.alfa === "BLEND";
+    if (esAlfa !== transparentes) return;
+    const u = P.u;
+    gl.uniformMatrix4fv(u.uModelo, false, n.mundo);
+    gl.uniformMatrix4fv(u.uVistaProy, false, vp);
+    const piel = pr.piel && n.piel !== undefined && pieles[n.piel];
+    gl.uniform1i(u.uPiel, piel ? 1 : 0);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, piel ? piel.t : BLANCA);
+    gl.uniform1i(u.uMatrices, 3);
+    gl.uniform4fv(u.uColor, pr.color);
+    gl.uniform3fv(u.uEmision, pr.emision);
+    gl.uniform1f(u.uMetal, pr.metal);
+    gl.uniform1f(u.uRugoso, pr.rugoso);
+    gl.uniform1f(u.uCorte, pr.corte);
+    gl.uniform1i(u.uSinNormal, pr.conNormal ? 0 : 1);
+    [[pr.texColor, 0, u.uTexColor], [pr.texMr, 1, u.uTexMr], [pr.texEmision, 2, u.uTexEmision]].forEach(([info, i, l]) => {
+      gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tex(info)); gl.uniform1i(l, i);
+    });
+    if (pr.dosCaras) gl.disable(gl.CULL_FACE); else gl.enable(gl.CULL_FACE);
+    gl.bindVertexArray(pr.vao);
+    if (pr.indices) gl.drawElements(gl.TRIANGLES, pr.cuantos, gl.UNSIGNED_INT, 0);
+    else gl.drawArrays(gl.TRIANGLES, 0, pr.cuantos);
+  }
+
+  let tiempo = 0, tAnim = 0, antes = performance.now(), ultimo = 0, pedido = false;
+  const seMueve = () => ajustes.giro !== 0 || (ajustes.animacion >= 0 && animaciones.length > 0 && ajustes.velanim > 0);
+  function pedirCuadro() { if (!pedido) { pedido = true; requestAnimationFrame(pintar); } }
+  window.__walluxPausa = (quieto) => { if (!quieto) { antes = performance.now(); pedirCuadro(); } };
+
+  function pintar(ahora) {
+    pedido = false;
+    const raton2 = Math.abs(raton[0] - ratonSuave[0]) + Math.abs(raton[1] - ratonSuave[1]) > 1e-3;
+    if (seMueve() || raton2) pedirCuadro();
+    if (ahora - ultimo < 1000 / ajustes.fps - 2) return;
+    const dt = Math.min(0.25, (ahora - antes) / 1000);
+    antes = ahora; ultimo = ahora;
+    tiempo += dt;
+    tAnim += dt * ajustes.velanim / 100;
+    ratonSuave = ratonSuave.map((v, i) => v + (raton[i] - v) * Math.min(1, dt * 3));
+
+    animar(ajustes.animacion >= 0 ? Math.min(ajustes.animacion, animaciones.length - 1) : -1, tAnim);
+    actualizarNodos();
+    pieles.forEach(subirPiel);
+
+    const asp = lienzo.width / lienzo.height, fov = 0.6;
+    const giro = (tiempo * ajustes.giro / 5 + ratonSuave[0] * 12) * Math.PI / 180;
+    const alto = (ajustes.altura - ratonSuave[1] * 6) * Math.PI / 180;
+    // En una pantalla vertical el ancho manda: se aleja para que quepa.
+    let d = radio / Math.sin(fov / 2) * 0.92 * ajustes.distancia / 100;
+    if (asp < 1) d /= Math.max(asp, 0.3);
+    const ojo = [centro[0] + d * Math.cos(alto) * Math.sin(giro), centro[1] + d * Math.sin(alto), centro[2] + d * Math.cos(alto) * Math.cos(giro)];
+    const vp = M.mul(M.perspectiva(fov, asp, d / 100, d * 10), M.mirar(ojo, centro, [0, 1, 0]));
+
+    gl.viewport(0, 0, lienzo.width, lienzo.height);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
+    gl.useProgram(PF.p);
+    gl.uniform3fv(PF.u.uArriba, ajustes.arriba); gl.uniform3fv(PF.u.uAbajo, ajustes.abajo);
+    gl.bindVertexArray(tri); gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    if (ajustes.sombra) {
+      gl.useProgram(PS.p);
+      gl.uniformMatrix4fv(PS.u.uVistaProy, false, vp);
+      gl.uniform4f(PS.u.uSitio, centro[0], cajaMin[1], centro[2], radio * 0.9);
+      gl.uniform1f(PS.u.uFuerza, 0.55);
+      gl.bindVertexArray(cuadrado); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+
+    gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
+    gl.useProgram(P.p);
+    gl.uniform3fv(P.u.uOjo, ojo);
+    gl.uniform3fv(P.u.uCielo, ajustes.arriba.map((v) => 0.25 + v * 1.5));
+    gl.uniform3fv(P.u.uSuelo, ajustes.abajo.map((v) => 0.08 + v));
+    gl.uniform1f(P.u.uExposicion, ajustes.exposicion / 100);
+    for (const transparentes of [false, true]) {
+      if (transparentes) { gl.enable(gl.BLEND); gl.depthMask(false); }
+      nodos.forEach((n) => { if (n.malla !== undefined) (mallas[n.malla] || []).forEach((pr) => dibujar(pr, n, ojo, vp, transparentes)); });
+    }
+    gl.depthMask(true);
+    gl.bindVertexArray(null);
+  }
+  pedirCuadro();
+})();
+</script></body></html>
