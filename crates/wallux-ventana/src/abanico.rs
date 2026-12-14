@@ -1,5 +1,5 @@
-//! Modo Rebanadas del selector: un abanico de cuñas que salen de un punto en el borde derecho,
-//! como rayos; la elegida se abre y ocupa casi toda la izquierda.
+//! Modo Rebanadas del selector: un abanico de cuñas que salen de un círculo con el número, en el
+//! borde derecho, como rayos; la elegida llena el medio y las vecinas se ven arriba y abajo.
 //!
 //! El selector usa el renderizador por software de Slint, que no gira ni recorta en diagonal, así
 //! que el abanico se pinta aquí entero en una imagen: para cada píxel se mira en qué cuña cae
@@ -13,15 +13,28 @@ use slint::{Rgba8Pixel, SharedPixelBuffer};
 
 /// Ancho de una cuña lejana, en grados.
 const ESTRECHA: f32 = 8.0;
-/// Ancho «de pico» de la elegida; abierta del todo ocupa `ESTRECHA + 0,75·(ABIERTA − ESTRECHA)`,
-/// unos 70°.
-const ABIERTA: f32 = 90.0;
+/// Qué tan rápido se estrechan las cuñas al alejarse de la elegida: con 1,4 la vecina mide
+/// algo más de la mitad que la elegida y la siguiente ya casi `ESTRECHA`.
+const CURVA: f32 = 1.4;
 /// Hacia dónde mira el centro de la elegida (0° es hacia la izquierda; positivo, hacia abajo).
 const CENTRO: f32 = 5.0;
 /// Grosor de la raya oscura entre cuñas, en píxeles.
-const RAYA: f32 = 1.6;
+const RAYA: f32 = 3.0;
 /// Cuánto se oscurecen las cuñas que no son la elegida (1 = nada).
 const LUZ_ESTRECHA: u32 = 210;
+
+/// Ancho de la elegida en grados para una pantalla: un poco más que el ángulo con el que se ven
+/// las dos esquinas de la izquierda desde el centro, para que la elegida llene el medio y las
+/// vecinas se vean arriba y abajo (unos 41° en 16:9; en una pantalla vertical, más abierta).
+pub fn abierta(ancho: f32, alto: f32) -> f32 {
+    let esquinas = 2.0 * (alto * 0.5).atan2(ancho).to_degrees();
+    (esquinas * 1.3).clamp(36.0, 100.0)
+}
+
+/// Radio del círculo con el número, donde nacen las cuñas.
+pub fn radio(ancho: f32, alto: f32) -> f32 {
+    ancho.min(alto) * 0.09
+}
 
 /// Donde nace el abanico: en el mismo borde derecho, a media altura.
 pub fn centro(ancho: f32, alto: f32) -> (f32, f32) {
@@ -29,18 +42,22 @@ pub fn centro(ancho: f32, alto: f32) -> (f32, f32) {
 }
 
 /// Grados acumulados desde el centro de la elegida hasta la posición `x` (en tarjetas): cerca de
-/// la elegida las cuñas son anchas y lejos, estrechas.
-fn recorrido(x: f32) -> f32 {
-    let u = x.abs();
-    let pico = if u < 1.0 { u - u * u / 2.0 } else { 0.5 };
-    ESTRECHA * x + (ABIERTA - ESTRECHA) * pico * x.signum()
+/// la elegida las cuñas son anchas y lejos, estrechas. El ancho de una cuña en `x` es
+/// `ESTRECHA + extra / (1 + (CURVA·x)²)`; esto es su integral, y `extra` se elige para que la
+/// elegida (de −½ a ½) mida `abierta`.
+fn recorrido(x: f32, abierta: f32) -> f32 {
+    let extra = (abierta - ESTRECHA) * CURVA / (2.0 * (CURVA / 2.0).atan());
+    ESTRECHA * x + extra * (CURVA * x).atan() / CURVA
 }
 
 /// Ángulo (grados) de los dos bordes de la tarjeta `indice` con el abanico centrado en `foco`.
-pub fn bordes(indice: usize, foco: f32) -> (f32, f32) {
+pub fn bordes(indice: usize, foco: f32, abierta: f32) -> (f32, f32) {
     #[allow(clippy::cast_precision_loss)] // índices de tarjeta: muy por debajo de 2^24
     let rel = indice as f32 - foco;
-    (CENTRO + recorrido(rel - 0.5), CENTRO + recorrido(rel + 0.5))
+    (
+        CENTRO + recorrido(rel - 0.5, abierta),
+        CENTRO + recorrido(rel + 0.5, abierta),
+    )
 }
 
 /// Ángulo de un punto visto desde el centro del abanico: 0° a la izquierda, −90° arriba, 90°
@@ -52,7 +69,7 @@ pub fn angulo(punto: (f32, f32), centro: (f32, f32)) -> Option<f32> {
 }
 
 /// La tarjeta cuya cuña contiene el ángulo `a`, si hay alguna.
-pub fn tarjeta_en(a: f32, foco: f32, total: usize) -> Option<usize> {
+pub fn tarjeta_en(a: f32, foco: f32, total: usize, abierta: f32) -> Option<usize> {
     if !(-90.0..=90.0).contains(&a) || total == 0 {
         return None;
     }
@@ -60,13 +77,13 @@ pub fn tarjeta_en(a: f32, foco: f32, total: usize) -> Option<usize> {
     let (mut bajo, mut alto) = (0, total);
     while bajo < alto {
         let medio = usize::midpoint(bajo, alto);
-        if bordes(medio, foco).1 < a {
+        if bordes(medio, foco, abierta).1 < a {
             bajo = medio + 1;
         } else {
             alto = medio;
         }
     }
-    (bajo < total && bordes(bajo, foco).0 <= a).then_some(bajo)
+    (bajo < total && bordes(bajo, foco, abierta).0 <= a).then_some(bajo)
 }
 
 /// Ángulo y distancia al centro del abanico de cada píxel, para un tamaño. Fuera del abanico
@@ -74,6 +91,8 @@ pub fn tarjeta_en(a: f32, foco: f32, total: usize) -> Option<usize> {
 pub struct Mapa {
     ancho: u32,
     alto: u32,
+    abierta: f32,
+    radio: f32,
     angulos: Vec<f32>,
     distancias: Vec<f32>,
 }
@@ -92,9 +111,13 @@ impl Mapa {
                 distancias.push((punto.0 - nace.0).hypot(punto.1 - nace.1));
             }
         }
+        #[allow(clippy::cast_precision_loss)]
+        let (anchof, altof) = (ancho as f32, alto as f32);
         Self {
             ancho,
             alto,
+            abierta: abierta(anchof, altof),
+            radio: radio(anchof, altof),
             angulos,
             distancias,
         }
@@ -140,7 +163,7 @@ pub fn pintar<'a>(
     // Solo las cuñas que se ven: de −90° a 90°.
     let mut cunas: Vec<Cuna> = Vec::new();
     for i in 0..total {
-        let (desde, hasta) = bordes(i, foco);
+        let (desde, hasta) = bordes(i, foco, mapa.abierta);
         if hasta < -90.0 || desde > 90.0 {
             continue;
         }
@@ -169,6 +192,13 @@ pub fn pintar<'a>(
     let pixeles = salida.make_mut_slice();
     let mut ultima = 0;
     for (indice, (&ang, &distancia)) in mapa.angulos.iter().zip(&mapa.distancias).enumerate() {
+        // Dentro del círculo del número no se pinta (lo dibuja la interfaz); alrededor, una raya.
+        if distancia < mapa.radio + RAYA {
+            if distancia >= mapa.radio {
+                pixeles[indice] = Rgba8Pixel::new(8, 9, 13, 255);
+            }
+            continue;
+        }
         // `NAN` no está en ningún rango: a la derecha del centro no se pinta.
         let cual = if (cunas[ultima].a..cunas[ultima].b).contains(&ang) {
             ultima
@@ -219,18 +249,24 @@ mod pruebas {
 
     #[test]
     fn la_elegida_es_la_mas_ancha_y_las_cunas_no_se_pisan() {
+        let abre = abierta(1920.0, 1080.0);
+        assert!((38.0..44.0).contains(&abre), "{abre}");
+        // En vertical se abre más.
+        assert!(abierta(1080.0, 1920.0) > 80.0);
         let ancho = |i: usize, foco: f32| {
-            let (a, b) = bordes(i, foco);
+            let (a, b) = bordes(i, foco, abre);
             b - a
         };
-        let elegida = ancho(5, 5.0);
-        assert!((65.0..75.0).contains(&elegida), "{elegida}");
-        assert!((ancho(9, 5.0) - ESTRECHA).abs() < 0.01);
+        assert!((ancho(5, 5.0) - abre).abs() < 0.01);
+        // La vecina, ancha pero menos; la lejana, casi `ESTRECHA`.
+        let vecina = ancho(6, 5.0);
+        assert!(vecina > 2.0 * ESTRECHA && vecina < abre, "{vecina}");
+        assert!((ancho(12, 5.0) - ESTRECHA).abs() < 1.0);
         for i in 0..10 {
-            assert!((bordes(i, 5.0).1 - bordes(i + 1, 5.0).0).abs() < 1e-3);
+            assert!((bordes(i, 5.0, abre).1 - bordes(i + 1, 5.0, abre).0).abs() < 1e-3);
         }
         // Las anteriores van arriba (ángulo negativo), las siguientes abajo.
-        assert!(bordes(4, 5.0).1 < CENTRO && bordes(6, 5.0).0 > CENTRO);
+        assert!(bordes(4, 5.0, abre).1 < CENTRO && bordes(6, 5.0, abre).0 > CENTRO);
         // A medio camino, las dos se reparten lo abierto.
         assert!((ancho(5, 5.5) - ancho(6, 5.5)).abs() < 0.01);
     }
@@ -238,17 +274,18 @@ mod pruebas {
     #[test]
     fn un_punto_cae_en_su_tarjeta() {
         let c = centro(1920.0, 1080.0);
+        let abre = abierta(1920.0, 1080.0);
         // A la izquierda, a la altura del centro: la elegida.
         let a = angulo((100.0, 540.0), c).unwrap();
-        assert_eq!(tarjeta_en(a, 3.0, 20), Some(3));
+        assert_eq!(tarjeta_en(a, 3.0, 20, abre), Some(3));
         // Arriba del todo: una anterior; abajo, una siguiente.
         let arriba = angulo((1800.0, 5.0), c).unwrap();
-        assert!(tarjeta_en(arriba, 3.0, 20).is_none_or(|i| i < 3));
+        assert!(tarjeta_en(arriba, 3.0, 20, abre).is_none_or(|i| i < 3));
         let abajo = angulo((1500.0, 1075.0), c).unwrap();
-        assert!(tarjeta_en(abajo, 3.0, 20).unwrap() > 3);
+        assert!(tarjeta_en(abajo, 3.0, 20, abre).unwrap() > 3);
         // A la derecha del centro no hay nada.
         assert_eq!(angulo((1921.0, 540.0), c), None);
-        assert_eq!(tarjeta_en(a, 3.0, 0), None);
+        assert_eq!(tarjeta_en(a, 3.0, 0, abre), None);
     }
 
     #[test]
@@ -265,8 +302,9 @@ mod pruebas {
         let px = |x: u32, y: u32| salida.as_slice()[(y * 320 + x) as usize];
         // La elegida (2) a la izquierda, sin oscurecer.
         assert_eq!(px(20, 95).r, 140);
-        // El abanico llega hasta el borde derecho.
-        assert_eq!(px(318, 93).a, 255);
+        // El abanico llega hasta el círculo del número, que queda vacío para la interfaz.
+        assert_eq!(px(300, 110).a, 255);
+        assert_eq!(px(318, 90).a, 0);
         // Una cuña de abajo trae la imagen de una siguiente, oscurecida.
         let abajo = px(250, 178);
         assert!(abajo.a == 255 && abajo.r < 200);
