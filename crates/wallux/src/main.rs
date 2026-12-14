@@ -972,7 +972,7 @@ fn comandos(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     Ok(())
 }
 
-/// `wallux rgb [si|no]`: las luces de OpenRGB con el color de cada fondo que se pone (un
+/// `wallux rgb [si|no]`: las luces de `OpenRGB` con el color de cada fondo que se pone (un
 /// comando más de `comandos.toml`).
 fn rgb(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     use nucleo::comandos::{Comandos, OPENRGB};
@@ -1008,9 +1008,8 @@ fn rgb(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     lista.guardar(&ruta)?;
     let _ = cliente::pedir(&rutas.socket(), Peticion::Recargar);
     if quiere {
-        let hay = std::env::var_os("PATH").is_some_and(|p| {
-            std::env::split_paths(&p).any(|d| d.join("openrgb").is_file())
-        });
+        let hay = std::env::var_os("PATH")
+            .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join("openrgb").is_file()));
         println!(
             "Listo: al poner un fondo, las luces toman su color ({OPENRGB}).{}",
             if hay {

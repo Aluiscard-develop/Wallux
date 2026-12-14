@@ -62,7 +62,7 @@ impl Comandos {
     }
 }
 
-/// El comando de `wallux rgb`: las luces de OpenRGB con el color del fondo.
+/// El comando de `wallux rgb`: las luces de `OpenRGB` con el color del fondo.
 pub const OPENRGB: &str = "openrgb --mode static --color %color%";
 
 /// Si alguna plantilla usa `%color%` (entonces hay que leer los colores de la biblioteca).

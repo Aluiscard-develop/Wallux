@@ -8,6 +8,7 @@
 //    __walluxPropiedades/<id>.json), y applyGeneralProperties con los FPS. Ese archivo se vuelve a
 //    mirar cada 2 s: lo que cambie llega al momento, como en Wallpaper Engine.
 //    Pausa: setPaused, desde Web.qml con __walluxPausa.
+//  - Sistema: livelySystemInformation (Lively) o wallpaperRegisterSystemListener, cada segundo.
 (function () {
     "use strict";
     if (window !== window.top || window.__walluxMedio)
@@ -84,6 +85,53 @@
         xhr.onerror = () => setTimeout(conectarRaton, 5000);
         xhr.send();
     }
+
+    // ----- Datos del sistema (como Lively) -----
+    // Si la página define `livelySystemInformation(texto)` (fondos de Lively) o llama a
+    // `wallpaperRegisterSystemListener(f)` (Wallux), recibe cada segundo un JSON con CPU, gráfica,
+    // memoria, red, temperatura y batería. Sin nadie que escuche no se mide nada.
+    const oyentesSistema = [];
+    let fuenteSistema = null;
+
+    function conectarSistema() {
+        const lively = typeof window.livelySystemInformation === "function";
+        if (fuenteSistema || (!oyentesSistema.length && !lively) || !window.__walluxRuntime)
+            return;
+        const xhr = new XMLHttpRequest();
+        xhr.open("GET", window.__walluxRuntime + "/wallux-audio.json");
+        xhr.onload = () => {
+            let d = null;
+            try { d = JSON.parse(xhr.responseText); } catch (_) { /* aún no está */ }
+            if (!d)
+                return setTimeout(conectarSistema, 5000);
+            fuenteSistema = new EventSource("http://127.0.0.1:" + d.puerto + "/sistema?clave=" + d.clave);
+            fuenteSistema.onmessage = m => {
+                if (typeof window.livelySystemInformation === "function") {
+                    try { window.livelySystemInformation(m.data); } catch (e) { console.error(e); }
+                }
+                let datos = null;
+                try { datos = JSON.parse(m.data); } catch (_) { return; }
+                for (const f of oyentesSistema) {
+                    try { f(datos); } catch (e) { console.error(e); }
+                }
+            };
+            fuenteSistema.onerror = () => {
+                fuenteSistema.close();
+                fuenteSistema = null;
+                setTimeout(conectarSistema, 5000);
+            };
+        };
+        xhr.onerror = () => setTimeout(conectarSistema, 5000);
+        xhr.send();
+    }
+
+    window.wallpaperRegisterSystemListener = function (f) {
+        if (typeof f === "function") {
+            oyentesSistema.push(f);
+            conectarSistema();
+        }
+    };
+    window.addEventListener("load", conectarSistema);
 
     Object.defineProperty(window, "__walluxOrigen", {
         value: function (x, y) {
