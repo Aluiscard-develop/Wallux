@@ -54,6 +54,13 @@ pinta con su propio renderizador (Vulkan) y los gestiona, sin instalar ningún o
   `wallux desinstalar <id>`: los del Workshop se ocultan y se abre su página de Steam para
   desuscribirte; tus proyectos propios van a la papelera; los que trae Wallpaper Engine se
   ocultan (`wallux mostrar <id>` los devuelve).
+- **Más automático**: reglas por hora, día, sol, batería, **programa abierto** (`programa:krita`),
+  **escritorio virtual** (`escritorio:2`, un fondo por escritorio) o **tema claro u oscuro**;
+  **cámara lenta** en vez de pausa; **salvapantallas** (`wallux salvapantallas 5`).
+- **Más tipos y extras**: **shaders** GLSL (`wallux agregar ondas.frag`, estilo Shadertoy), escenas
+  que **responden al clic** y a la **música**, **datos del sistema** para fondos web (compatibles
+  con Lively), `wallux captura`, **colores del fondo en la terminal y Konsole** y **luces RGB**
+  con OpenRGB (`wallux rgb si`).
 - **Reversible**: «Restaurar escritorio» (o `wallux restaurar`) devuelve el fondo y los ajustes
   que había antes de usarlo, fuera cual fuera.
 
