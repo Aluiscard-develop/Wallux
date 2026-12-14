@@ -144,14 +144,45 @@ pub fn relativo([x, y]: [f32; 2], origen: [i32; 2], tam: [u32; 2]) -> Option<[f3
     ((0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v)).then_some([u, v])
 }
 
-/// Nodos de `PipeWire` cuyas escenas deben ir sin sonido.
+/// Nodos de `PipeWire` cuyas escenas deben ir sin sonido, y a qué velocidad va cada una (la del
+/// fondo y la cámara lenta de la pausa automática, `Velocidad(nodo, v)`).
 #[derive(Debug, Default)]
-pub struct Silencios(Mutex<BTreeSet<u32>>);
+pub struct Silencios {
+    nodos: Mutex<BTreeSet<u32>>,
+    velocidades: Mutex<BTreeMap<u32, f32>>,
+}
 
 impl Silencios {
+    /// `1` (o nada) es la normal; se limita a 0–4.
+    pub fn poner_velocidad(&self, nodo: u32, v: f32) {
+        let mut mapa = self
+            .velocidades
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let v = if v.is_finite() {
+            v.clamp(0.0, 4.0)
+        } else {
+            1.0
+        };
+        if (v - 1.0).abs() < f32::EPSILON {
+            mapa.remove(&nodo);
+        } else {
+            mapa.insert(nodo, v);
+        }
+    }
+
+    pub fn velocidad(&self, nodo: u32) -> f32 {
+        self.velocidades
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&nodo)
+            .copied()
+            .unwrap_or(1.0)
+    }
+
     pub fn poner(&self, nodo: u32, si: bool) {
         let mut nodos = self
-            .0
+            .nodos
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if si {
@@ -162,7 +193,7 @@ impl Silencios {
     }
 
     pub fn tiene(&self, nodo: u32) -> bool {
-        self.0
+        self.nodos
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .contains(&nodo)
@@ -261,6 +292,12 @@ impl Servicio {
     fn silencio(&self, nodo: u32, si: bool) {
         self.1.poner(nodo, si);
     }
+
+    /// Velocidad de la escena de ese nodo (1 = normal; 0,25 = cámara lenta).
+    fn velocidad(&self, nodo: u32, v: f64) {
+        #[allow(clippy::cast_possible_truncation)] // se limita a 0–4
+        self.1.poner_velocidad(nodo, v as f32);
+    }
 }
 
 /// Publica el servicio en el bus de sesión. Mientras viva la conexión, atiende llamadas.
@@ -343,5 +380,12 @@ mod pruebas {
         assert!(s.tiene(42) && !s.tiene(7));
         s.poner(42, false);
         assert!(!s.tiene(42));
+        assert!((s.velocidad(42) - 1.0).abs() < 1e-6);
+        s.poner_velocidad(42, 0.25);
+        assert!((s.velocidad(42) - 0.25).abs() < 1e-6);
+        s.poner_velocidad(42, 9.0);
+        assert!((s.velocidad(42) - 4.0).abs() < 1e-6);
+        s.poner_velocidad(42, 1.0);
+        assert!((s.velocidad(42) - 1.0).abs() < 1e-6);
     }
 }

@@ -16,6 +16,9 @@ Kirigami.FormLayout {
     property string cfg_ConJuego: "nada"
     property int cfg_RetardoReanudar: 1000
     property int cfg_DesenfoquePausa: 0
+    property int cfg_Velocidad: 100
+    property string cfg_EnVezDePausa: "pausar"
+    property int cfg_VelocidadLenta: 25
 
     // Mismos nombres que pausa.js.
     readonly property var niveles: [
@@ -108,6 +111,15 @@ Kirigami.FormLayout {
         onValueModified: raiz.cfg_DuracionTransicion = value
     }
 
+    QQC2.SpinBox {
+        Kirigami.FormData.label: "Velocidad de vídeos y escenas (%):"
+        from: 10
+        to: 400
+        stepSize: 10
+        value: raiz.cfg_Velocidad
+        onValueModified: raiz.cfg_Velocidad = value
+    }
+
     Item {
         Kirigami.FormData.isSection: true
         Kirigami.FormData.label: "Pausa automática"
@@ -155,6 +167,25 @@ Kirigami.FormLayout {
         valueRole: "clave"
         currentIndex: raiz.indice(raiz.acciones, raiz.cfg_ConJuego)
         onActivated: raiz.cfg_ConJuego = currentValue
+    }
+
+    QQC2.CheckBox {
+        Kirigami.FormData.label: "En vez de pausar:"
+        text: "Cámara lenta (vídeos y escenas)"
+        checked: raiz.cfg_EnVezDePausa === "lento"
+        onToggled: raiz.cfg_EnVezDePausa = checked ? "lento" : "pausar"
+        QQC2.ToolTip.text: "Con una ventana encima, batería o GameMode el fondo sigue moviéndose despacio. A pantalla completa o con la pantalla bloqueada se para igual."
+        QQC2.ToolTip.visible: hovered
+    }
+
+    QQC2.SpinBox {
+        Kirigami.FormData.label: "Velocidad lenta (%):"
+        from: 5
+        to: 90
+        stepSize: 5
+        value: raiz.cfg_VelocidadLenta
+        enabled: raiz.cfg_EnVezDePausa === "lento"
+        onValueModified: raiz.cfg_VelocidadLenta = value
     }
 
     QQC2.SpinBox {

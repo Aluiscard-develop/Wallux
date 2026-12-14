@@ -11,6 +11,8 @@ Item {
     onQuietoChanged: quieto ? reproductor.pause() : reproductor.play()
     // Sigue moviéndose, pero callado (pausa automática con «silenciar»).
     property bool silenciado: false
+    // 1 = normal; menos en cámara lenta (main.qml).
+    property real velocidad: 1
     // Extendido por todas las pantallas no hay bandas: cada una pinta su trozo del mismo vídeo.
     readonly property bool extendido: configuracion ? configuracion.SpanScreens === true : false
     readonly property int modo: {
@@ -26,6 +28,8 @@ Item {
         source: raiz.archivo
         loops: MediaPlayer.Infinite
         videoOutput: salida
+        // Con velocidad 0 se queda en el cuadro: es una pausa.
+        playbackRate: Math.max(0.01, raiz.velocidad)
         audioOutput: AudioOutput {
             muted: raiz.silenciado || (raiz.configuracion ? raiz.configuracion.MuteAudio : true)
             volume: raiz.configuracion ? raiz.configuracion.Volume / 100 : 1
@@ -44,7 +48,8 @@ Item {
 
     // Extendido, cada pantalla tiene su reproductor: se guían por el reloj para ir a la par.
     function casar(margen) {
-        if (!extendido || !reproductor.seekable || reproductor.duration <= 0)
+        // A otra velocidad el reloj ya no sirve de guía.
+        if (!extendido || !reproductor.seekable || reproductor.duration <= 0 || raiz.velocidad !== 1)
             return;
         const toca = Date.now() % reproductor.duration;
         if (Math.abs(toca - reproductor.position) > margen)

@@ -11,6 +11,20 @@ Item {
     id: raiz
     // En pausa o tapada no se cuenta nada.
     property bool quieto: false
+    // Nodo de PipeWire de la escena y su velocidad (Velocidad en wallux-render).
+    property int nodo: 0
+    property real velocidad: 1
+    onVelocidadChanged: avisarVelocidad()
+    onNodoChanged: avisarVelocidad()
+    function avisarVelocidad() {
+        if (nodo <= 0)
+            return;
+        DBus.SessionBus.asyncCall({
+            service: "com.github.aluiscard.WalluxRender", path: "/",
+            iface: "com.github.aluiscard.WalluxRender", member: "Velocidad",
+            arguments: [new DBus.uint32(nodo), new DBus.double(velocidad)]
+        }, () => {}, () => {});
+    }
 
     function llamar(metodo, a, b) {
         DBus.SessionBus.asyncCall({

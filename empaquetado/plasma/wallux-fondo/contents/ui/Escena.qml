@@ -10,6 +10,8 @@ Item {
     property string archivo
     property var configuracion
     property bool quieto: false
+    // 1 = normal; menos en cámara lenta (main.qml). La aplica wallux-render (Avisos.qml).
+    property real velocidad: 1
 
     // La escena nueva ya llega (para la transición de main.qml).
     signal listo()
@@ -46,7 +48,11 @@ Item {
     Loader {
         source: "Avisos.qml"
         active: raiz.nodo > 0
-        onLoaded: item.quieto = Qt.binding(() => raiz.quieto)
+        onLoaded: {
+            item.quieto = Qt.binding(() => raiz.quieto);
+            item.nodo = Qt.binding(() => raiz.nodo);
+            item.velocidad = Qt.binding(() => raiz.velocidad);
+        }
         onStatusChanged: if (status === Loader.Error)
             console.warn("wallux: la escena no recibirá clics ni la música (falta el módulo D-Bus de Plasma)")
     }
