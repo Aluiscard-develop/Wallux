@@ -37,9 +37,12 @@ Biblioteca:
   wallux desinstalar <id> [--si]           Workshop: lo oculta y abre Steam para desuscribirte;
                                              proyecto propio: a la papelera (pide --si)
   wallux mostrar <id>                      vuelve a mostrar un fondo oculto
-  wallux agregar <ruta> [--titulo T] [--etiqueta E]...
+  wallux agregar <ruta> [--titulo T] [--etiqueta E]... [--sin-optimizar]
                                            copia a Wallux una imagen, un vídeo, una carpeta web
                                              (con index.html) o un proyecto (con project.json)
+  wallux optimizar [si|no] [--lado N] [--calidad N]
+                                           cómo se reducen las imágenes al agregarlas
+                                             (por defecto: sí, 3840 px, calidad 90)
   wallux workshop                          abre el Workshop de Wallpaper Engine en Steam
 
 Playlists (necesitan el rotador en marcha):
@@ -57,8 +60,33 @@ Playlists propias:
   wallux propia renombrar <nombre> <nuevo>
   wallux propia anadir <nombre> <id>...
   wallux propia quitar <nombre> <id>
+  wallux propia filtrar <nombre> «filtro»  se llena sola con los fondos que pasan el filtro
+                 (lo mismo que la búsqueda del selector: «color:azul forma:ancha -anime»);
+                 --quitar la vuelve manual
   wallux propia ajustar <nombre> [--intervalo MIN] [--orden aleatorio|secuencial]
                  [--pantalla N|todas|extendida]  dónde sale si no se dice otra cosa
+
+Comandos al poner un fondo (por ejemplo, sacar sus colores):
+  wallux comandos                          los que hay, numerados
+  wallux comandos anadir «comando»         marcadores: %ruta% %imagen% %carpeta% %id%
+                                           %nombre% %tipo% %pantalla% (ya van entre comillas)
+  wallux comandos quitar <n>
+
+Pantallas fijadas:
+  wallux fijar <pantalla>                  lo que va a todas las pantallas no la cambia
+  wallux soltar <pantalla>                 la vuelve a incluir
+
+Reglas (el rotador las mira cada minuto y actúa al empezar a cumplirse una):
+  wallux reglas                            las reglas, cuál manda ahora y el sol de hoy
+  wallux reglas crear <nombre> --cuando «condición» --hacer «acción» [--pantalla N]
+                 condición: hora:20-6  dia:lun-vie  fecha:12-01..12-31  sol:noche
+                            bateria:<20  enchufado:no  pantallas:>=2  (espacio = y, a|b = o,
+                            -x = no; repetir --cuando = cualquiera de ellas)
+                 acción: playlist:<nombre>  fondo:<id>  azar  detener  pausar  reanudar
+                 (ahorro con batería: --cuando enchufado:no --hacer pausar, y otra
+                  --cuando enchufado:si --hacer reanudar)
+  wallux reglas borrar|activar|desactivar <nombre>
+  wallux reglas lugar <latitud> <longitud> para sol:… (--quitar lo borra)
 
 Selector:
   wallux atajo                             muestra el atajo que abre el selector
@@ -247,14 +275,9 @@ fn ejecutar() -> Resultado<()> {
         "motor" => motor(&rutas, &mut args),
         "propiedades" => propiedades(&rutas, &mut args),
         "desinstalar" => desinstalar(&rutas, &mut args),
-        "mostrar" => {
-            let id = texto(&mut args)?;
-            wallux::desinstalar::mostrar(&rutas, &id)?;
-            let _ = cliente::pedir(&rutas.socket(), Peticion::Recargar);
-            println!("El fondo {id} vuelve a verse.");
-            Ok(())
-        }
+        "mostrar" => mostrar(&rutas, &mut args),
         "agregar" => agregar(&rutas, &mut args),
+        "optimizar" => optimizar(&rutas, &mut args),
         "workshop" => sin_argumentos(&mut args, || {
             use wallux::desinstalar::Sistema;
             wallux::desinstalar::SistemaReal.abrir(wallux::desinstalar::WORKSHOP)?;
@@ -287,6 +310,9 @@ fn ejecutar() -> Resultado<()> {
         "intervalo" => intervalo(&rutas, &mut args),
         "atajo" => atajo(&mut args),
         "propia" => propia(&rutas, &mut args),
+        accion @ ("fijar" | "soltar") => fijar(&rutas, &mut args, accion == "fijar"),
+        "reglas" => wallux::reglas_cli::ejecutar(&rutas, &mut args),
+        "comandos" => comandos(&rutas, &mut args),
         "rotador" => sin_argumentos(&mut args, || {
             let escucha = rotador::abrir_socket(&rutas.socket())?;
             eprintln!("wallux rotador escuchando en {}", rutas.socket().display());
@@ -463,6 +489,9 @@ fn playlists(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
                 ""
             }
         );
+        if let Some(filtro) = &p.filtro {
+            println!("    filtro: {filtro}");
+        }
         if detalle {
             for f in hay {
                 println!("    {:<12} {:<6} {}", f.id, f.tipo.nombre(), f.titulo);
@@ -820,15 +849,87 @@ fn intervalo(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     Ok(())
 }
 
+/// Vuelve a mostrar un fondo escondido con «desinstalar --ocultar».
+fn mostrar(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
+    let id = texto(args)?;
+    wallux::desinstalar::mostrar(rutas, &id)?;
+    let _ = cliente::pedir(&rutas.socket(), Peticion::Recargar);
+    println!("El fondo {id} vuelve a verse.");
+    Ok(())
+}
+
+fn fijar(rutas: &Rutas, args: &mut lexopt::Parser, fijar: bool) -> Resultado<()> {
+    let pantalla = pantalla(args.value().map_err(error_args)?)?;
+    sin_argumentos(args, || {
+        pedir_o_local(rutas, Peticion::Fijar { pantalla, fijar })?;
+        if fijar {
+            println!(
+                "Pantalla {pantalla} fijada: lo que va a todas las pantallas (playlists, reglas, \
+                 «poner» sin --pantalla) ya no la cambia."
+            );
+        } else {
+            println!("Pantalla {pantalla} suelta.");
+        }
+        Ok(())
+    })
+}
+
+fn comandos(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
+    use nucleo::comandos::Comandos;
+    let mut valores: Vec<String> = Vec::new();
+    while let Some(arg) = args.next().map_err(error_args)? {
+        match arg {
+            Value(v) => valores.push(v.string().map_err(error_args)?),
+            otro => return Err(error_args(otro.unexpected())),
+        }
+    }
+    let ruta = rutas.comandos();
+    let mut lista = Comandos::leer(&ruta)?;
+    let hecho = match valores.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        [] => {
+            if lista.al_poner.is_empty() {
+                println!(
+                    "No hay comandos. Añade uno con: wallux comandos anadir \"wal -i %imagen%\""
+                );
+            }
+            for (i, c) in lista.al_poner.iter().enumerate() {
+                println!("{}  {c}", i + 1);
+            }
+            return Ok(());
+        }
+        ["anadir" | "añadir", comando] => {
+            lista.anadir(comando)?;
+            format!("Comando {} añadido.", lista.al_poner.len())
+        }
+        ["quitar", n] => {
+            let n = n
+                .parse()
+                .map_err(|_| Error::usuario("quitar espera el número del comando"))?;
+            format!("Quitado: {}", lista.quitar(n)?)
+        }
+        _ => {
+            return Err(Error::usuario(
+                "uso: wallux comandos [anadir «comando» | quitar <n>] (mira: wallux --ayuda)",
+            ));
+        }
+    };
+    lista.guardar(&ruta)?;
+    let _ = cliente::pedir(&rutas.socket(), Peticion::Recargar);
+    println!("{hecho}");
+    Ok(())
+}
+
 fn propia(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     let accion = texto(args)?;
     let mut valores: Vec<String> = Vec::new();
     let mut intervalo = None;
     let mut orden = None;
     let mut donde = None;
+    let mut quitar_filtro = false;
     while let Some(arg) = args.next().map_err(error_args)? {
         match arg {
             Long("pantalla") => donde = Some(texto(args)?),
+            Long("quitar") => quitar_filtro = true,
             Long("intervalo") => intervalo = Some(minutos(&texto(args)?)?),
             Long("orden") => orden = Some(orden_de(&texto(args)?)?),
             Value(v) => valores.push(v.string().map_err(error_args)?),
@@ -862,6 +963,22 @@ fn propia(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
             let n = propias.anadir(&nombre, ids)?;
             format!("{n} fondos añadidos a «{nombre}».")
         }
+        ("filtrar", []) if quitar_filtro => {
+            propias.filtrar(&nombre, None)?;
+            format!("«{nombre}» vuelve a ser manual (con los fondos que tenía guardados).")
+        }
+        ("filtrar", [filtro]) => {
+            propias.filtrar(&nombre, Some(filtro))?;
+            // Se cuenta con la playlist ya filtrada (aún no está guardada).
+            let mut lista = nucleo::propias::todas(&[], &propias);
+            let biblioteca = nucleo::desinstalar::biblioteca_visible(rutas);
+            wallux::servicio::resolver_filtros(&mut lista, &biblioteca, rutas);
+            let n = lista
+                .iter()
+                .find(|p| p.nombre == nombre)
+                .map_or(0, |p| p.ids.len());
+            format!("«{nombre}» ahora es filtrada: «{filtro}» ({n} fondos hoy).")
+        }
         ("quitar", [id]) => {
             propias.quitar(&nombre, id)?;
             format!("Fondo {id} quitado de «{nombre}».")
@@ -889,7 +1006,7 @@ fn propia(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
         }
         _ => {
             return Err(Error::usuario(
-                "uso: wallux propia crear|borrar|renombrar|anadir|quitar|ajustar … (mira: wallux --ayuda)",
+                "uso: wallux propia crear|borrar|renombrar|anadir|quitar|filtrar|ajustar … (mira: wallux --ayuda)",
             ));
         }
     };
@@ -935,6 +1052,9 @@ fn pantallas(rutas: &Rutas, json: bool) -> Resultado<()> {
         imprimir_json(&wallux::json::pantallas(lista));
         return Ok(());
     }
+    let fijadas = nucleo::estado::Estado::cargar(&rutas.archivo_estado())
+        .0
+        .fijadas;
     for e in escritorios {
         let tamano = e.tamano.map_or_else(String::new, |(an, al)| {
             let forma = if al > an { "vertical" } else { "horizontal" };
@@ -959,8 +1079,13 @@ fn pantallas(rutas: &Rutas, json: bool) -> Resultado<()> {
         };
         let extender = if a.extender { " · extendido" } else { "" };
         let pausa = if a.pausa { " · en pausa" } else { "" };
+        let fijada = if fijadas.contains(&e.pantalla) {
+            " · fijada"
+        } else {
+            ""
+        };
         println!(
-            "Pantalla {}  {tamano}  {} · {} FPS · {audio}{extender}{pausa}\n  {fondo}",
+            "Pantalla {}  {tamano}  {} · {} FPS · {audio}{extender}{pausa}{fijada}\n  {fondo}",
             e.pantalla,
             a.encaje.nombre(),
             a.fps
@@ -1222,25 +1347,62 @@ fn desinstalar(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     Ok(())
 }
 
+fn optimizar(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
+    let ruta = rutas.agregar();
+    let mut ajustes = nucleo::agregar::Optimizar::leer(&ruta)?;
+    let mut cambio = false;
+    while let Some(arg) = args.next().map_err(error_args)? {
+        cambio = true;
+        match arg {
+            Value(v) if v == "si" || v == "sí" => ajustes.activo = true,
+            Value(v) if v == "no" => ajustes.activo = false,
+            Long("lado") => ajustes.lado_maximo = numero(&texto(args)?)?.max(320),
+            Long("calidad") => {
+                ajustes.calidad = u8::try_from(numero(&texto(args)?)?.clamp(1, 100)).unwrap_or(90);
+            }
+            otro => return Err(error_args(otro.unexpected())),
+        }
+    }
+    if cambio {
+        ajustes.guardar(&ruta)?;
+    }
+    if ajustes.activo {
+        println!(
+            "Las imágenes nuevas se reducen a {} px de lado y se guardan en JPEG con calidad {} \
+             (PNG si tienen transparencia).",
+            ajustes.lado_maximo, ajustes.calidad
+        );
+    } else {
+        println!("Las imágenes nuevas se copian tal cual.");
+    }
+    Ok(())
+}
+
 fn agregar(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     let mut ruta = None;
     let mut titulo = None;
     let mut etiquetas = Vec::new();
+    let mut optimizar = true;
     while let Some(arg) = args.next().map_err(error_args)? {
         match arg {
             Long("titulo" | "título") => titulo = Some(texto(args)?),
+            Long("sin-optimizar") => optimizar = false,
             Long("etiqueta") => etiquetas.push(texto(args)?),
             Value(v) if ruta.is_none() => ruta = Some(std::path::PathBuf::from(v)),
             otro => return Err(error_args(otro.unexpected())),
         }
     }
     let ruta = ruta.ok_or_else(|| Error::usuario("falta la ruta del fondo que quieres agregar"))?;
-    let fondo = nucleo::agregar::agregar(
-        &ruta,
-        &rutas.fondos_agregados(),
-        titulo.as_deref(),
-        &etiquetas,
-    )?;
+    let fondo = if optimizar {
+        wallux::optimizar::agregar(rutas, &ruta, titulo.as_deref(), &etiquetas)?
+    } else {
+        nucleo::agregar::agregar(
+            &ruta,
+            &rutas.fondos_agregados(),
+            titulo.as_deref(),
+            &etiquetas,
+        )?
+    };
     let _ = cliente::pedir(&rutas.socket(), Peticion::Recargar);
     println!(
         "Agregado «{}» ({}) con id {}. Ponlo con: wallux poner {}",

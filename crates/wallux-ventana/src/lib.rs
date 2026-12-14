@@ -3,11 +3,17 @@
 
 mod abanico;
 mod ajustes;
-mod color;
+mod escritorio;
+mod estudio;
 pub mod idioma;
+mod medidas;
 mod miniaturas;
+mod pasar;
+mod perfiles;
+mod reglas;
 mod selector;
 pub mod tema;
+mod vigilar;
 mod vivo;
 
 pub use selector::{OpcionesSelector, montar_selector};
@@ -40,7 +46,10 @@ use crate::idioma::{tr, trf};
 mod interfaz {
     slint::include_modules!();
 }
-pub use interfaz::{Carta, ItemPantalla, ItemPlaylist, ItemPropiedad, Selector, Tarjeta, Ventana};
+pub use interfaz::{
+    Carta, Etiqueta, ItemPantalla, ItemPerfil, ItemPlaylist, ItemPropiedad, ItemRegla, Selector,
+    Tarjeta, Ventana,
+};
 
 /// Si la ventana se abrió con un renderizador que deja ver lo de detrás. El de software (el de
 /// siempre, el que menos memoria usa) pinta en un búfer sin alfa en Wayland, así que con él la
@@ -81,6 +90,8 @@ pub struct Opciones {
     pub atajos: Rc<dyn GlobalAccel>,
     /// Pantalla de bloqueo (las pruebas pasan un doble).
     pub bloqueo: Bloqueos,
+    /// Esquema de color de Plasma, para los colores del «Estudio» (las pruebas pasan un doble).
+    pub colores: Rc<dyn kde::colores::Colores>,
 }
 
 /// Secciones de la ventana fuera de la rejilla de fondos.
@@ -109,6 +120,9 @@ struct App {
     seccion: Seccion,
     /// Fondo cuyos ajustes están abiertos (sección «Ajustes»).
     ajustes_de: Option<String>,
+    /// Fondo abierto en el «Estudio» (efectos y colores).
+    estudio: Option<estudio::EnEstudio>,
+    colores: Rc<dyn kde::colores::Colores>,
     /// Vistas previas a tamaño medio para la sección «Pantallas».
     previas: HashMap<String, Image>,
     pantalla: Option<i32>,
@@ -178,6 +192,7 @@ impl App {
         sistema: Rc<dyn Sistema>,
         atajos: Rc<dyn GlobalAccel>,
         bloqueo: Bloqueos,
+        colores: Rc<dyn kde::colores::Colores>,
     ) -> Self {
         let mut app = Self {
             generar_miniaturas: false,
@@ -191,6 +206,8 @@ impl App {
             vista: None,
             seccion: Seccion::Fondos,
             ajustes_de: None,
+            estudio: None,
+            colores,
             previas: HashMap::new(),
             pantalla: None,
             miniaturas: HashMap::new(),
@@ -231,6 +248,12 @@ impl App {
             .and_then(|i| self.playlists.get(i))
             .map(|p| (p.nombre.clone(), p.origen));
         self.playlists = propias::todas(&de_we, &mias);
+        if self.playlists.iter().any(|p| p.filtro.is_some()) {
+            let cache = nucleo::metadatos::Cache::leer(&self.rutas.cache_metadatos());
+            propias::resolver_filtros(&mut self.playlists, &self.biblioteca, |f| {
+                Some(cache.o_leer(f))
+            });
+        }
         self.vista = anterior.and_then(|(n, o)| {
             self.playlists
                 .iter()
@@ -306,15 +329,22 @@ impl App {
         ui.set_propias(ModelRc::new(VecModel::from(propias)));
 
         let vista = self.vista.and_then(|i| self.playlists.get(i));
-        ui.set_vista(if self.ajustes_de.is_some() {
+        let numero = if self.ajustes_de.is_some() {
             -3
+        } else if self.estudio.is_some() {
+            -6
         } else if self.seccion == Seccion::Pantallas {
             -2
         } else if self.seccion == Seccion::Preferencias {
             -4
         } else {
             vista.map_or(-1, |_| i32::try_from(self.vista.unwrap_or(0)).unwrap_or(-1))
-        });
+        };
+        if numero != ui.get_vista() {
+            // Las tarjetas que se van no avisan de que el ratón salió.
+            pasar::parar(ui);
+        }
+        ui.set_vista(numero);
         if let Some(p) = vista {
             ui.set_vista_titulo(p.nombre.as_str().into());
             let origen = match (p.origen, p.ajustada) {
@@ -336,6 +366,7 @@ impl App {
                 .into(),
             );
             ui.set_vista_propia(p.origen == Origen::Propia);
+            ui.set_vista_filtro(p.filtro.clone().unwrap_or_default().into());
             ui.set_vista_ajustada(p.ajustada);
             ui.set_vista_sonando(self.estado.suena(&p.nombre, p.origen));
             ui.set_vista_intervalo(i32::try_from(p.ajustes.intervalo_min).unwrap_or(30));
@@ -425,6 +456,7 @@ impl App {
                 | Peticion::Restaurar
                 | Peticion::Ajustar { .. }
                 | Peticion::Motor { .. }
+                | Peticion::Fijar { .. }
         ) {
             return Err(Error::usuario(tr(
                 "el rotador no está en marcha: pulsa «Iniciar rotador»",
@@ -557,6 +589,37 @@ fn cargar_miniaturas(ui: &Ventana, pendientes: Vec<(String, PathBuf)>, cache: Pa
         });
 }
 
+/// La biblioteca cambió en disco: se relee, se repinta y se generan las miniaturas nuevas.
+fn biblioteca_cambiada(ui: &Ventana) {
+    let pendientes = con_app(|app| {
+        app.recargar_biblioteca();
+        let mut etiquetas: Vec<SharedString> = vec![tr("Todas las etiquetas").into()];
+        etiquetas.extend(
+            app.biblioteca
+                .etiquetas()
+                .into_iter()
+                .map(|(e, n)| SharedString::from(format!("{e} ({n})"))),
+        );
+        ui.set_etiquetas(ModelRc::new(VecModel::from(etiquetas)));
+        app.pintar(ui);
+        if !app.generar_miniaturas {
+            return Vec::new();
+        }
+        app.biblioteca
+            .fondos()
+            .iter()
+            .filter(|f| !app.miniaturas.contains_key(&f.id))
+            .filter_map(|f| f.vista_previa.clone().map(|p| (f.id.clone(), p)))
+            .collect::<Vec<_>>()
+    });
+    if let Some(pendientes) = pendientes.filter(|p| !p.is_empty()) {
+        let cache = con_app(|app| app.rutas.miniaturas());
+        if let Some(cache) = cache {
+            cargar_miniaturas(ui, pendientes, cache);
+        }
+    }
+}
+
 fn iniciar_rotador() -> Resultado<String> {
     let systemd = std::process::Command::new("systemctl")
         .args(["--user", "start", "wallux.service"])
@@ -649,6 +712,7 @@ impl App {
                 fps: i32::try_from(a.fps).unwrap_or(15),
                 silencio: a.silencio,
                 volumen: i32::try_from(a.volumen).unwrap_or(100),
+                fijada: self.estado.fijadas.contains(&e.pantalla),
             });
         }
         ui.set_extendido(
@@ -709,7 +773,150 @@ fn conectar_bloqueo(ui: &Ventana) {
     });
 }
 
+/// «Estudio» de un fondo: efectos de imagen y colores del tema.
+fn conectar_estudio(ui: &Ventana) {
+    let c = con_ui(ui);
+    ui.on_abrir_estudio(move |id| {
+        c(&|ui, app| {
+            let r = app
+                .biblioteca
+                .por_id(&id)
+                .cloned()
+                .ok_or_else(|| Error::usuario(tr("elige antes un fondo")))
+                .and_then(|f| estudio::EnEstudio::abrir(&app.rutas, &f));
+            match r {
+                Ok(e) => {
+                    e.pintar(ui);
+                    app.estudio = Some(e);
+                    ui.set_mensaje("".into());
+                    app.pintar(ui);
+                }
+                Err(e) => mostrar(ui, Err(e)),
+            }
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_cerrar_estudio(move || {
+        c(&|ui, app| {
+            if let Some(e) = &app.estudio {
+                let _ = e.guardar_receta(&app.rutas);
+            }
+            app.estudio = None;
+            ui.set_mensaje("".into());
+            app.pintar(ui);
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_estudio_anadir(move |i| {
+        c(&|ui, app| {
+            if let Some(e) = &mut app.estudio {
+                e.anadir(i);
+                e.pintar(ui);
+            }
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_estudio_editar(move |i, valor, mover, quitar| {
+        c(&|ui, app| {
+            if let Some(e) = &mut app.estudio {
+                e.editar(i, valor, mover, quitar);
+                e.pintar(ui);
+            }
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_estudio_color(move || {
+        c(&|ui, app| {
+            if let Some(e) = &mut app.estudio {
+                e.ajustar_color(
+                    ui.get_estudio_tono(),
+                    ui.get_estudio_saturacion(),
+                    ui.get_estudio_contraste(),
+                    ui.get_estudio_calidez(),
+                    ui.get_estudio_claro(),
+                );
+                e.pintar(ui);
+            }
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_estudio_guardar(move |nombre| {
+        c(&|ui, app| {
+            let Some(e) = &app.estudio else {
+                return;
+            };
+            let r = e.guardar_como_fondo(&app.rutas, &nombre);
+            if r.is_ok() {
+                app.recargar_biblioteca();
+                let _ = cliente::pedir(&app.rutas.socket(), Peticion::Recargar);
+            }
+            mostrar(
+                ui,
+                r.map(|f| trf("Guardado como fondo nuevo: «{}».", &[&f.titulo])),
+            );
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_estudio_aplicar_colores(move || {
+        c(&|ui, app| {
+            let Some(e) = &app.estudio else {
+                return;
+            };
+            let r = e.aplicar_colores(&app.rutas, app.colores.as_ref());
+            mostrar(
+                ui,
+                r.map(|n| trf("Colores puestos en Plasma (esquema {}).", &[&n])),
+            );
+        });
+    });
+}
+
+/// Fijar una pantalla: lo que va a todas no la cambia.
+fn conectar_fijar(ui: &Ventana) {
+    let c = con_ui(ui);
+    ui.on_fijar_pantalla(move |pantalla, fijar| {
+        c(&|ui, app| {
+            let r = app.pedir(Peticion::Fijar { pantalla, fijar });
+            let r = r.and_then(|()| app.pintar_pantallas(ui));
+            mostrar(
+                ui,
+                r.map(|()| {
+                    if fijar {
+                        trf("Pantalla {} fijada.", &[&pantalla])
+                    } else {
+                        trf("Pantalla {} suelta.", &[&pantalla])
+                    }
+                }),
+            );
+        });
+    });
+}
+
+/// Mezclador de Pantallas: solo silencio y volumen.
+fn conectar_mezclador(ui: &Ventana) {
+    let c = con_ui(ui);
+    ui.on_mezclar(move |pantalla, silencio, volumen| {
+        c(&|ui, app| {
+            let cambio = CambioPantalla {
+                silencio: Some(silencio),
+                // -1: el volumen no cambia.
+                volumen: u32::try_from(volumen).ok(),
+                ..CambioPantalla::default()
+            };
+            let r = app.pedir(Peticion::Ajustar {
+                pantalla: (pantalla >= 0).then_some(pantalla),
+                cambio,
+            });
+            let r = r.and_then(|()| app.pintar_pantallas(ui));
+            app.pintar_estado(ui);
+            // Sin mensaje si salió bien: el mezclador ya lo muestra.
+            mostrar(ui, r.map(|()| String::new()));
+        });
+    });
+}
+
 fn conectar_pantallas(ui: &Ventana) {
+    conectar_mezclador(ui);
     conectar_bloqueo(ui);
     let c = con_ui(ui);
     ui.on_abrir_pantallas(move || {
@@ -748,6 +955,7 @@ fn conectar_pantallas(ui: &Ventana) {
     ui.on_cambiar_transparencia(move |valor| {
         c(&|ui, app| mostrar(ui, cambiar_transparencia(ui, &app.rutas, valor)));
     });
+    conectar_perfiles(ui);
     let c = con_ui(ui);
     ui.on_quitar_atajo(move || {
         c(&|ui, app| {
@@ -801,13 +1009,152 @@ fn conectar_pantallas(ui: &Ventana) {
     });
 }
 
+/// Perfiles de biblioteca e insignias (Ajustes).
+fn conectar_perfiles(ui: &Ventana) {
+    let c = con_ui(ui);
+    ui.on_crear_perfil(
+        move |nombre, workshop, propios, incluidos, agregados, etiquetas| {
+            c(&|ui, app| {
+                let carpetas = [workshop, propios, incluidos, agregados];
+                mostrar(
+                    ui,
+                    perfiles::crear(&app.rutas, &nombre, carpetas, &etiquetas),
+                );
+                perfiles::pintar(ui, &app.rutas);
+            });
+        },
+    );
+    let c = con_ui(ui);
+    ui.on_borrar_perfil(move |nombre| {
+        c(&|ui, app| {
+            mostrar(ui, perfiles::borrar(&app.rutas, &nombre));
+            perfiles::pintar(ui, &app.rutas);
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_crear_regla(move |nombre, cuando, hacer| {
+        c(&|ui, app| {
+            mostrar(ui, reglas::crear(&app.rutas, &nombre, &cuando, &hacer));
+            reglas::pintar(ui, &app.rutas);
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_activar_regla(move |nombre, si| {
+        c(&|ui, app| {
+            mostrar(ui, reglas::activar(&app.rutas, &nombre, si));
+            reglas::pintar(ui, &app.rutas);
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_borrar_regla(move |nombre| {
+        c(&|ui, app| {
+            mostrar(ui, reglas::borrar(&app.rutas, &nombre));
+            reglas::pintar(ui, &app.rutas);
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_guardar_lugar(move |texto| {
+        c(&|ui, app| {
+            mostrar(ui, reglas::lugar(&app.rutas, &texto));
+            reglas::pintar(ui, &app.rutas);
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_anadir_comando(move |comando| {
+        c(&|ui, app| {
+            mostrar(ui, reglas::anadir_comando(&app.rutas, &comando));
+            reglas::pintar_comandos(ui, &app.rutas);
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_quitar_comando(move |n| {
+        c(&|ui, app| {
+            let n = usize::try_from(n).unwrap_or(0);
+            mostrar(ui, reglas::quitar_comando(&app.rutas, n));
+            reglas::pintar_comandos(ui, &app.rutas);
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_cambiar_insignias(move |si| {
+        c(&|ui, app| {
+            mostrar(ui, perfiles::insignias(&app.rutas, si));
+            perfiles::pintar(ui, &app.rutas);
+        });
+    });
+}
+
+/// Ajustes del selector y de la biblioteca: disposición, imágenes nuevas y vista al pasar.
+fn conectar_ajustes_selector(ui: &Ventana) {
+    let debil = ui.as_weak();
+    ui.on_buscar_ajuste(move |texto| {
+        if let Some(ui) = debil.upgrade() {
+            perfiles::buscar(&ui, &texto);
+        }
+    });
+    let c = con_ui(ui);
+    ui.on_cambiar_tecla(move |i, texto| {
+        c(&|ui, app| {
+            mostrar(ui, perfiles::cambiar_tecla(&app.rutas, Some((i, &texto))));
+            perfiles::pintar(ui, &app.rutas);
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_teclas_de_fabrica(move || {
+        c(&|ui, app| {
+            mostrar(ui, perfiles::cambiar_tecla(&app.rutas, None));
+            perfiles::pintar(ui, &app.rutas);
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_cambiar_disposicion(move |tamano, altura, abajo, ayuda| {
+        c(&|ui, app| {
+            mostrar(
+                ui,
+                perfiles::disposicion(&app.rutas, tamano, altura, abajo, ayuda),
+            );
+            perfiles::pintar(ui, &app.rutas);
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_cambiar_optimizar(move |activo, lado| {
+        c(&|ui, app| {
+            mostrar(ui, perfiles::optimizar(&app.rutas, activo, lado));
+            perfiles::pintar(ui, &app.rutas);
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_cambiar_previa_al_pasar(move |si| {
+        c(&|ui, app| {
+            if !si {
+                pasar::parar(ui);
+            }
+            mostrar(ui, perfiles::previa_al_pasar(&app.rutas, si));
+            perfiles::pintar(ui, &app.rutas);
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_pasar_por(move |id, dentro| {
+        c(&|ui, app| {
+            // Sin miniaturas (pruebas) tampoco se lanza ffmpeg.
+            let fuente = (dentro && ui.get_previa_al_pasar() && app.generar_miniaturas)
+                .then(|| app.biblioteca.por_id(&id).and_then(vivo::Fuente::de))
+                .flatten();
+            pasar::pasar(ui, &id, dentro, fuente);
+        });
+    });
+}
+
 fn conectar(ui: &Ventana) {
+    conectar_ajustes_selector(ui);
     conectar_filtros(ui);
     conectar_reproduccion(ui);
     conectar_playlists(ui);
+    conectar_filtro_playlist(ui);
     conectar_desinstalar(ui);
     conectar_agregar(ui);
     conectar_pantallas(ui);
+    conectar_fijar(ui);
+    conectar_estudio(ui);
     ajustes::conectar_ajustes(ui);
 }
 
@@ -822,7 +1169,7 @@ fn conectar_agregar(ui: &Ventana) {
                 Ok(None) => return,
                 Err(e) => return mostrar(ui, Err(e)),
             };
-            let r = nucleo::agregar::agregar(&ruta, &app.rutas.fondos_agregados(), None, &[]);
+            let r = wallux::optimizar::agregar(&app.rutas, &ruta, None, &[]);
             let r = r.map(|fondo| {
                 let _ = cliente::pedir(&app.rutas.socket(), Peticion::Recargar);
                 app.recargar_biblioteca();
@@ -1020,6 +1367,31 @@ fn conectar_reproduccion(ui: &Ventana) {
     });
 }
 
+/// Playlist propia filtrada: el filtro se guarda y se llena sola.
+fn conectar_filtro_playlist(ui: &Ventana) {
+    let c = con_ui(ui);
+    ui.on_filtrar_playlist(move |filtro| {
+        c(&|ui, app| {
+            let r = app.vista_propia().and_then(|nombre| {
+                let filtro = filtro.trim().to_owned();
+                app.editar_propias(|p| p.filtrar(&nombre, Some(&filtro)))?;
+                let n = app
+                    .playlists
+                    .iter()
+                    .find(|p| p.origen == Origen::Propia && p.nombre == nombre)
+                    .map_or(0, |p| p.ids.len());
+                Ok(if filtro.is_empty() {
+                    tr("La playlist vuelve a ser manual.").to_owned()
+                } else {
+                    trf("Playlist filtrada: {} fondos.", &[&n])
+                })
+            });
+            app.pintar(ui);
+            mostrar(ui, r);
+        });
+    });
+}
+
 fn conectar_playlists(ui: &Ventana) {
     let con_ui = con_ui(ui);
     let c = con_ui.clone();
@@ -1178,34 +1550,13 @@ fn pintar_apariencia(ui: &Ventana, rutas: &Rutas) {
             .min(nucleo::selector::MAX_TRANSPARENCIA),
     ));
     ui.set_opacidad(opacidad_visible(&apariencia));
+    perfiles::pintar(ui, rutas);
+    reglas::pintar(ui, rutas);
 }
 
-pub fn montar(opciones: Opciones) -> Result<(Ventana, slint::Timer), slint::PlatformError> {
-    let Opciones {
-        rutas,
-        shell,
-        miniaturas: con_miniaturas,
-        sistema,
-        atajos,
-        bloqueo,
-    } = opciones;
-    let ui = Ventana::new()?;
-    idioma::aplicar_a_slint();
-    let mut app = App::nueva(rutas.clone(), shell.clone(), sistema, atajos, bloqueo);
-    app.generar_miniaturas = con_miniaturas;
-    let aviso = app.recargar_playlists();
-    app.consultar();
-    if !app.rotador {
-        let mut servicio = Servicio::nuevo(
-            rutas.clone(),
-            plasma(&rutas, &shell),
-            Box::new(Xorshift::nuevo(1)),
-        );
-        if servicio.leer_fondo_puesto().is_ok() {
-            app.estado = servicio.estado_actual(0);
-        }
-    }
-    app.pantallas = plasma(&rutas, &shell)
+/// Pantallas conocidas y etiquetas de la biblioteca, para los desplegables.
+fn pintar_listas(ui: &Ventana, app: &mut App, rutas: &Rutas, shell: &Fabrica) {
+    app.pantallas = plasma(rutas, shell)
         .escritorios()
         .map(|lista| {
             lista
@@ -1230,8 +1581,45 @@ pub fn montar(opciones: Opciones) -> Result<(Ventana, slint::Timer), slint::Plat
             .map(|(e, n)| SharedString::from(format!("{e} ({n})"))),
     );
     ui.set_etiquetas(ModelRc::new(VecModel::from(etiquetas)));
+}
+
+pub fn montar(opciones: Opciones) -> Result<(Ventana, slint::Timer), slint::PlatformError> {
+    let Opciones {
+        rutas,
+        shell,
+        miniaturas: con_miniaturas,
+        sistema,
+        atajos,
+        bloqueo,
+        colores,
+    } = opciones;
+    let ui = Ventana::new()?;
+    idioma::aplicar_a_slint();
+    let mut app = App::nueva(
+        rutas.clone(),
+        shell.clone(),
+        sistema,
+        atajos,
+        bloqueo,
+        colores,
+    );
+    app.generar_miniaturas = con_miniaturas;
+    let aviso = app.recargar_playlists();
+    app.consultar();
+    if !app.rotador {
+        let mut servicio = Servicio::nuevo(
+            rutas.clone(),
+            plasma(&rutas, &shell),
+            Box::new(Xorshift::nuevo(1)),
+        );
+        if servicio.leer_fondo_puesto().is_ok() {
+            app.estado = servicio.estado_actual(0);
+        }
+    }
+    pintar_listas(&ui, &mut app, &rutas, &shell);
     ui.set_tarjetas(ModelRc::from(app.tarjetas.clone()));
     pintar_apariencia(&ui, &rutas);
+    ui.set_estudio_efectos(estudio::nombres());
     app.pintar(&ui);
     if let Some(aviso) = aviso {
         mostrar(&ui, Err(Error::usuario(aviso)));
@@ -1253,14 +1641,19 @@ pub fn montar(opciones: Opciones) -> Result<(Ventana, slint::Timer), slint::Plat
         cargar_miniaturas(&ui, pendientes, rutas.miniaturas());
     }
 
-    // Estado del rotador cada 2 s mientras la ventana está abierta (una petición por el socket).
+    // Estado del rotador cada 2 s mientras la ventana está abierta (una petición por el socket),
+    // y de paso si la biblioteca cambió (fondos nuevos o borrados, etiquetas).
     let temporizador = slint::Timer::default();
     let debil = ui.as_weak();
+    let mut vigilante = vigilar::Vigilante::nuevo(&rutas);
     temporizador.start(
         slint::TimerMode::Repeated,
         Duration::from_secs(2),
         move || {
             if let Some(ui) = debil.upgrade() {
+                if vigilante.cambio() {
+                    biblioteca_cambiada(&ui);
+                }
                 con_app(|app| {
                     let antes = que_suena(&app.estado);
                     if app.consultar() {

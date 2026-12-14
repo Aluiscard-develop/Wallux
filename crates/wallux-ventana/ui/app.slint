@@ -1,5 +1,5 @@
 import { Button, LineEdit, ComboBox, SpinBox, ListView, Palette, ScrollView, CheckBox, Switch, Slider } from "std-widgets.slint";
-export { Selector, Carta } from "selector.slint";
+export { Selector, Carta, Etiqueta } from "selector.slint";
 
 export struct Tarjeta {
     id: string,
@@ -22,6 +22,14 @@ export struct ItemPantalla {
     fps: int,
     silencio: bool,
     volumen: int,
+    // Lo que va «a todas las pantallas» no la cambia.
+    fijada: bool,
+}
+
+// Una tecla configurable del selector, para «Ajustes».
+export struct ItemTecla {
+    descripcion: string,
+    tecla: string,
 }
 
 // Un ajuste de un fondo (propiedad de usuario de Wallpaper Engine).
@@ -146,6 +154,7 @@ component FilaPropiedad inherits Rectangle {
 component TarjetaPantalla inherits Rectangle {
     in property <ItemPantalla> datos;
     callback cambiar(int /* encaje */, int /* fps */, bool /* silencio */, int /* volumen */);
+    callback fijar(bool);
     border-radius: 10px;
     background: Palette.alternate-background;
     property <length> alto-maximo: 220px;
@@ -231,8 +240,36 @@ component TarjetaPantalla inherits Rectangle {
                     edited(v) => { root.cambiar(root.datos.encaje, root.datos.fps, root.datos.silencio, v); }
                 }
             }
+            CheckBox {
+                text: @tr("Fijada: no cambia con lo que va a todas las pantallas");
+                checked: root.datos.fijada;
+                toggled => { root.fijar(self.checked); }
+            }
         }
     }
+}
+
+// Un efecto de la pila del Estudio.
+export struct ItemEfecto {
+    nombre: string,
+    valor: int,
+    minimo: int,
+}
+
+// Una regla en Ajustes: su nombre, qué pide y qué hace.
+export struct ItemRegla {
+    nombre: string,
+    resumen: string,
+    activa: bool,
+    // Se cumple ahora y manda.
+    ahora: bool,
+}
+
+// Un perfil de biblioteca en Ajustes: su nombre y qué esconde.
+export struct ItemPerfil {
+    nombre: string,
+    resumen: string,
+    activo: bool,
 }
 
 export struct ItemPlaylist {
@@ -261,6 +298,10 @@ component TarjetaFondo inherits Rectangle {
     // La rejilla tiene el foco del teclado y esta es la tarjeta elegida: se marca con un anillo.
     in property <bool> enfocada;
     in property <bool> se-puede-quitar;
+    // Vista previa animada al dejar el ratón encima (vídeos y GIF).
+    in property <bool> en-vivo;
+    in property <image> vivo;
+    callback pasar(bool);
     callback elegir();
     callback poner();
     callback poner-en-bloqueo();
@@ -286,6 +327,12 @@ component TarjetaFondo inherits Rectangle {
             background: Palette.alternate-background;
             Image {
                 source: root.datos.miniatura;
+                width: parent.width;
+                height: parent.height;
+                image-fit: cover;
+            }
+            if root.en-vivo: Image {
+                source: root.vivo;
                 width: parent.width;
                 height: parent.height;
                 image-fit: cover;
@@ -336,6 +383,7 @@ component TarjetaFondo inherits Rectangle {
             mouse-cursor: pointer;
             clicked => { root.elegir(); }
             double-clicked => { root.poner(); }
+            changed has-hover => { root.pasar(self.has-hover); }
         }
     }
 }
@@ -472,6 +520,8 @@ export component Ventana inherits Window {
     in property <string> vista-titulo: @tr("Biblioteca");
     in property <string> vista-detalle;
     in property <bool> vista-propia;
+    // Filtro de una playlist propia filtrada (vacío: manual).
+    in-out property <string> vista-filtro;
     // Playlist de Wallpaper Engine con intervalo u orden cambiados en Wallux.
     in property <bool> vista-ajustada;
     in property <bool> vista-sonando;
@@ -497,6 +547,47 @@ export component Ventana inherits Window {
     in property <int> transparencia;
     in property <float> opacidad: 1.0;
     callback cambiar-transparencia(int);
+    // Perfiles de biblioteca (los usa el selector con P) e insignias de tipo.
+    in property <[ItemPerfil]> perfiles;
+    in property <bool> insignias: true;
+    // Vista previa animada al pasar el ratón por una tarjeta de la biblioteca.
+    in property <bool> previa-al-pasar: true;
+    in property <string> vivo-id;
+    in property <image> vivo-imagen;
+    callback cambiar-previa-al-pasar(bool);
+    // Optimizar las imágenes al agregarlas: activo y lado máximo (índice en 1920…7680).
+    in property <bool> optimizar-activo: true;
+    in property <int> optimizar-lado: 2;
+    callback cambiar-optimizar(bool, int);
+    // Organizar el selector en pantalla (también con L dentro del selector).
+    in property <int> sel-tamano: 100;
+    in property <int> sel-altura: 45;
+    in property <bool> sel-barra-abajo;
+    in property <bool> sel-ayuda: true;
+    // Buscador de Ajustes: qué grupos se ven (en el orden en que aparecen).
+    in property <[bool]> grupos-ajustes: [true, true, true, true, true, true, true, true];
+    in property <bool> sin-ajustes;
+    callback buscar-ajuste(string);
+    in property <[ItemTecla]> teclas-selector;
+    callback cambiar-tecla(int, string);
+    callback teclas-de-fabrica();
+    callback cambiar-disposicion(int /* tamaño % */, int /* altura % */, bool /* barra abajo */, bool /* ayuda */);
+    callback pasar-por(string /* id */, bool /* dentro */);
+    callback crear-perfil(string /* nombre */, bool, bool, bool, bool /* carpetas */, string /* etiquetas */);
+    callback borrar-perfil(string);
+    callback cambiar-insignias(bool);
+    // Reglas de automatización (las mira el rotador cada minuto).
+    in property <[ItemRegla]> reglas;
+    in property <string> reglas-lugar;
+    in property <string> reglas-estado;
+    callback crear-regla(string /* nombre */, string /* cuando */, string /* hacer */);
+    callback activar-regla(string, bool);
+    callback borrar-regla(string);
+    callback guardar-lugar(string);
+    // Comandos al poner un fondo.
+    in property <[string]> comandos;
+    callback anadir-comando(string);
+    callback quitar-comando(int);
 
     callback buscar(string);
     callback filtrar-tipo(int);
@@ -515,13 +606,17 @@ export component Ventana inherits Window {
     callback iniciar-rotador();
     callback crear-playlist(string);
     callback renombrar-playlist(string);
+    callback filtrar-playlist(string);
     callback borrar-playlist();
     callback ajustar-playlist(int, int);
     callback intervalo-original();
     callback abrir-pantallas();
     callback abrir-preferencias();
+    // Mezclador: volumen y silencio de una pantalla (-1 = todas) sin tocar lo demás.
+    callback mezclar(int /* pantalla */, bool /* silencio */, int /* volumen */);
     callback ajustar-pantalla(int /* pantalla */, int /* encaje */, int /* fps */, bool /* silencio */, int /* volumen */);
     callback extender(bool);
+    callback fijar-pantalla(int, bool);
     // Pantalla de bloqueo: qué tiene, si sigue a la principal y si es de Wallux.
     in property <string> bloqueo-estado;
     in property <bool> bloqueo-igual;
@@ -539,6 +634,24 @@ export component Ventana inherits Window {
     callback cambiar-propiedad(string /* clave */, string /* valor */);
     callback propiedad-original(string /* clave; vacía = todas */);
     callback cerrar-ajustes();
+    // Estudio de un fondo: efectos de imagen y colores del tema.
+    in property <string> estudio-titulo;
+    in property <image> estudio-imagen;
+    in property <[ItemEfecto]> estudio-pila;
+    in property <[string]> estudio-efectos;
+    in property <[color]> estudio-paleta;
+    in-out property <int> estudio-tono;
+    in-out property <int> estudio-saturacion;
+    in-out property <int> estudio-contraste;
+    in-out property <int> estudio-calidez;
+    in-out property <bool> estudio-claro;
+    callback abrir-estudio(string);
+    callback cerrar-estudio();
+    callback estudio-anadir(int);
+    callback estudio-editar(int /* índice */, int /* valor */, int /* mover */, bool /* quitar */);
+    callback estudio-color();
+    callback estudio-guardar(string /* nombre */);
+    callback estudio-aplicar-colores();
 
     property <length> ancho-minimo: 170px;
     property <length> separacion: 10px;
@@ -740,11 +853,66 @@ export component Ventana inherits Window {
                 VerticalLayout {
                     spacing: 10px;
                     alignment: start;
+                    TituloGrupo { text: @tr("Mezclador"); }
+                    for p in root.lista-pantallas: HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: p.titulo;
+                            width: 110px;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            color: Palette.foreground;
+                        }
+                        Button {
+                            width: 40px;
+                            text: p.silencio ? "🔇" : "🔊";
+                            accessible-label: p.silencio ? @tr("Activar el sonido de {}", p.titulo) : @tr("Silenciar {}", p.titulo);
+                            clicked => { root.mezclar(p.pantalla, !p.silencio, p.volumen); }
+                        }
+                        volumen := Slider {
+                            horizontal-stretch: 1;
+                            minimum: 0;
+                            maximum: 100;
+                            step: 5;
+                            enabled: !p.silencio;
+                            value: p.volumen;
+                            accessible-label: @tr("Volumen de {}", p.titulo);
+                            released(v) => { root.mezclar(p.pantalla, p.silencio, Math.round(v)); }
+                        }
+                        Text {
+                            width: 44px;
+                            text: p.silencio ? "—" : Math.round(volumen.value) + " %";
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                            color: Palette.foreground;
+                        }
+                        Text {
+                            text: p.fondo;
+                            width: 180px;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            color: Palette.foreground.transparentize(0.4);
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Button {
+                            text: @tr("Silenciar todas");
+                            clicked => { root.mezclar(-1, true, -1); }
+                        }
+                        Button {
+                            text: @tr("Sonido en todas");
+                            clicked => { root.mezclar(-1, false, -1); }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                    TituloGrupo { text: @tr("Cada pantalla"); }
                     for p in root.lista-pantallas: TarjetaPantalla {
                         datos: p;
                         cambiar(encaje, fps, silencio, volumen) => {
                             root.ajustar-pantalla(p.pantalla, encaje, fps, silencio, volumen);
                         }
+                        fijar(si) => { root.fijar-pantalla(p.pantalla, si); }
                     }
                 }
             }
@@ -773,97 +941,476 @@ export component Ventana inherits Window {
                     padding-right: 14px;
                     alignment: start;
 
-                    TituloGrupo { text: @tr("Selector"); }
                     HorizontalLayout {
                         spacing: 8px;
-                        Text {
-                            text: @tr("Atajo de teclado");
-                            width: root.etiqueta-ajuste;
-                            vertical-alignment: center;
-                            color: Palette.foreground;
+                        buscar-ajuste := LineEdit {
+                            horizontal-stretch: 1;
+                            placeholder-text: @tr("Buscar un ajuste…");
+                            accessible-label: @tr("Buscar un ajuste");
+                            edited(texto) => { root.buscar-ajuste(texto); }
                         }
-                        LineEdit {
-                            width: 220px;
-                            text <=> root.atajo-escrito;
-                            placeholder-text: @tr("Sin atajo (p. ej. Meta+F9)");
-                            accessible-label: @tr("Atajo del selector");
-                            accepted(texto) => { root.cambiar-atajo(texto); }
-                        }
-                        Button {
-                            text: @tr("Guardar");
-                            accessible-label: @tr("Guardar atajo");
-                            enabled: root.atajo-escrito != "" && root.atajo-escrito != root.atajo;
-                            clicked => { root.cambiar-atajo(root.atajo-escrito); }
-                        }
-                        if root.atajo != "": Button {
-                            text: @tr("Quitar");
-                            accessible-label: @tr("Quitar atajo");
-                            clicked => { root.quitar-atajo(); }
-                        }
-                        Rectangle { horizontal-stretch: 1; }
                     }
-                    Apoyo {
-                        text: @tr("Abre el selector de fondos a pantalla completa desde cualquier sitio.");
+                    if root.sin-ajustes: Apoyo {
+                        text: @tr("Ningún ajuste coincide.");
                     }
 
-                    TituloGrupo {
-                        text: @tr("Apariencia");
-                    }
-                    HorizontalLayout {
+                    if root.grupos-ajustes[0]: VerticalLayout {
                         spacing: 8px;
-                        Text {
-                            text: @tr("Transparencia");
-                            width: root.etiqueta-ajuste;
-                            vertical-alignment: center;
-                            color: Palette.foreground;
+                        TituloGrupo { text: @tr("Selector"); }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: @tr("Atajo de teclado");
+                                width: root.etiqueta-ajuste;
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            LineEdit {
+                                width: 220px;
+                                text <=> root.atajo-escrito;
+                                placeholder-text: @tr("Sin atajo (p. ej. Meta+F9)");
+                                accessible-label: @tr("Atajo del selector");
+                                accepted(texto) => { root.cambiar-atajo(texto); }
+                            }
+                            Button {
+                                text: @tr("Guardar");
+                                accessible-label: @tr("Guardar atajo");
+                                enabled: root.atajo-escrito != "" && root.atajo-escrito != root.atajo;
+                                clicked => { root.cambiar-atajo(root.atajo-escrito); }
+                            }
+                            if root.atajo != "": Button {
+                                text: @tr("Quitar");
+                                accessible-label: @tr("Quitar atajo");
+                                clicked => { root.quitar-atajo(); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
                         }
-                        transparencia := Slider {
-                            width: 220px;
-                            minimum: 0;
-                            maximum: 80;
-                            step: 5;
-                            value: root.transparencia;
-                            accessible-label: @tr("Transparencia");
-                            released(valor) => { root.cambiar-transparencia(Math.round(valor)); }
+                        Apoyo {
+                            text: @tr("Abre el selector de fondos a pantalla completa desde cualquier sitio.");
                         }
-                        Text {
-                            text: Math.round(transparencia.value) + " %";
-                            vertical-alignment: center;
-                            color: Palette.foreground;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: @tr("Insignias");
+                                width: root.etiqueta-ajuste;
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            Switch {
+                                text: @tr("Mostrar el tipo (IMG, VID, WE, WEB) en las tarjetas");
+                                checked: root.insignias;
+                                toggled => { root.cambiar-insignias(self.checked); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
                         }
-                        Rectangle { horizontal-stretch: 1; }
-                    }
-                    Apoyo {
-                        text: @tr("La ventana y el selector dejan ver el escritorio.");
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: @tr("Al pasar el ratón");
+                                width: root.etiqueta-ajuste;
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            Switch {
+                                text: @tr("Animar vídeos y GIF de la biblioteca al dejar el ratón encima");
+                                checked: root.previa-al-pasar;
+                                toggled => { root.cambiar-previa-al-pasar(self.checked); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: @tr("Imágenes nuevas");
+                                width: root.etiqueta-ajuste;
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            Switch {
+                                text: @tr("Reducir y comprimir al agregarlas, hasta");
+                                checked: root.optimizar-activo;
+                                toggled => { root.cambiar-optimizar(self.checked, root.optimizar-lado); }
+                            }
+                            ComboBox {
+                                width: 110px;
+                                enabled: root.optimizar-activo;
+                                model: ["1920 px", "2560 px", "3840 px", "5120 px", "7680 px"];
+                                current-index: root.optimizar-lado;
+                                accessible-label: @tr("Lado máximo de las imágenes nuevas");
+                                selected => { root.cambiar-optimizar(root.optimizar-activo, self.current-index); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
                     }
 
-                    TituloGrupo {
-                        text: @tr("Pantalla de bloqueo");
-                    }
-                    HorizontalLayout {
+                    if root.grupos-ajustes[1]: VerticalLayout {
                         spacing: 8px;
-                        Text {
-                            text: @tr("Fondo");
-                            width: root.etiqueta-ajuste;
-                            vertical-alignment: center;
-                            color: Palette.foreground;
+                        TituloGrupo { text: @tr("Selector en pantalla"); }
+                        Apoyo {
+                            text: @tr("También se organiza dentro del selector con la tecla L.");
                         }
-                        Switch {
-                            text: @tr("Igual que la pantalla principal");
-                            checked: root.bloqueo-igual;
-                            toggled => { root.bloqueo-seguir(self.checked); }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: @tr("Tamaño");
+                                width: root.etiqueta-ajuste;
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            sel-tamano := Slider {
+                                width: 220px;
+                                minimum: 60;
+                                maximum: 140;
+                                step: 5;
+                                value: root.sel-tamano;
+                                accessible-label: @tr("Tamaño de las tarjetas del selector");
+                                released(v) => { root.cambiar-disposicion(Math.round(v), root.sel-altura, root.sel-barra-abajo, root.sel-ayuda); }
+                            }
+                            Text {
+                                text: Math.round(sel-tamano.value) + " %";
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            Rectangle { horizontal-stretch: 1; }
                         }
-                        if root.bloqueo-nuestra: Button {
-                            text: @tr("Volver a la de antes");
-                            clicked => { root.quitar-bloqueo(); }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: @tr("Altura");
+                                width: root.etiqueta-ajuste;
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            sel-altura := Slider {
+                                width: 220px;
+                                minimum: 25;
+                                maximum: 65;
+                                step: 1;
+                                value: root.sel-altura;
+                                accessible-label: @tr("Altura de las tarjetas del selector");
+                                released(v) => { root.cambiar-disposicion(root.sel-tamano, Math.round(v), root.sel-barra-abajo, root.sel-ayuda); }
+                            }
+                            Text {
+                                text: Math.round(sel-altura.value) + " %";
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            Rectangle { horizontal-stretch: 1; }
                         }
-                        Rectangle { horizontal-stretch: 1; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Rectangle { width: root.etiqueta-ajuste; }
+                            Switch {
+                                text: @tr("Lista y filtros abajo");
+                                checked: root.sel-barra-abajo;
+                                toggled => { root.cambiar-disposicion(root.sel-tamano, root.sel-altura, self.checked, root.sel-ayuda); }
+                            }
+                            Switch {
+                                text: @tr("Ayuda de teclas");
+                                checked: root.sel-ayuda;
+                                toggled => { root.cambiar-disposicion(root.sel-tamano, root.sel-altura, root.sel-barra-abajo, self.checked); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
                     }
-                    if root.bloqueo-estado != "": Apoyo {
-                        text: root.bloqueo-estado;
+
+                    if root.grupos-ajustes[2]: VerticalLayout {
+                        spacing: 8px;
+                        TituloGrupo { text: @tr("Teclas del selector"); }
+                        Apoyo {
+                            text: @tr("Una tecla de un carácter por acción; con Mayús hace la variante. Flechas, Enter, Esc, Tab y Espacio no cambian.");
+                        }
+                        for t[i] in root.teclas-selector: HorizontalLayout {
+                            spacing: 8px;
+                            LineEdit {
+                                width: 56px;
+                                text: t.tecla;
+                                horizontal-alignment: center;
+                                accessible-label: t.descripcion;
+                                accepted(texto) => { root.cambiar-tecla(i, texto); }
+                            }
+                            Text {
+                                text: t.descripcion;
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+                        HorizontalLayout {
+                            Button {
+                                text: @tr("Teclas de fábrica");
+                                clicked => { root.teclas-de-fabrica(); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
                     }
-                    Apoyo {
-                        text: @tr("Para un fondo concreto: clic derecho en su tarjeta → «Poner en la pantalla de bloqueo». Los vídeos se ven tal cual; escenas y web, con su vista previa.");
+
+                    if root.grupos-ajustes[3]: VerticalLayout {
+                        spacing: 8px;
+                        TituloGrupo { text: @tr("Perfiles de biblioteca"); }
+                        Apoyo {
+                            text: @tr("Un perfil esconde carpetas o etiquetas en el selector (tecla P para cambiar de perfil). No toca playlists ni la rotación.");
+                        }
+                        for p in root.perfiles: HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: (p.activo ? "● " : "") + p.nombre;
+                                width: root.etiqueta-ajuste;
+                                vertical-alignment: center;
+                                font-weight: 600;
+                                color: Palette.foreground;
+                            }
+                            Text {
+                                text: p.resumen;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                                color: Palette.foreground.transparentize(0.3);
+                            }
+                            Button {
+                                text: @tr("Borrar");
+                                accessible-label: @tr("Borrar perfil") + " " + p.nombre;
+                                clicked => { root.borrar-perfil(p.nombre); }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            nombre-perfil := LineEdit {
+                                width: root.etiqueta-ajuste;
+                                placeholder-text: @tr("Nombre del perfil");
+                                accessible-label: @tr("Nombre del perfil");
+                            }
+                            etiquetas-perfil := LineEdit {
+                                horizontal-stretch: 1;
+                                placeholder-text: @tr("Etiquetas que esconde, separadas por comas");
+                                accessible-label: @tr("Etiquetas que esconde el perfil");
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 12px;
+                            Text {
+                                text: @tr("Esconder");
+                                width: root.etiqueta-ajuste;
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            oculta-workshop := CheckBox { text: "Steam Workshop"; }
+                            oculta-propios := CheckBox { text: @tr("Mis proyectos"); }
+                            oculta-incluidos := CheckBox { text: @tr("Incluidos"); }
+                            oculta-agregados := CheckBox { text: @tr("Agregados con Wallux"); }
+                            Button {
+                                text: @tr("Crear perfil");
+                                enabled: nombre-perfil.text != "";
+                                clicked => {
+                                    root.crear-perfil(nombre-perfil.text, oculta-workshop.checked, oculta-propios.checked,
+                                        oculta-incluidos.checked, oculta-agregados.checked, etiquetas-perfil.text);
+                                    nombre-perfil.text = "";
+                                    etiquetas-perfil.text = "";
+                                }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+                    }
+
+                    if root.grupos-ajustes[4]: VerticalLayout {
+                        spacing: 8px;
+                        TituloGrupo { text: @tr("Reglas"); }
+                        Apoyo {
+                            text: @tr("Cuando se cumple una regla, el rotador hace su acción una vez (lo que cambies a mano después se respeta). Condiciones: hora:20-6, dia:lun-vie, fecha:12-24, sol:noche, bateria:<20, enchufado:no, pantallas:>=2; espacio = y, a|b = o, -x = no, «;» = otra opción. Acciones: playlist:Nombre, fondo:id, azar, detener, pausar, reanudar (con enchufado:no → pausar ahorras batería).");
+                        }
+                        for r in root.reglas: HorizontalLayout {
+                            spacing: 8px;
+                            Switch {
+                                checked: r.activa;
+                                accessible-label: @tr("Regla activa") + " " + r.nombre;
+                                toggled => { root.activar-regla(r.nombre, self.checked); }
+                            }
+                            Text {
+                                text: (r.ahora ? "● " : "") + r.nombre;
+                                width: root.etiqueta-ajuste - 50px;
+                                vertical-alignment: center;
+                                font-weight: 600;
+                                overflow: elide;
+                                color: Palette.foreground;
+                            }
+                            Text {
+                                text: r.resumen;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                                color: Palette.foreground.transparentize(0.3);
+                            }
+                            Button {
+                                text: @tr("Borrar");
+                                accessible-label: @tr("Borrar regla") + " " + r.nombre;
+                                clicked => { root.borrar-regla(r.nombre); }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            nombre-regla := LineEdit {
+                                width: root.etiqueta-ajuste;
+                                placeholder-text: @tr("Nombre de la regla");
+                                accessible-label: @tr("Nombre de la regla");
+                            }
+                            cuando-regla := LineEdit {
+                                horizontal-stretch: 2;
+                                placeholder-text: @tr("Cuando: hora:20-6");
+                                accessible-label: @tr("Condición de la regla");
+                            }
+                            hacer-regla := LineEdit {
+                                horizontal-stretch: 1;
+                                placeholder-text: @tr("Hacer: playlist:Noche");
+                                accessible-label: @tr("Acción de la regla");
+                            }
+                            Button {
+                                text: @tr("Crear regla");
+                                enabled: nombre-regla.text != "" && cuando-regla.text != "" && hacer-regla.text != "";
+                                clicked => {
+                                    root.crear-regla(nombre-regla.text, cuando-regla.text, hacer-regla.text);
+                                    nombre-regla.text = "";
+                                    cuando-regla.text = "";
+                                    hacer-regla.text = "";
+                                }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: @tr("Lugar (para sol:)");
+                                width: root.etiqueta-ajuste;
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            lugar := LineEdit {
+                                width: 220px;
+                                text: root.reglas-lugar;
+                                placeholder-text: "9.93, -84.08";
+                                accessible-label: @tr("Latitud y longitud");
+                                accepted(t) => { root.guardar-lugar(t); }
+                            }
+                            Button {
+                                text: @tr("Guardar");
+                                clicked => { root.guardar-lugar(lugar.text); }
+                            }
+                            Text {
+                                text: root.reglas-estado;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                                color: Palette.foreground.transparentize(0.3);
+                            }
+                        }
+                    }
+
+                    if root.grupos-ajustes[5]: VerticalLayout {
+                        spacing: 8px;
+                        TituloGrupo { text: @tr("Comandos al poner un fondo"); }
+                        Apoyo {
+                            text: @tr("Se lanzan con cada fondo nuevo, sin esperar a que terminen. Marcadores: %ruta%, %imagen% (la vista previa), %carpeta%, %id%, %nombre%, %tipo% y %pantalla%; ya van entre comillas.");
+                        }
+                        for c[i] in root.comandos: HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: c;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                                font-family: "monospace";
+                                color: Palette.foreground;
+                            }
+                            Button {
+                                text: @tr("Quitar");
+                                accessible-label: @tr("Quitar comando") + " " + c;
+                                clicked => { root.quitar-comando(i + 1); }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            comando-nuevo := LineEdit {
+                                horizontal-stretch: 1;
+                                placeholder-text: "wal -i %imagen%";
+                                accessible-label: @tr("Comando nuevo");
+                                accepted(t) => {
+                                    root.anadir-comando(t);
+                                    self.text = "";
+                                }
+                            }
+                            Button {
+                                text: @tr("Añadir comando");
+                                enabled: comando-nuevo.text != "";
+                                clicked => {
+                                    root.anadir-comando(comando-nuevo.text);
+                                    comando-nuevo.text = "";
+                                }
+                            }
+                        }
+                    }
+
+                    if root.grupos-ajustes[6]: VerticalLayout {
+                        spacing: 8px;
+                        TituloGrupo {
+                            text: @tr("Apariencia");
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: @tr("Transparencia");
+                                width: root.etiqueta-ajuste;
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            transparencia := Slider {
+                                width: 220px;
+                                minimum: 0;
+                                maximum: 80;
+                                step: 5;
+                                value: root.transparencia;
+                                accessible-label: @tr("Transparencia");
+                                released(valor) => { root.cambiar-transparencia(Math.round(valor)); }
+                            }
+                            Text {
+                                text: Math.round(transparencia.value) + " %";
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+                        Apoyo {
+                            text: @tr("La ventana y el selector dejan ver el escritorio.");
+                        }
+                    }
+
+                    if root.grupos-ajustes[7]: VerticalLayout {
+                        spacing: 8px;
+                        TituloGrupo {
+                            text: @tr("Pantalla de bloqueo");
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: @tr("Fondo");
+                                width: root.etiqueta-ajuste;
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            Switch {
+                                text: @tr("Igual que la pantalla principal");
+                                checked: root.bloqueo-igual;
+                                toggled => { root.bloqueo-seguir(self.checked); }
+                            }
+                            if root.bloqueo-nuestra: Button {
+                                text: @tr("Volver a la de antes");
+                                clicked => { root.quitar-bloqueo(); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+                        if root.bloqueo-estado != "": Apoyo {
+                            text: root.bloqueo-estado;
+                        }
+                        Apoyo {
+                            text: @tr("Para un fondo concreto: clic derecho en su tarjeta → «Poner en la pantalla de bloqueo». Los vídeos se ven tal cual; escenas y web, con su vista previa.");
+                        }
                     }
                 }
             }
@@ -875,6 +1422,193 @@ export component Ventana inherits Window {
         }
 
         // --- Ajustes de un fondo -----------------------------------------------------------
+        if root.vista == -6: VerticalLayout {
+            padding: 16px;
+            spacing: 10px;
+            horizontal-stretch: 1;
+            HorizontalLayout {
+                spacing: 10px;
+                Button {
+                    text: @tr("← Volver");
+                    clicked => { root.cerrar-estudio(); }
+                }
+                Text {
+                    text: @tr("Estudio") + " · " + root.estudio-titulo;
+                    font-size: 20px;
+                    font-weight: 700;
+                    overflow: elide;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    color: Palette.foreground;
+                }
+            }
+            HorizontalLayout {
+                spacing: 16px;
+                vertical-stretch: 1;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 8px;
+                    Rectangle {
+                        vertical-stretch: 1;
+                        background: #000;
+                        border-radius: 6px;
+                        clip: true;
+                        Image {
+                            width: parent.width;
+                            height: parent.height;
+                            source: root.estudio-imagen;
+                            image-fit: contain;
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+                        for c in root.estudio-paleta: Rectangle {
+                            width: 34px;
+                            height: 22px;
+                            border-radius: 4px;
+                            background: c;
+                            border-width: 1px;
+                            border-color: Palette.foreground.transparentize(0.7);
+                        }
+                        Text {
+                            text: @tr("Paleta del tema");
+                            vertical-alignment: center;
+                            color: Palette.foreground.transparentize(0.35);
+                        }
+                    }
+                }
+                ScrollView {
+                    width: 380px;
+                    VerticalLayout {
+                        spacing: 8px;
+                        padding-right: 14px;
+                        alignment: start;
+                        TituloGrupo { text: @tr("Efectos (se aplican en orden)"); }
+                        if root.estudio-pila.length == 0: Apoyo {
+                            text: @tr("Añade efectos y guárdalo como un fondo nuevo: el original no se toca.");
+                        }
+                        for e[i] in root.estudio-pila: HorizontalLayout {
+                            spacing: 4px;
+                            Text {
+                                text: e.nombre;
+                                width: 96px;
+                                vertical-alignment: center;
+                                overflow: elide;
+                                color: Palette.foreground;
+                            }
+                            Slider {
+                                horizontal-stretch: 1;
+                                minimum: e.minimo;
+                                maximum: 100;
+                                value: e.valor;
+                                accessible-label: e.nombre;
+                                changed(v) => { root.estudio-editar(i, Math.round(v), 0, false); }
+                            }
+                            Button {
+                                text: "↑";
+                                enabled: i > 0;
+                                accessible-label: @tr("Subir") + " " + e.nombre;
+                                clicked => { root.estudio-editar(i, e.valor, -1, false); }
+                            }
+                            Button {
+                                text: "↓";
+                                enabled: i < root.estudio-pila.length - 1;
+                                accessible-label: @tr("Bajar") + " " + e.nombre;
+                                clicked => { root.estudio-editar(i, e.valor, 1, false); }
+                            }
+                            Button {
+                                text: "✕";
+                                accessible-label: @tr("Quitar") + " " + e.nombre;
+                                clicked => { root.estudio-editar(i, e.valor, 0, true); }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            efecto-nuevo := ComboBox {
+                                horizontal-stretch: 1;
+                                model: root.estudio-efectos;
+                                accessible-label: @tr("Efecto que añadir");
+                            }
+                            Button {
+                                text: @tr("Añadir");
+                                clicked => { root.estudio-anadir(efecto-nuevo.current-index); }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            nombre-estudio := LineEdit {
+                                horizontal-stretch: 1;
+                                placeholder-text: @tr("Nombre del fondo nuevo");
+                                accessible-label: @tr("Nombre del fondo nuevo");
+                            }
+                            Button {
+                                text: @tr("Guardar como fondo");
+                                primary: true;
+                                enabled: root.estudio-pila.length > 0;
+                                clicked => { root.estudio-guardar(nombre-estudio.text); }
+                            }
+                        }
+
+                        TituloGrupo { text: @tr("Colores del tema"); }
+                        Apoyo {
+                            text: @tr("La paleta de Plasma sacada de este fondo (con sus efectos). Se guarda para este fondo.");
+                        }
+                        for fila in [
+                            { nombre: @tr("Tono"), minimo: -180, maximo: 180, clave: 0 },
+                            { nombre: @tr("Saturación"), minimo: -100, maximo: 100, clave: 1 },
+                            { nombre: @tr("Contraste"), minimo: -100, maximo: 100, clave: 2 },
+                            { nombre: @tr("Calidez"), minimo: -100, maximo: 100, clave: 3 },
+                        ]: HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: fila.nombre;
+                                width: 96px;
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            Slider {
+                                horizontal-stretch: 1;
+                                minimum: fila.minimo;
+                                maximum: fila.maximo;
+                                value: fila.clave == 0 ? root.estudio-tono : fila.clave == 1 ? root.estudio-saturacion
+                                    : fila.clave == 2 ? root.estudio-contraste : root.estudio-calidez;
+                                accessible-label: fila.nombre;
+                                changed(v) => {
+                                    if fila.clave == 0 { root.estudio-tono = Math.round(v); }
+                                    else if fila.clave == 1 { root.estudio-saturacion = Math.round(v); }
+                                    else if fila.clave == 2 { root.estudio-contraste = Math.round(v); }
+                                    else { root.estudio-calidez = Math.round(v); }
+                                    root.estudio-color();
+                                }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            CheckBox {
+                                text: @tr("Tema claro");
+                                checked: root.estudio-claro;
+                                toggled => {
+                                    root.estudio-claro = self.checked;
+                                    root.estudio-color();
+                                }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                            Button {
+                                text: @tr("Aplicar a Plasma");
+                                clicked => { root.estudio-aplicar-colores(); }
+                            }
+                        }
+                    }
+                }
+            }
+            Text {
+                text: root.mensaje;
+                color: root.mensaje-error ? root.rojo : Palette.foreground.transparentize(0.3);
+                overflow: elide;
+            }
+        }
+
         if root.vista == -3: VerticalLayout {
             padding: 16px;
             spacing: 10px;
@@ -1048,6 +1782,27 @@ export component Ventana inherits Window {
                 }
             }
 
+            // Playlist filtrada: se llena sola con los fondos que pasan el filtro.
+            if root.vista-propia && !root.renombrando: HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: @tr("Llenar sola con");
+                    vertical-alignment: center;
+                    color: Palette.foreground;
+                }
+                filtro-lista := LineEdit {
+                    horizontal-stretch: 1;
+                    text <=> root.vista-filtro;
+                    placeholder-text: @tr("color:azul forma:ancha -anime (vacío: la eliges tú)");
+                    accessible-label: @tr("Filtro de la playlist");
+                    accepted(texto) => { root.filtrar-playlist(texto); }
+                }
+                Button {
+                    text: @tr("Aplicar filtro");
+                    clicked => { root.filtrar-playlist(filtro-lista.text); }
+                }
+            }
+
             // Filtros: solo lo que reduce la lista.
             HorizontalLayout {
                 spacing: 8px;
@@ -1169,6 +1924,9 @@ export component Ventana inherits Window {
                             seleccionada: root.seleccion == self.datos.id;
                             enfocada: self.seleccionada && root.con-teclado && foco-rejilla.has-focus;
                             se-puede-quitar: root.vista-propia;
+                            en-vivo: root.vivo-id != "" && root.vivo-id == self.datos.id;
+                            vivo: root.vivo-imagen;
+                            pasar(dentro) => { root.pasar-por(self.datos.id, dentro); }
                             elegir => {
                                 root.seleccion = self.datos.id;
                                 root.indice-foco = self.indice;
@@ -1219,6 +1977,10 @@ export component Ventana inherits Window {
                 if root.seleccion != "" && !root.confirmar-desinstalar: mas := ContextMenuArea {
                     width: boton-mas.preferred-width;
                     Menu {
+                        MenuItem {
+                            title: @tr("Estudio: efectos y colores…");
+                            activated => { root.abrir-estudio(root.seleccion); }
+                        }
                         MenuItem {
                             title: @tr("Poner en la pantalla de bloqueo");
                             activated => { root.poner-en-bloqueo(root.seleccion); }

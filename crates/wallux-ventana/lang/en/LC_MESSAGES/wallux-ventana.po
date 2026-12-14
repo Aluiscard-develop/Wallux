@@ -184,11 +184,11 @@ msgstr "Delete playlist"
 msgid "No hay fondos con estos filtros"
 msgstr "No wallpapers match these filters"
 
-msgid "Escribe título o etiqueta; -palabra excluye   ·   Enter: listo   ·   Esc: borrar"
-msgstr "Type a title or tag; -word excludes   ·   Enter: done   ·   Esc: clear"
+msgid "Título o etiqueta; -palabra excluye; a|b cualquiera; ancho:1920..3840  duracion:<30s  tamano:>=10MiB  color:azul  forma:alto   ·   Enter: listo   ·   Esc: borrar"
+msgstr "Title or tag; -word excludes; a|b either; width:1920..3840  duration:<30s  size:>=10MiB  color:blue  shape:tall   ·   Enter: done   ·   Esc: clear"
 
-msgid "← → ↑ ↓ elegir   ·   Ctrl+↑ ↓ lista   ·   Enter: esta pantalla   ·   Mayús+Enter: todas   ·   Esc: cerrar\n/ buscar   ·   Tab tipo   ·   Alt+← → orden   ·   R azar   ·   F favorito   ·   Mayús+F solo favoritos   ·   Espacio detalles\nM modo   ·   A animación al abrir   ·   Mayús+A animación al poner   ·   T colores (Mayús+T: claros)"
-msgstr "← → ↑ ↓ choose   ·   Ctrl+↑ ↓ list   ·   Enter: this screen   ·   Shift+Enter: all   ·   Esc: close\n/ search   ·   Tab type   ·   Alt+← → sort   ·   R random   ·   F favorite   ·   Shift+F favorites only   ·   Space details\nM mode   ·   A opening animation   ·   Shift+A apply animation   ·   T colors (Shift+T: light)"
+msgid "← → ↑ ↓ elegir   ·   Ctrl+↑ ↓ lista   ·   Enter: esta pantalla   ·   Mayús+Enter: todas   ·   Esc: cerrar\n/ buscar   ·   Tab tipo   ·   Alt+← → orden   ·   R azar   ·   F favorito   ·   Mayús+F solo favoritos   ·   Espacio detalles\nM modo   ·   A animación al abrir   ·   Mayús+A animación al poner   ·   T colores (Mayús+T: claros)\nS forma   ·   C color   ·   O carpeta   ·   P perfil   ·   E etiquetas   ·   K curva   ·   L organizar"
+msgstr "← → ↑ ↓ choose   ·   Ctrl+↑ ↓ list   ·   Enter: this screen   ·   Shift+Enter: all   ·   Esc: close\n/ search   ·   Tab type   ·   Alt+← → sort   ·   R random   ·   F favorite   ·   Shift+F favorites only   ·   Space details\nM mode   ·   A opening animation   ·   Shift+A apply animation   ·   T colors (Shift+T: light)\nS shape   ·   C color   ·   O folder   ·   P profile   ·   E tags   ·   K curve   ·   L arrange"
 
 msgid "Buscar:"
 msgstr "Search:"
@@ -349,3 +349,268 @@ msgstr "Add to a playlist"
 
 msgid "Poner en"
 msgstr "Set on"
+# --- Filtros, etiquetas y perfiles (skwd-wall) ---------------------------------------
+
+msgid "Insignias"
+msgstr "Badges"
+
+msgid "Mostrar el tipo (IMG, VID, WE, WEB) en las tarjetas"
+msgstr "Show the type (IMG, VID, WE, WEB) on cards"
+
+msgid "Perfiles de biblioteca"
+msgstr "Library profiles"
+
+msgid "Un perfil esconde carpetas o etiquetas en el selector (tecla P para cambiar de perfil). No toca playlists ni la rotación."
+msgstr "A profile hides folders or tags in the picker (P switches profile). It does not touch playlists or rotation."
+
+msgid "Borrar"
+msgstr "Delete"
+
+msgid "Borrar perfil"
+msgstr "Delete profile"
+
+msgid "Nombre del perfil"
+msgstr "Profile name"
+
+msgid "Etiquetas que esconde, separadas por comas"
+msgstr "Tags to hide, comma separated"
+
+msgid "Etiquetas que esconde el perfil"
+msgstr "Tags the profile hides"
+
+msgid "Esconder"
+msgstr "Hide"
+
+msgid "Mis proyectos"
+msgstr "My projects"
+
+msgid "Incluidos"
+msgstr "Bundled"
+
+msgid "Agregados con Wallux"
+msgstr "Added with Wallux"
+
+msgid "Crear perfil"
+msgstr "Create profile"
+
+msgid "Etiquetas"
+msgstr "Tags"
+
+msgid "con todas las elegidas"
+msgstr "with all selected"
+
+msgid "con cualquiera de las elegidas"
+msgstr "with any selected"
+
+msgid "Escribe para buscar o crear una etiqueta…"
+msgstr "Type to find or create a tag…"
+
+msgid "↑ ↓ elegir  ·  Enter: filtrar por ella, o añadir lo escrito al fondo  ·  Ctrl+E: añadirla a todos los de la vista  ·  Ctrl+X: quitar ✎ del fondo  ·  Tab: todas/cualquiera  ·  Esc: cerrar"
+msgstr "↑ ↓ choose  ·  Enter: filter by it, or add what you typed to the wallpaper  ·  Ctrl+E: add it to everything shown  ·  Ctrl+X: remove ✎ from the wallpaper  ·  Tab: all/any  ·  Esc: close"
+
+msgid "Sin etiqueta"
+msgstr "Untagged"
+
+msgid "Llenar sola con"
+msgstr "Fill itself with"
+
+msgid "color:azul forma:ancha -anime (vacío: la eliges tú)"
+msgstr "color:blue shape:wide -anime (empty: you pick)"
+
+msgid "Filtro de la playlist"
+msgstr "Playlist filter"
+
+msgid "Aplicar filtro"
+msgstr "Apply filter"
+
+msgid "Reglas"
+msgstr "Rules"
+
+msgid "Cuando se cumple una regla, el rotador hace su acción una vez (lo que cambies a mano después se respeta). Condiciones: hora:20-6, dia:lun-vie, fecha:12-24, sol:noche, bateria:<20, enchufado:no, pantallas:>=2; espacio = y, a|b = o, -x = no, «;» = otra opción. Acciones: playlist:Nombre, fondo:id, azar, detener, pausar, reanudar (con enchufado:no → pausar ahorras batería)."
+msgstr "When a rule starts to match, the rotator does its action once (what you change by hand afterwards is kept). Conditions: time:20-6, day:mon-fri, date:12-24, sun:night, battery:<20, plugged:no, screens:>=2; space = and, a|b = or, -x = not, «;» = another option. Actions: playlist:Name, wallpaper:id, random, stop, pause, resume (plugged:no → pause saves battery)."
+
+msgid "Regla activa"
+msgstr "Rule on"
+
+msgid "Borrar regla"
+msgstr "Delete rule"
+
+msgid "Nombre de la regla"
+msgstr "Rule name"
+
+msgid "Cuando: hora:20-6"
+msgstr "When: time:20-6"
+
+msgid "Condición de la regla"
+msgstr "Rule condition"
+
+msgid "Hacer: playlist:Noche"
+msgstr "Do: playlist:Night"
+
+msgid "Acción de la regla"
+msgstr "Rule action"
+
+msgid "Crear regla"
+msgstr "Create rule"
+
+msgid "Lugar (para sol:)"
+msgstr "Location (for sun:)"
+
+msgid "Latitud y longitud"
+msgstr "Latitude and longitude"
+
+msgid "Fijada: no cambia con lo que va a todas las pantallas"
+msgstr "Pinned: not changed by what goes to every screen"
+
+msgid "Comandos al poner un fondo"
+msgstr "Commands when a wallpaper is set"
+
+msgid "Se lanzan con cada fondo nuevo, sin esperar a que terminen. Marcadores: %ruta%, %imagen% (la vista previa), %carpeta%, %id%, %nombre%, %tipo% y %pantalla%; ya van entre comillas."
+msgstr "They run with every new wallpaper, without waiting for them. Placeholders: %ruta% (file), %imagen% (the preview), %carpeta% (folder), %id%, %nombre% (title), %tipo% (type) and %pantalla% (screen); already quoted."
+
+msgid "Quitar comando"
+msgstr "Remove command"
+
+msgid "Comando nuevo"
+msgstr "New command"
+
+msgid "Añadir comando"
+msgstr "Add command"
+
+msgid "Estudio: efectos y colores…"
+msgstr "Studio: effects and colors…"
+
+msgid "Estudio"
+msgstr "Studio"
+
+msgid "Paleta del tema"
+msgstr "Theme palette"
+
+msgid "Efectos (se aplican en orden)"
+msgstr "Effects (applied in order)"
+
+msgid "Añade efectos y guárdalo como un fondo nuevo: el original no se toca."
+msgstr "Add effects and save it as a new wallpaper: the original is left untouched."
+
+msgid "Subir"
+msgstr "Move up"
+
+msgid "Bajar"
+msgstr "Move down"
+
+msgid "Efecto que añadir"
+msgstr "Effect to add"
+
+msgid "Añadir"
+msgstr "Add"
+
+msgid "Nombre del fondo nuevo"
+msgstr "New wallpaper name"
+
+msgid "Guardar como fondo"
+msgstr "Save as wallpaper"
+
+msgid "Colores del tema"
+msgstr "Theme colors"
+
+msgid "La paleta de Plasma sacada de este fondo (con sus efectos). Se guarda para este fondo."
+msgstr "The Plasma palette taken from this wallpaper (with its effects). It is saved for this wallpaper."
+
+msgid "Tono"
+msgstr "Hue"
+
+msgid "Saturación"
+msgstr "Saturation"
+
+msgid "Contraste"
+msgstr "Contrast"
+
+msgid "Calidez"
+msgstr "Warmth"
+
+msgid "Tema claro"
+msgstr "Light theme"
+
+msgid "Aplicar a Plasma"
+msgstr "Apply to Plasma"
+
+msgid "Al pasar el ratón"
+msgstr "On hover"
+
+msgid "Animar vídeos y GIF de la biblioteca al dejar el ratón encima"
+msgstr "Play library videos and GIFs when the mouse rests on them"
+
+msgid "Imágenes nuevas"
+msgstr "New images"
+
+msgid "Reducir y comprimir al agregarlas, hasta"
+msgstr "Shrink and compress when adding them, up to"
+
+msgid "Lado máximo de las imágenes nuevas"
+msgstr "Longest side of new images"
+
+msgid "Selector en pantalla"
+msgstr "Selector on screen"
+
+msgid "También se organiza dentro del selector con la tecla L."
+msgstr "You can also arrange it inside the selector with the L key."
+
+msgid "Tamaño"
+msgstr "Size"
+
+msgid "Tamaño de las tarjetas del selector"
+msgstr "Selector card size"
+
+msgid "Altura"
+msgstr "Height"
+
+msgid "Altura de las tarjetas del selector"
+msgstr "Selector card height"
+
+msgid "Lista y filtros abajo"
+msgstr "List and filters at the bottom"
+
+msgid "Ayuda de teclas"
+msgstr "Key help"
+
+msgid "Organizar:  ↑ ↓ altura   ·   ← → tamaño   ·   B barra arriba/abajo   ·   H ayuda   ·   0 como venía   ·   Enter o Esc: guardar"
+msgstr "Arrange:  ↑ ↓ height   ·   ← → size   ·   B bar top/bottom   ·   H help   ·   0 reset   ·   Enter or Esc: save"
+
+msgid "Teclas del selector"
+msgstr "Selector keys"
+
+msgid "Una tecla de un carácter por acción; con Mayús hace la variante. Flechas, Enter, Esc, Tab y Espacio no cambian."
+msgstr "One single-character key per action; with Shift it does the variant. Arrows, Enter, Esc, Tab and Space don't change."
+
+msgid "Teclas de fábrica"
+msgstr "Default keys"
+
+msgid "Buscar un ajuste…"
+msgstr "Search settings…"
+
+msgid "Buscar un ajuste"
+msgstr "Search settings"
+
+msgid "Ningún ajuste coincide."
+msgstr "No setting matches."
+
+msgid "Mezclador"
+msgstr "Mixer"
+
+msgid "Activar el sonido de {}"
+msgstr "Unmute {}"
+
+msgid "Silenciar {}"
+msgstr "Mute {}"
+
+msgid "Volumen de {}"
+msgstr "Volume of {}"
+
+msgid "Silenciar todas"
+msgstr "Mute all"
+
+msgid "Sonido en todas"
+msgstr "Unmute all"
+
+msgid "Cada pantalla"
+msgstr "Each screen"

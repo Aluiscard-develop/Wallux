@@ -85,6 +85,31 @@ impl Rutas {
         self.config.join("ocultos.toml")
     }
 
+    /// Etiquetas que pone el usuario (`nucleo::etiquetas`).
+    pub fn etiquetas(&self) -> PathBuf {
+        self.config.join("etiquetas.toml")
+    }
+
+    /// Efectos y colores del «Estudio» por fondo (`nucleo::estudio`).
+    pub fn estudio(&self) -> PathBuf {
+        self.config.join("estudio.toml")
+    }
+
+    /// Comandos que se lanzan al poner un fondo (`nucleo::comandos`).
+    /// Cómo se optimizan las imágenes al agregarlas.
+    pub fn agregar(&self) -> PathBuf {
+        self.config.join("agregar.toml")
+    }
+
+    pub fn comandos(&self) -> PathBuf {
+        self.config.join("comandos.toml")
+    }
+
+    /// Reglas de automatización (`nucleo::reglas`).
+    pub fn reglas(&self) -> PathBuf {
+        self.config.join("reglas.toml")
+    }
+
     pub fn playlists_propias(&self) -> PathBuf {
         self.config.join("playlists.toml")
     }
@@ -115,6 +140,11 @@ impl Rutas {
 
     pub fn miniaturas(&self) -> PathBuf {
         self.cache.join("miniaturas")
+    }
+
+    /// Medidas de cada fondo (`nucleo::metadatos::Cache`).
+    pub fn cache_metadatos(&self) -> PathBuf {
+        self.miniaturas().join("metadatos.tsv")
     }
 
     pub fn socket(&self) -> PathBuf {

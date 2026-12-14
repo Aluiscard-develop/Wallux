@@ -66,8 +66,14 @@ impl Ocultos {
     }
 }
 
-/// La biblioteca sin los fondos ocultos. De paso olvida los que Steam ya borró.
+/// La biblioteca sin los fondos ocultos y con las etiquetas propias. De paso olvida los ocultos
+/// que Steam ya borró.
 pub fn biblioteca_visible(rutas: &Rutas) -> Biblioteca {
+    let etiquetas = crate::etiquetas::Etiquetas::leer(&rutas.etiquetas()).unwrap_or_default();
+    etiquetas.aplicar(sin_ocultos(rutas))
+}
+
+fn sin_ocultos(rutas: &Rutas) -> Biblioteca {
     let completa = Biblioteca::leer(&rutas.carpetas_de_fondos());
     let Ok(mut ocultos) = Ocultos::leer(&rutas.ocultos()) else {
         return completa;

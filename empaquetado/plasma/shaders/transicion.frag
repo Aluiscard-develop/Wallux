@@ -663,6 +663,289 @@ vec4 cartas(vec2 uv, float t) {
     return col;
 }
 
+
+// ---- Familia «Arena» -------------------------------------------------------------------------
+
+// 28. Arena: el viejo se vuelve arena que cae por columnas, cada una a su ritmo, y debajo
+// queda el nuevo.
+vec4 arena(vec2 uv, float t) {
+    vec2 g = vec2(aspecto, 1.0) * 220.0;
+    vec2 grano = floor(uv * g);
+    float col = floor(uv.x * aspecto * 70.0);
+    float inicio = 0.45 * azar(vec2(col, 7.0)) + 0.15 * azar(grano);
+    float c = clamp((t - inicio) / 0.45, 0.0, 1.0);
+    // Cae con gravedad: lo de abajo sale antes.
+    float caida = c * c * 1.3;
+    vec2 q = vec2(uv.x + 0.004 * (azar(grano + 1.0) - 0.5) * c, uv.y - caida);
+    vec4 base = nuevo(uv);
+    if (q.y < 0.0 || c >= 1.0) return base;
+    vec4 v = viejo(q);
+    // Los granos se separan al caer: huecos por donde se ve el nuevo.
+    float hueco = step(1.0 - c * 1.4, azar(floor(q * g)));
+    vec3 tono = mix(v.rgb, v.rgb * vec3(1.08, 0.98, 0.82), c);
+    return vec4(mix(tono, base.rgb, hueco), 1.0);
+}
+
+// 29. Duna: el viento barre la arena de izquierda a derecha en ondas de duna.
+vec4 duna(vec2 uv, float t) {
+    float ola = 0.06 * sin(uv.y * 9.0 + semilla) + 0.04 * fbm(vec2(uv.y * 6.0, semilla));
+    float frente = t * 1.35 - 0.15 + ola;
+    float d = frente - uv.x;
+    vec2 g = floor(uv * vec2(aspecto, 1.0) * 260.0);
+    float suelto = smoothstep(-0.12, 0.0, d) * azar(g);
+    vec2 q = vec2(uv.x - suelto * 0.25 * max(d + 0.12, 0.0), uv.y + 0.02 * suelto);
+    if (d > 0.04) return nuevo(uv);
+    vec3 v = viejo(q).rgb;
+    vec3 arenoso = mix(v, vec3(0.86, 0.74, 0.52) * luma(v) * 1.4, smoothstep(-0.1, 0.0, d) * 0.6);
+    float lleva = step(0.55, suelto);
+    return vec4(mix(arenoso, nuevo(uv).rgb, lleva * smoothstep(-0.05, 0.04, d)), 1.0);
+}
+
+// 30. Reloj de arena: el nuevo se llena desde abajo con un borde de arena que se derrama.
+vec4 reloj(vec2 uv, float t) {
+    float borde = 1.0 - t * 1.1 + 0.03 * sin(uv.x * 40.0 + t * 20.0) * (1.0 - t)
+                  + 0.06 * (ruido(vec2(uv.x * 12.0, semilla)) - 0.5);
+    float d = uv.y - borde;
+    vec3 col = d > 0.0 ? nuevo(uv).rgb : viejo(uv).rgb;
+    // Chorro que cae desde arriba en el centro.
+    float chorro = (1.0 - smoothstep(0.004, 0.012, abs(uv.x - 0.5) * aspecto)) * step(uv.y, borde);
+    float granos = azar(floor(uv * vec2(aspecto, 1.0) * 300.0) + floor(t * 60.0));
+    col = mix(col, vec3(0.9, 0.78, 0.55), chorro * granos * (1.0 - t));
+    col += vec3(0.9, 0.75, 0.5) * exp(-d * d * 4000.0) * 0.35 * (1.0 - t);
+    return vec4(col, 1.0);
+}
+
+// ---- Familia «Dibujo» ------------------------------------------------------------------------
+
+// 31. Acuarela: manchas de agua que se corren y dejan el color del nuevo con bordes oscuros.
+vec4 acuarela(vec2 uv, float t) {
+    vec2 p = vec2(uv.x * aspecto, uv.y);
+    float n = fbm(p * 3.0 + semilla * 0.01) * 0.65 + fbm(p * 11.0) * 0.35;
+    float x = t * 1.25 - n;
+    float tinte = smoothstep(-0.02, 0.06, x);
+    vec2 corre = vec2(0.0, 0.012 * (1.0 - tinte) * fbm(p * 20.0));
+    vec3 b = nuevo(uv + corre).rgb;
+    // Papel: el nuevo algo lavado hasta secarse.
+    vec3 papel = mix(b, vec3(0.97, 0.95, 0.9), 0.35 * (1.0 - t));
+    vec3 col = mix(viejo(uv).rgb, papel, tinte);
+    col *= 1.0 - 0.35 * exp(-pow(x * 30.0, 2.0)) * (1.0 - t);
+    return vec4(col, 1.0);
+}
+
+// 32. Carboncillo: trazos inclinados de carbón tapan el viejo y luego se borran sobre el nuevo.
+vec4 carboncillo(vec2 uv, float t) {
+    vec2 p = vec2(uv.x * aspecto, uv.y);
+    float raya = fract((p.x + p.y * 0.6) * 90.0 + 2.0 * ruido(p * 8.0));
+    float cubre = smoothstep(0.0, 0.5, t) * (1.0 - smoothstep(0.5, 1.0, t));
+    float orden = fbm(p * 4.0 + semilla * 0.01);
+    float trazo = step(raya, cubre * 1.4) * step(orden, cubre * 1.8);
+    vec3 fondo = t < 0.5 ? viejo(uv).rgb : nuevo(uv).rgb;
+    float gris = luma(fondo);
+    vec3 carbon = vec3(0.08 + 0.1 * gris);
+    return vec4(mix(fondo, carbon, trazo * 0.92), 1.0);
+}
+
+// 33. Tinta china: un pincel recorre la pantalla en zigzag y deja el nuevo con borde de tinta.
+vec4 pincel(vec2 uv, float t) {
+    float filas = 5.0;
+    float f = floor(uv.y * filas);
+    float dentro = fract(uv.y * filas);
+    // Ida y vuelta: las filas impares van al revés.
+    float x = mod(f, 2.0) < 0.5 ? uv.x : 1.0 - uv.x;
+    float avance = t * filas * 1.2 - f;
+    float pelos = 0.04 * (ruido(vec2(x * 30.0, dentro * 6.0 + f)) - 0.5);
+    float d = avance - x + pelos;
+    float pintado = step(0.0, d);
+    vec3 col = mix(viejo(uv).rgb, nuevo(uv).rgb, pintado);
+    float filo = exp(-d * d * 3000.0) * step(-0.02, d) * (1.0 - step(1.0, avance));
+    col = mix(col, vec3(0.03), filo * 0.85);
+    return vec4(col, 1.0);
+}
+
+// ---- Familia «Estudio» -----------------------------------------------------------------------
+
+// 34. Recortes: fotos del nuevo, con marco blanco, caen girando sobre la mesa hasta cubrirla.
+vec4 recortes(vec2 uv, float t) {
+    vec2 p = vec2(uv.x * aspecto, uv.y);
+    vec4 col = viejo(uv);
+    col.rgb *= 1.0 - 0.3 * t;
+    for (int k = 0; k < 9; k++) {
+        float fk = float(k);
+        float cae = clamp((t - fk * 0.08) / 0.3, 0.0, 1.0);
+        if (cae <= 0.0) continue;
+        vec2 centro = vec2((0.15 + 0.7 * azar(vec2(fk, 1.0))) * aspecto, 0.2 + 0.6 * azar(vec2(fk, 2.0)));
+        float giro = (azar(vec2(fk, 3.0)) - 0.5) * 0.7 + (1.0 - cae) * 1.5;
+        float lado = 0.35 + 0.25 * azar(vec2(fk, 4.0)) + 0.2 * t;
+        vec2 d = p - centro;
+        d = mat2(cos(giro), -sin(giro), sin(giro), cos(giro)) * d / (1.0 + 0.6 * (1.0 - cae));
+        vec2 m = vec2(lado * 1.3, lado) * 0.5;
+        if (abs(d.x) < m.x && abs(d.y) < m.y) {
+            vec2 dentro = d / (m * 0.92);
+            if (abs(dentro.x) < 1.0 && abs(dentro.y) < 1.0) {
+                // Cada foto es el fondo nuevo entero, en pequeño.
+                col = nuevo(dentro * 0.5 + 0.5);
+                col.rgb *= 0.9 + 0.1 * cae;
+            } else {
+                col = vec4(0.96, 0.95, 0.92, 1.0);
+            }
+        }
+    }
+    // Al final, el nuevo entero (las fotos ya lo tapan casi todo).
+    return mix(col, nuevo(uv), smoothstep(0.85, 1.0, t));
+}
+
+// 35. Lamas: lamas horizontales que giran en 3D y muestran el nuevo en su otra cara.
+vec4 lamas(vec2 uv, float t) {
+    float n = 14.0;
+    float i = floor(uv.y * n);
+    float f = fract(uv.y * n) - 0.5;
+    float l = clamp(t * 1.5 - i / n * 0.5, 0.0, 1.0);
+    float ang = l * PI;
+    float alto = abs(cos(ang));
+    if (abs(f) > alto * 0.5) return vec4(vec3(0.03), 1.0);
+    float y = (i + 0.5 + f / max(alto, 0.001)) / n;
+    vec4 col = ang < PI * 0.5 ? viejo(vec2(uv.x, y)) : nuevo(vec2(uv.x, y));
+    col.rgb *= 0.55 + 0.45 * alto;
+    return col;
+}
+
+// 36. Corazón de papel: un corazón recortado en el centro crece y deja ver el nuevo.
+vec4 corazon(vec2 uv, float t) {
+    vec2 p = vec2((uv.x - 0.5) * aspecto, 0.55 - uv.y) / (0.02 + t * t * 2.2);
+    p.y -= 0.25 * sqrt(abs(p.x)) - 0.1;
+    float d = length(p) - 1.0;
+    float dentro = 1.0 - smoothstep(-0.02, 0.02, d);
+    vec3 col = mix(viejo(uv).rgb, nuevo(uv).rgb, dentro);
+    // Borde de papel blanco con sombra.
+    float borde = exp(-pow((d + 0.0) * 25.0, 2.0)) * (1.0 - smoothstep(0.8, 1.0, t));
+    col = mix(col, vec3(0.98, 0.94, 0.95), borde * 0.9);
+    col *= 1.0 - 0.35 * smoothstep(0.0, 0.2, d) * exp(-d * 4.0) * (1.0 - t);
+    return vec4(col, 1.0);
+}
+
+// 37. Arcade: el viejo se apaga como un televisor de tubo y el nuevo enciende con líneas.
+vec4 arcade(vec2 uv, float t) {
+    vec2 c = uv - 0.5;
+    if (t < 0.5) {
+        float a = t * 2.0;
+        float alto = mix(1.0, 0.004, smoothstep(0.0, 0.7, a));
+        float ancho = mix(1.0, 0.0, smoothstep(0.7, 1.0, a));
+        if (abs(c.y) > alto * 0.5 || abs(c.x) > ancho * 0.5) return vec4(0.0, 0.0, 0.0, 1.0);
+        vec3 col = viejo(vec2(uv.x, 0.5 + c.y / max(alto, 0.004))).rgb;
+        return vec4(mix(col, vec3(1.0), smoothstep(0.5, 0.9, a)), 1.0);
+    }
+    float b = (t - 0.5) * 2.0;
+    vec2 px = vec2(floor(aspecto * mix(40.0, 400.0, b * b)), floor(mix(22.0, 220.0, b * b)));
+    vec2 q = (floor(uv * px) + 0.5) / px;
+    vec3 col = nuevo(b > 0.95 ? uv : q).rgb;
+    float linea = 0.75 + 0.25 * sin(uv.y * 900.0);
+    col *= mix(linea, 1.0, b);
+    col = mix(col, vec3(0.6, 1.0, 0.7) * luma(col), 0.4 * (1.0 - b));
+    return vec4(col * smoothstep(0.0, 0.15, b), 1.0);
+}
+
+// 38. Polaroid: el nuevo se revela como una foto instantánea, de blanco lechoso a color.
+vec4 polaroid(vec2 uv, float t) {
+    float marco = smoothstep(0.0, 0.25, t) * (1.0 - smoothstep(0.85, 1.0, t));
+    vec2 m = vec2(0.04 / aspecto, 0.04) * marco;
+    vec2 abajo = vec2(0.0, 0.1) * marco;
+    vec2 q = (uv - m) / (1.0 - 2.0 * m - abajo);
+    vec3 col;
+    if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) {
+        col = vec3(0.95, 0.94, 0.9);
+    } else {
+        float revela = smoothstep(0.2, 0.95, t);
+        vec3 b = nuevo(q).rgb;
+        vec3 lechoso = mix(vec3(0.82, 0.84, 0.8), b * vec3(0.7, 0.75, 0.95), revela * 0.7);
+        col = mix(lechoso, b, smoothstep(0.55, 0.95, t));
+        col = mix(viejo(uv).rgb, col, smoothstep(0.0, 0.2, t));
+    }
+    return vec4(col, 1.0);
+}
+
+// ---- Otros -----------------------------------------------------------------------------------
+
+// 39. Espiral: un barrido en espiral desde el centro.
+vec4 espiral(vec2 uv, float t) {
+    vec2 p = vec2((uv.x - 0.5) * aspecto, uv.y - 0.5);
+    float r = length(p) / (0.5 * length(vec2(aspecto, 1.0)));
+    float a = atan(p.y, p.x) / (2.0 * PI) + 0.5;
+    // Tres vueltas: el brazo de la espiral se ve en cada una.
+    float orden = (floor(r * 3.0 - a) + a) / 3.0;
+    float d = t * 1.1 - orden;
+    vec3 col = mix(viejo(uv).rgb, nuevo(uv).rgb, smoothstep(-0.01, 0.01, d));
+    col += vec3(1.0) * exp(-d * d * 8000.0) * 0.4 * (1.0 - t);
+    return vec4(col, 1.0);
+}
+
+// 40. Gota: una gota cae en un punto al azar y su onda trae el nuevo, que se aquieta.
+vec4 gota(vec2 uv, float t) {
+    vec2 c = vec2(0.2 + 0.6 * azar(vec2(5.0)), 0.25 + 0.5 * azar(vec2(6.0)));
+    vec2 p = vec2((uv.x - c.x) * aspecto, uv.y - c.y);
+    float r = length(p);
+    float frente = t * 1.6;
+    float onda = sin((r - frente) * 60.0) * exp(-abs(r - frente) * 12.0) * (1.0 - t);
+    vec2 q = uv + normalize(p + 1e-5) / vec2(aspecto, 1.0) * onda * 0.015;
+    vec3 col = r < frente ? nuevo(q).rgb : viejo(q).rgb;
+    col += vec3(0.6, 0.8, 1.0) * max(onda, 0.0) * 0.25;
+    return vec4(col, 1.0);
+}
+
+// 41. Burbujas: burbujas que suben, crecen y al juntarse muestran el nuevo.
+vec4 burbujas(vec2 uv, float t) {
+    vec2 n = vec2(floor(8.0 * aspecto), 8.0);
+    vec2 p = uv * n;
+    float dentro = 0.0;
+    float brillo = 0.0;
+    for (int dy = -1; dy <= 1; dy++) {
+        for (int dx = -1; dx <= 1; dx++) {
+            vec2 celda = floor(p) + vec2(float(dx), float(dy));
+            vec2 centro = celda + 0.5 + 0.35 * (vec2(azar(celda), azar(celda + 9.0)) - 0.5);
+            centro.y -= t * 2.5 * azar(celda + 3.0);
+            float radio = clamp(t * 1.8 - 0.4 * azar(celda + 5.0), 0.0, 1.2);
+            float d = length(p - centro);
+            dentro = max(dentro, 1.0 - smoothstep(radio - 0.05, radio, d));
+            brillo = max(brillo, exp(-pow((d - radio) * 12.0, 2.0)) * step(0.01, radio));
+        }
+    }
+    vec3 col = mix(viejo(uv).rgb, nuevo(uv).rgb, dentro);
+    col += vec3(0.8, 0.9, 1.0) * brillo * 0.35 * (1.0 - t);
+    return vec4(col, 1.0);
+}
+
+// 42. Papel rasgado: el viejo se rasga en dos por un borde irregular y cada mitad se va.
+vec4 rasgado(vec2 uv, float t) {
+    float corte = 0.5 + 0.08 * (fbm(vec2(uv.y * 8.0, semilla)) - 0.5) + 0.015 * (ruido(vec2(uv.y * 90.0, 1.0)) - 0.5);
+    float e = t * t * 0.75;
+    if (uv.x < corte - e) {
+        vec4 col = viejo(vec2(uv.x + e, uv.y));
+        return vec4(col.rgb * (1.0 - 0.2 * t), 1.0);
+    }
+    if (uv.x > corte + e) {
+        vec4 col = viejo(vec2(uv.x - e, uv.y));
+        return vec4(col.rgb * (1.0 - 0.2 * t), 1.0);
+    }
+    vec3 col = nuevo(uv).rgb;
+    // Fibras blancas en los bordes del papel.
+    float filo = min(abs(uv.x - (corte - e)), abs(uv.x - (corte + e)));
+    col = mix(col, vec3(0.95, 0.93, 0.88), exp(-filo * 300.0) * (1.0 - t) * step(0.001, e));
+    return vec4(col, 1.0);
+}
+
+// 43. Telón: un telón de teatro se abre desde el centro con pliegues.
+vec4 telon(vec2 uv, float t) {
+    float abre = smoothstep(0.05, 1.0, t) * 0.5;
+    float x = abs(uv.x - 0.5);
+    if (x < abre) return nuevo(uv);
+    float tela = (x - abre) / (0.5 - abre + 1e-4);
+    float pliegue = 0.5 + 0.5 * sin(tela * 40.0 * (1.0 + abre * 2.0) + uv.y * 2.0);
+    vec3 col = viejo(uv).rgb;
+    vec3 rojo = vec3(0.45, 0.02, 0.05) * (0.55 + 0.45 * pliegue);
+    col = mix(col, rojo, smoothstep(0.0, 0.25, t));
+    col *= 1.0 - 0.5 * exp(-(x - abre) * 60.0) * step(0.001, abre);
+    return vec4(col, 1.0);
+}
+
 void main() {
     vec2 uv = qt_TexCoord0;
     float t = clamp(progreso, 0.0, 1.0);
@@ -695,6 +978,22 @@ void main() {
     else if (e == 25) col = zoom(uv, t);
     else if (e == 26) col = deslizar(uv, t);
     else if (e == 27) col = cartas(uv, t);
+    else if (e == 28) col = arena(uv, t);
+    else if (e == 29) col = duna(uv, t);
+    else if (e == 30) col = reloj(uv, t);
+    else if (e == 31) col = acuarela(uv, t);
+    else if (e == 32) col = carboncillo(uv, t);
+    else if (e == 33) col = pincel(uv, t);
+    else if (e == 34) col = recortes(uv, t);
+    else if (e == 35) col = lamas(uv, t);
+    else if (e == 36) col = corazon(uv, t);
+    else if (e == 37) col = arcade(uv, t);
+    else if (e == 38) col = polaroid(uv, t);
+    else if (e == 39) col = espiral(uv, t);
+    else if (e == 40) col = gota(uv, t);
+    else if (e == 41) col = burbujas(uv, t);
+    else if (e == 42) col = rasgado(uv, t);
+    else if (e == 43) col = telon(uv, t);
     else col = fundido(uv, t);
     // Los extremos exactos, sin restos de ningún efecto.
     if (t <= 0.0) col = viejo(uv);

@@ -79,6 +79,7 @@ pub fn estado(estado: &EstadoRotador, rotador: bool) -> Value {
     if let Value::Object(m) = &mut v {
         m.insert("rotador".into(), Value::Bool(rotador));
         m.entry("otras").or_insert_with(|| json!([]));
+        m.entry("fijadas").or_insert_with(|| json!([]));
     }
     v
 }
@@ -132,6 +133,7 @@ mod pruebas {
             pantalla: Some(1),
             extender: false,
             ids: vec!["1".into(), "2".into()],
+            filtro: None,
         };
         let v = playlists([(&p, vec![&a], vec!["2"])]);
         assert_eq!(v[0]["nombre"], "Noche");
@@ -190,6 +192,7 @@ mod pruebas {
             }),
             otras: Vec::new(),
             hay_respaldo: true,
+            fijadas: Vec::new(),
         };
         let v = estado(&e, false);
         assert_eq!(v["rotador"], false);

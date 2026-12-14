@@ -7,6 +7,63 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### Español
 
+- **Mezclador de audio**: arriba en Pantallas, el volumen y el silencio de cada pantalla en una sola
+  vista, con «Silenciar todas» y «Sonido en todas».
+- **Teclas configurables del selector** (azar, favorito, modo, curva, filtros, etiquetas, buscar,
+  organizar…; con Mayús, la variante) en Ajustes → «Teclas del selector»; la ayuda se rehace con
+  las teclas nuevas. **Buscador de ajustes** arriba en Ajustes (en español o inglés).
+- **Organizar el selector en pantalla**: con la tecla L dentro del selector (↑ ↓ altura, ← → tamaño,
+  B barra arriba o abajo, H ayuda, 0 como venía) o en Ajustes → «Selector en pantalla». Se guarda.
+- **Optimizar imágenes al agregarlas**: las imágenes nuevas (también las del Estudio) se
+  reducen a 3840 px de lado y se guardan en JPEG (PNG si tienen transparencia) cuando así ocupan
+  menos. Se ajusta en Ajustes o con `wallux optimizar [si|no] [--lado N] [--calidad N]`;
+  `wallux agregar --sin-optimizar` las copia tal cual.
+- **Vista previa al pasar el ratón**: en la biblioteca, dejar el ratón medio segundo sobre un vídeo
+  o un GIF lo reproduce en su tarjeta (por la gráfica si se puede); al salir se para. Se apaga en
+  Ajustes.
+- **Estudio de efectos y colores** (como el de skwd-wall): en «Más ▾ → Estudio» se apilan efectos
+  sobre la imagen de un fondo (brillo, contraste, saturación, tono, calidez, desenfoque, viñeta,
+  grano, pixelado, nitidez, sepia, blanco y negro, invertir), se reordenan y se guarda el resultado
+  como un fondo nuevo (el original no se toca). Debajo, la paleta de Plasma sacada de ese fondo con
+  tono, saturación, contraste, calidez y claro/oscuro ajustables; se guarda por fondo y se aplica a
+  Plasma con un botón.
+- **44 transiciones** (antes 28), como las familias de skwd-wall pero propias: arena que cae, duna,
+  reloj de arena, acuarela, carboncillo, pincel de tinta, recortes de fotos, lamas que giran,
+  corazón de papel, arcade (televisor de tubo), polaroid, espiral, gota de agua, burbujas, papel
+  rasgado y telón.
+- **Vista previa de vídeo por la gráfica**: el selector decodifica y reduce el vídeo con NVDEC
+  (NVIDIA) o VA-API (Intel, AMD) y solo cae al procesador si la gráfica no puede.
+  `WALLUX_VIDEO=cpu` obliga a usar el procesador.
+- **Pantallas fijadas**: una pantalla fijada no cambia con lo que va «a todas» (playlists, reglas,
+  poner sin elegir pantalla); pedirla por su número sí la cambia. En Pantallas o con
+  `wallux fijar N` / `wallux soltar N`.
+- **Comandos al poner un fondo** (como los de skwd-wall): por ejemplo `wal -i %imagen%` para sacar
+  sus colores. Marcadores `%ruta%`, `%imagen%`, `%carpeta%`, `%id%`, `%nombre%`, `%tipo%` y
+  `%pantalla%`, ya entre comillas. En Ajustes o con `wallux comandos`.
+- **Ahorro con batería**: las reglas pueden `pausar` y `reanudar` el fondo animado (por ejemplo
+  `enchufado:no` → pausar).
+- **Reglas** (como las de skwd-wall): «cuando pase esto, haz aquello». Condiciones de hora, días,
+  fechas, sol (amanecer, día, atardecer, noche; con tu latitud y longitud), batería, enchufado y
+  número de pantallas, combinables con y / o / no; acciones: poner una playlist, un fondo, uno al
+  azar o detener, en todas las pantallas o en una. El rotador las mira cada minuto y actúa solo al
+  empezar a cumplirse, así que lo que cambies a mano se respeta. En Ajustes («Reglas») o con
+  `wallux reglas`.
+- **Playlists filtradas**: una playlist propia puede llenarse sola con los fondos que pasan un
+  filtro (el mismo texto que la búsqueda del selector, p. ej. `color:azul forma:ancha -anime`) y
+  se actualiza al instalar o borrar fondos. En la ventana («Llenar sola con») o con
+  `wallux propia filtrar <nombre> «filtro»` (`--quitar` la vuelve manual).
+- **Selector como skwd-wall (bloque A)**: órdenes por mayor resolución, contraste, colorido,
+  minimalista y más usados; filtros de forma (S), color (C), carpeta (O) y perfil (P); la búsqueda
+  entiende `ancho:1920..3840`, `duracion:<30s`, `tamano:>=10MiB`, `color:azul|rojo`,
+  `forma:alto` y `a|b`. Etiquetas propias con un panel (E): filtrar con todas o cualquiera, añadir
+  al elegido o a todos los de la vista. El reverso (Espacio) muestra resolución, tamaño, duración y
+  veces puesto, y tiene acciones: copiar imagen o ruta, abrir la carpeta, regenerar la miniatura y
+  añadir a una playlist propia. Insignias de tipo en las tarjetas, perfiles de biblioteca en
+  Ajustes y la biblioteca se actualiza sola al instalar o borrar fondos. La resolución se lee del
+  `scene.json` (también dentro de `scene.pkg`) y de las cajas del MP4, sin abrir procesos.
+- **Modos nuevos**: Muro (pared sin huecos), Colección (un estante por etiqueta, ↑ ↓ cambian de
+  estante), Arena (la elegida se arma con granos que caen) y Diamantes; las cuadrículas pueden ir
+  planas, en arco, en cinta, en S o en cilindro (K).
 - **Ventana reordenada**: la barra lateral queda en Biblioteca, Pantallas y Ajustes (nueva: atajo,
   transparencia y pantalla de bloqueo); Pantallas solo tiene lo de cada monitor. «Poner» va siempre
   el último con su pantalla al lado, y lo que se usa menos (desinstalar, quitar, bloqueo) está en
@@ -32,6 +89,61 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### English
 
+- **Audio mixer**: at the top of Screens, every screen's volume and mute in one view, with
+  “Mute all” and “Unmute all”.
+- **Configurable selector keys** (random, favorite, mode, curve, filters, tags, search,
+  arrange…; with Shift, the variant) in Settings → “Selector keys”; the help text follows the new
+  keys. **Settings search** at the top of Settings (in Spanish or English).
+- **Arrange the selector on screen**: press L inside the selector (↑ ↓ height, ← → size, B bar top
+  or bottom, H help, 0 reset) or use Settings → “Selector on screen”. It is remembered.
+- **Optimize images when adding them**: new images (also from the Studio) are scaled
+  down to 3840 px on the long side and stored as JPEG (PNG if they have transparency) when that
+  makes them smaller. Set it in Settings or with `wallux optimizar [si|no] [--lado N]
+  [--calidad N]`; `wallux agregar --sin-optimizar` copies them as they are.
+- **Hover preview**: in the library, resting the mouse on a video or GIF for half a second plays it
+  in its card (on the GPU when possible); it stops when the mouse leaves. Can be turned off in
+  Settings.
+- **Effects and color studio** (like skwd-wall's): in “More ▾ → Studio” you stack effects on a
+  wallpaper's image (brightness, contrast, saturation, hue, warmth, blur, vignette, grain,
+  pixelate, sharpen, sepia, black and white, invert), reorder them and save the result as a new
+  wallpaper (the original is untouched). Below, the Plasma palette taken from that wallpaper, with
+  adjustable hue, saturation, contrast, warmth and light/dark; saved per wallpaper and applied to
+  Plasma with one button.
+- **44 transitions** (28 before), after skwd-wall's families but our own: falling sand, dune,
+  hourglass, watercolor, charcoal, ink brush, photo cutouts, rotating slats, paper heart, arcade
+  (CRT), polaroid, spiral, water drop, bubbles, torn paper and curtain.
+- **Video preview on the GPU**: the picker decodes and downscales the video with NVDEC (NVIDIA) or
+  VA-API (Intel, AMD) and only falls back to the CPU if the GPU can't. `WALLUX_VIDEO=cpu` forces
+  the CPU.
+- **Pinned screens**: a pinned screen is not changed by what goes to «every screen» (playlists,
+  rules, setting without a screen); asking for it by number still does. In Screens or with
+  `wallux fijar N` / `wallux soltar N`.
+- **Commands when a wallpaper is set** (like skwd-wall's): e.g. `wal -i %imagen%` to take its
+  colors. Placeholders `%ruta%`, `%imagen%`, `%carpeta%`, `%id%`, `%nombre%`, `%tipo%` and
+  `%pantalla%`, already quoted. In Settings or with `wallux comandos`.
+- **Battery saving**: rules can `pausar` (pause) and `reanudar` (resume) the animated wallpaper
+  (e.g. `enchufado:no` → pause).
+- **Rules** (like skwd-wall's): «when this happens, do that». Conditions on time, weekdays, dates,
+  the sun (sunrise, day, sunset, night; from your latitude and longitude), battery, plugged in and
+  number of screens, combined with and / or / not; actions: play a playlist, set a wallpaper, a
+  random one or stop, on every screen or one. The rotator checks them every minute and acts only
+  when a rule starts to match, so manual changes are kept. In Settings («Rules») or with
+  `wallux reglas`.
+- **Filtered playlists**: an own playlist can fill itself with the wallpapers that pass a filter
+  (the same text as the picker search, e.g. `color:blue shape:wide -anime`) and follows installs
+  and removals. In the window («Fill itself with») or with
+  `wallux propia filtrar <name> «filter»` (`--quitar` makes it manual again).
+- **skwd-wall-style picker (block A)**: sort by highest resolution, contrast, colorfulness,
+  minimalism and most used; filters for shape (S), color (C), folder (O) and profile (P); search
+  understands `width:1920..3840`, `duration:<30s`, `size:>=10MiB`, `color:blue|red`,
+  `shape:tall` and `a|b`. Your own tags with a panel (E): match all or any, add to the chosen
+  wallpaper or to everything shown. The card back (Space) shows resolution, size, duration and
+  times set, with actions: copy image or path, open folder, regenerate thumbnail and add to a
+  playlist. Type badges, library profiles in Settings, and the library refreshes itself when
+  wallpapers are installed or removed. Resolution comes from `scene.json` (also inside
+  `scene.pkg`) and MP4 boxes, without spawning processes.
+- **New modes**: Wall, Collection (one shelf per tag, ↑ ↓ change shelf), Sand (the chosen one
+  builds up from falling grains) and Diamonds; grids can be flat, arc, ribbon, S or cylinder (K).
 - **Reorganized window**: the sidebar is now Library, Screens and Settings (new: shortcut,
   transparency and lock screen); Screens only has per-monitor options. “Set” is always last, next to
   its screen, and the less common actions (uninstall, remove, lock screen) live under “More ▾”. The

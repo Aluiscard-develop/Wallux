@@ -116,6 +116,15 @@ impl Entorno {
         );
         proyecto(&workshop.join("222"), "Bosque", "video", &["Anime"]);
         proyecto(&workshop.join("333"), "Reloj web", "web", &[]);
+        // Una vista previa de verdad, para el Estudio.
+        image::RgbImage::from_fn(64, 36, |x, _| {
+            image::Rgb([u8::try_from(x * 3).unwrap(), 90, 160])
+        })
+        .save(workshop.join("111/preview.png"))
+        .unwrap();
+        let datos = json!({"title": "Ciudad de noche", "type": "scene", "file": "f",
+                           "preview": "preview.png", "tags": ["Anime", "Cyberpunk"]});
+        std::fs::write(workshop.join("111/project.json"), datos.to_string()).unwrap();
         let we = steam.join("steamapps/common/wallpaper_engine");
         std::fs::create_dir_all(&we).unwrap();
         let item = |id: &str| format!("Z:{}/{id}/f", workshop.display());
@@ -217,6 +226,7 @@ fn interfaz() {
     recorrido_por_la_ventana();
     ajustes_de_un_fondo();
     selector_con_teclado();
+    selector_filtros_etiquetas_y_reverso();
     en_ingles();
 }
 
@@ -233,6 +243,7 @@ fn en_ingles() {
         sistema: Rc::new(SistemaFalso::default()),
         atajos: Rc::new(AtajosFalsos::default()),
         bloqueo: bloqueo.clone(),
+        colores: Rc::new(ColoresFalsos::default()),
     })
     .unwrap();
     ui.window().set_size(slint::LogicalSize::new(1180.0, 760.0));
@@ -276,6 +287,7 @@ fn ajustes_de_un_fondo() {
         sistema: Rc::new(SistemaFalso::default()),
         atajos: Rc::new(AtajosFalsos::default()),
         bloqueo: bloqueo.clone(),
+        colores: Rc::new(ColoresFalsos::default()),
     })
     .unwrap();
     ui.window().set_size(slint::LogicalSize::new(1180.0, 760.0));
@@ -340,6 +352,7 @@ fn recorrido_por_la_ventana() {
         sistema: sistema.clone(),
         atajos: Rc::new(AtajosFalsos(std::cell::RefCell::new(vec![234_881_111]))),
         bloqueo: bloqueo.clone(),
+        colores: Rc::new(ColoresFalsos::default()),
     })
     .unwrap();
     ui.window().set_size(slint::LogicalSize::new(1180.0, 760.0));
@@ -413,9 +426,55 @@ fn recorrido_por_la_ventana() {
     assert_eq!(titulos(&ui), ["Ciudad de noche"]);
     let guardado = std::fs::read_to_string(rutas.playlists_propias()).unwrap();
     assert!(guardado.contains("nombre = \"Noches\"") && guardado.contains("intervalo_min = 5"));
+    // Filtrada: se llena sola con lo que pasa el filtro y vuelve a manual con el campo vacío.
+    ui.invoke_filtrar_playlist("tipo:web".into());
+    assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
+    assert_eq!(titulos(&ui), ["Reloj web"]);
+    assert_eq!(ui.get_vista_filtro(), "tipo:web");
+    ui.invoke_filtrar_playlist(" ".into());
+    assert_eq!(titulos(&ui), ["Ciudad de noche"]);
+    assert_eq!(ui.get_vista_filtro(), "");
     ui.invoke_borrar_playlist();
     assert_eq!(playlists(&ui), ["Fondoslinux"]);
     assert_eq!(ui.get_vista(), -1);
+
+    // Reglas en Ajustes: crear (con dos opciones), apagar, lugar y borrar.
+    ui.invoke_crear_regla(
+        "Noche".into(),
+        "hora:20-6; sol:noche".into(),
+        "playlist:Fondoslinux".into(),
+    );
+    assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
+    let regla = ui.get_reglas().row_data(0).unwrap();
+    assert!(
+        regla.activa && regla.resumen.contains("hora:20-6 o sol:noche"),
+        "{}",
+        regla.resumen
+    );
+    ui.invoke_crear_regla("Mal".into(), "luna:llena".into(), "azar".into());
+    assert!(ui.get_mensaje_error() && ui.get_mensaje().contains("luna:llena"));
+    ui.invoke_activar_regla("Noche".into(), false);
+    assert!(!ui.get_reglas().row_data(0).unwrap().activa);
+    ui.invoke_guardar_lugar("9.93, -84.08".into());
+    assert_eq!(ui.get_reglas_lugar(), "9.93, -84.08");
+    assert!(
+        ui.get_reglas_estado().contains("sol sale"),
+        "{}",
+        ui.get_reglas_estado()
+    );
+    ui.invoke_guardar_lugar("norte".into());
+    assert!(ui.get_mensaje_error());
+    let guardado = std::fs::read_to_string(rutas.reglas()).unwrap();
+    assert!(guardado.contains("activa = false") && guardado.contains("latitud = 9.93"));
+    ui.invoke_borrar_regla("Noche".into());
+    assert_eq!(ui.get_reglas().row_count(), 0);
+    // Comandos al poner un fondo.
+    ui.invoke_anadir_comando("notify-send %nombre%".into());
+    assert_eq!(ui.get_comandos().row_count(), 1);
+    ui.invoke_anadir_comando("  ".into());
+    assert!(ui.get_mensaje_error());
+    ui.invoke_quitar_comando(1);
+    assert_eq!(ui.get_comandos().row_count(), 0);
 
     // Playlist de Wallpaper Engine: su tiempo se cambia en Wallux sin tocar config.json.
     let config_we = rutas.config_we();
@@ -435,6 +494,12 @@ fn recorrido_por_la_ventana() {
     // Pantallas: se ven con su forma y sus ajustes; cambiar uno lo aplica solo en esa pantalla.
     ui.invoke_abrir_pantallas();
     assert_eq!(ui.get_vista(), -2);
+    // Fijar una pantalla (sin rotador, se guarda igual) y soltarla.
+    ui.invoke_fijar_pantalla(0, true);
+    assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
+    assert!(ui.get_lista_pantallas().row_data(0).unwrap().fijada);
+    ui.invoke_fijar_pantalla(0, false);
+    assert!(!ui.get_lista_pantallas().row_data(0).unwrap().fijada);
 
     // Ajustes de Wallux (atajo, transparencia, bloqueo): sección propia, aparte de Pantallas.
     ui.invoke_abrir_preferencias();
@@ -490,6 +555,21 @@ fn recorrido_por_la_ventana() {
     assert_eq!(ui.get_lista_pantallas().row_data(1).unwrap().fps, 30);
     ui.invoke_ajustar_pantalla(1, 2, 3, false, 40);
     assert!(ui.get_mensaje_error(), "FPS fuera de rango");
+    // Mezclador: silencio y volumen sin tocar encaje ni FPS; -1 = todas.
+    ui.invoke_mezclar(1, false, 70);
+    assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
+    let p1 = ui.get_lista_pantallas().row_data(1).unwrap();
+    assert_eq!((p1.volumen, p1.fps, p1.encaje), (70, 30, 2));
+    ui.invoke_mezclar(-1, true, -1);
+    assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
+    let todas: Vec<bool> = ui
+        .get_lista_pantallas()
+        .iter()
+        .map(|p| p.silencio)
+        .collect();
+    assert!(todas.iter().all(|s| *s), "{todas:?}");
+    assert_eq!(ui.get_lista_pantallas().row_data(1).unwrap().volumen, 70);
+    ui.invoke_mezclar(-1, false, -1);
     ui.invoke_extender(true);
     assert!(ui.get_extendido());
 
@@ -603,6 +683,98 @@ fn recorrido_por_la_ventana() {
         "steam://url/SteamWorkshopPage/431960"
     );
     ui.hide().unwrap();
+
+    // Estudio: efectos apilados, guardar como fondo nuevo y colores del tema.
+    ui.invoke_abrir_estudio("111".into());
+    assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
+    assert_eq!(ui.get_vista(), -6);
+    assert_eq!(ui.get_estudio_paleta().row_count(), 6);
+    ui.invoke_estudio_guardar("".into());
+    assert!(ui.get_mensaje_error(), "sin efectos no se guarda");
+    ui.invoke_estudio_anadir(6); // Viñeta
+    ui.invoke_estudio_anadir(11); // Blanco y negro
+    ui.invoke_estudio_editar(1, 100, -1, false);
+    let pila: Vec<String> = ui
+        .get_estudio_pila()
+        .iter()
+        .map(|e| e.nombre.to_string())
+        .collect();
+    assert_eq!(pila, ["Blanco y negro", "Viñeta"]);
+    ui.set_estudio_tono(120);
+    ui.invoke_estudio_color();
+    ui.invoke_estudio_aplicar_colores();
+    assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
+    ui.invoke_estudio_guardar("Ciudad gris".into());
+    assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
+    let receta = std::fs::read_to_string(rutas.estudio()).unwrap();
+    assert!(
+        receta.contains("grises") && receta.contains("tono = 120"),
+        "{receta}"
+    );
+    ui.invoke_cerrar_estudio();
+    assert!(
+        titulos(&ui).contains(&"Ciudad gris".to_owned()),
+        "{:?}",
+        titulos(&ui)
+    );
+    ui.invoke_abrir_estudio("111".into());
+    assert_eq!(
+        ui.get_estudio_pila().row_count(),
+        2,
+        "la receta se recuerda"
+    );
+    ui.invoke_cerrar_estudio();
+
+    // Vista previa al pasar el ratón: sin miniaturas no arranca ffmpeg, y se puede apagar.
+    assert!(ui.get_previa_al_pasar());
+    ui.invoke_pasar_por("111".into(), true);
+    ui.invoke_pasar_por("111".into(), false);
+    assert_eq!(ui.get_vivo_id(), "");
+    ui.invoke_cambiar_previa_al_pasar(false);
+    assert!(!ui.get_previa_al_pasar());
+    let preferencias = std::fs::read_to_string(rutas.selector()).unwrap();
+    assert!(
+        preferencias.contains("sin_previa_al_pasar = true"),
+        "{preferencias}"
+    );
+
+    // Teclas configurables y buscador de Ajustes.
+    assert_eq!(ui.get_teclas_selector().row_count(), 13);
+    ui.invoke_cambiar_tecla(0, "z".into());
+    assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
+    ui.invoke_cambiar_tecla(3, "z".into());
+    assert!(ui.get_mensaje_error(), "z ya es de azar");
+    assert_eq!(ui.get_teclas_selector().row_data(0).unwrap().tecla, "z");
+    ui.invoke_buscar_ajuste("batería".into());
+    let visibles: Vec<bool> = ui.get_grupos_ajustes().iter().collect();
+    assert_eq!(visibles.iter().filter(|v| **v).count(), 1);
+    assert!(visibles[4], "Reglas");
+    ui.invoke_buscar_ajuste("lock".into());
+    assert!(ui.get_grupos_ajustes().row_data(7).unwrap());
+    ui.invoke_buscar_ajuste("xyz".into());
+    assert!(ui.get_sin_ajustes());
+    ui.invoke_buscar_ajuste("".into());
+    assert!(!ui.get_sin_ajustes());
+
+    // Organizar el selector desde Ajustes.
+    assert_eq!(ui.get_sel_tamano(), 100);
+    ui.invoke_cambiar_disposicion(80, 50, true, false);
+    let d = nucleo::selector::Preferencias::leer(&rutas.selector())
+        .unwrap()
+        .disposicion;
+    assert_eq!(
+        (d.tamano, d.altura, d.barra_abajo, d.sin_ayuda),
+        (80, 50, true, true)
+    );
+    assert!(ui.get_sel_barra_abajo() && !ui.get_sel_ayuda());
+
+    // Optimizar imágenes al agregarlas.
+    assert!(ui.get_optimizar_activo());
+    assert_eq!(ui.get_optimizar_lado(), 2, "3840 px por defecto");
+    ui.invoke_cambiar_optimizar(true, 1);
+    assert_eq!(ui.get_optimizar_lado(), 1);
+    let agregar = std::fs::read_to_string(rutas.agregar()).unwrap();
+    assert!(agregar.contains("lado_maximo = 2560"), "{agregar}");
 }
 
 fn tecla(ui: &wallux_ventana::Selector, tecla: Key) {
@@ -693,7 +865,8 @@ fn vista_del_selector(ui: &wallux_ventana::Selector, rutas: &Rutas) {
 
     teclear(ui, "t");
     assert!(
-        ui.get_mensaje().contains("no tiene vista previa"),
+        ui.get_mensaje()
+            .contains("Colores de «Ciudad de noche» puestos"),
         "{}",
         ui.get_mensaje()
     );
@@ -715,12 +888,17 @@ fn vista_del_selector(ui: &wallux_ventana::Selector, rutas: &Rutas) {
         "Biblioteca",
         "en la rejilla ↑ ↓ no cambian de lista"
     );
-    // Profundidad, abanico, rueda, panal (con filas otra vez), pila, triángulos (con filas) y
-    // rebanadas; de vuelta al carrusel.
-    for modo in 2..=8 {
+    // Profundidad, abanico, rueda, panal (con filas otra vez), pila, triángulos (con filas),
+    // rebanadas, muro (con filas), colección, arena y diamantes (con filas); de vuelta al
+    // carrusel.
+    for modo in 2..=12 {
         teclear(ui, "m");
         assert_eq!(ui.get_modo(), modo);
-        assert_eq!(ui.get_cuadricula(), modo == 5 || modo == 7);
+        assert_eq!(
+            ui.get_cuadricula(),
+            matches!(modo, 5 | 7 | 9 | 12),
+            "modo {modo}"
+        );
         tecla(ui, Key::RightArrow);
         tecla(ui, Key::LeftArrow);
         assert_eq!(ui.get_actual(), 0);
@@ -797,4 +975,161 @@ fn selector_con_teclado() {
     );
     let guardadas = nucleo::selector::Preferencias::leer(&e.rutas.selector()).unwrap();
     assert_eq!(guardadas.recientes, ["111"]);
+}
+
+/// Filtros de forma, color y carpeta, panel de etiquetas, acciones del reverso y perfiles.
+fn selector_filtros_etiquetas_y_reverso() {
+    let e = Entorno::nuevo();
+    let mut propias = nucleo::propias::Propias::default();
+    propias.crear("Mía").unwrap();
+    propias.guardar(&e.rutas.playlists_propias()).unwrap();
+    let ui = montar_selector(OpcionesSelector {
+        rutas: e.rutas.clone(),
+        shell: e.shell(),
+        pantalla: Some(1),
+        miniaturas: false,
+        colores: Rc::new(ColoresFalsos::default()),
+    })
+    .unwrap();
+    ui.window()
+        .set_size(slint::LogicalSize::new(1920.0, 1080.0));
+    ui.show().unwrap();
+    assert_eq!(ui.get_cartas().row_count(), 3);
+    assert!(ui.get_cartas().iter().any(|c| c.insignia == "WE"));
+
+    // Los fondos de prueba no tienen resolución ni vista previa: ninguno es ancho ni rojo.
+    teclear(&ui, "s");
+    assert!(
+        ui.get_filtros().contains("Forma: ancha"),
+        "{}",
+        ui.get_filtros()
+    );
+    assert_eq!(ui.get_cartas().row_count(), 0);
+    teclear(&ui, "S");
+    teclear(&ui, "c");
+    assert!(ui.get_filtros().contains("Color: rojo"));
+    teclear(&ui, "C");
+    teclear(&ui, "o");
+    assert!(ui.get_filtros().contains("Carpeta: Steam Workshop"));
+    let en_workshop = ui.get_cartas().row_count();
+    teclear(&ui, "O");
+    assert_eq!(ui.get_cartas().row_count(), 3);
+    assert!(en_workshop <= 3);
+
+    // Etiquetas: la escrita se añade al elegido y se puede filtrar por ella.
+    let elegido = ui.get_cartas().row_data(0).unwrap().id.to_string();
+    teclear(&ui, "e");
+    assert!(ui.get_etiquetando());
+    assert!(ui.get_etiquetas().iter().any(|t| t.nombre == "Anime"));
+    teclear(&ui, "Paisaje");
+    tecla(&ui, Key::Return);
+    let guardadas = nucleo::etiquetas::Etiquetas::leer(&e.rutas.etiquetas()).unwrap();
+    assert_eq!(
+        guardadas.de(&elegido).collect::<Vec<_>>(),
+        ["Paisaje"],
+        "{}",
+        ui.get_mensaje()
+    );
+    let fila = ui
+        .get_etiquetas()
+        .iter()
+        .position(|t| t.nombre == "Paisaje")
+        .unwrap();
+    assert!(ui.get_etiquetas().row_data(fila).unwrap().propia);
+    ui.set_etiqueta_actual(i32::try_from(fila).unwrap());
+    tecla(&ui, Key::Return);
+    assert!(ui.get_filtros().contains("Etiquetas: Paisaje"));
+    assert_eq!(ui.get_cartas().row_count(), 1);
+    tecla(&ui, Key::Escape);
+    assert!(!ui.get_etiquetando());
+
+    // Reverso: la última acción añade el elegido a la playlist propia.
+    teclear(&ui, " ");
+    assert!(ui.get_volteada());
+    let acciones: Vec<String> = ui.get_acciones().iter().map(|a| a.to_string()).collect();
+    assert_eq!(acciones.last().unwrap(), "Añadir a «Mía»");
+    for _ in 1..acciones.len() {
+        tecla(&ui, Key::DownArrow);
+    }
+    tecla(&ui, Key::Return);
+    assert!(ui.get_mensaje().contains("Añadido"), "{}", ui.get_mensaje());
+    let mias = nucleo::propias::Propias::leer(&e.rutas.playlists_propias()).unwrap();
+    assert_eq!(
+        mias.buscar("Mía").unwrap().fondos,
+        std::slice::from_ref(&elegido)
+    );
+    assert!(ui.get_detalles().contains("Puesto desde Wallux: 0 veces"));
+    tecla(&ui, Key::Escape);
+
+    teclear(&ui, "p");
+    assert!(ui.get_mensaje().contains("No hay perfiles"));
+
+    coleccion_y_curva(&ui);
+    organizar(&ui, &e.rutas);
+    ui.hide().unwrap();
+}
+
+/// L: organizar en pantalla; se guarda al salir y la ventana lo ve.
+fn organizar(ui: &wallux_ventana::Selector, rutas: &Rutas) {
+    teclear(ui, "l");
+    assert!(ui.get_organizando());
+    tecla(ui, Key::RightArrow);
+    tecla(ui, Key::RightArrow);
+    tecla(ui, Key::UpArrow);
+    teclear(ui, "b");
+    teclear(ui, "h");
+    assert!(ui.get_barra_abajo() && ui.get_sin_ayuda());
+    tecla(ui, Key::Return);
+    assert!(!ui.get_organizando());
+    let d = nucleo::selector::Preferencias::leer(&rutas.selector())
+        .unwrap()
+        .disposicion;
+    assert_eq!(
+        (d.tamano, d.altura, d.barra_abajo, d.sin_ayuda),
+        (110, 43, true, true)
+    );
+    teclear(ui, "l");
+    teclear(ui, "0");
+    tecla(ui, Key::Escape);
+    assert!(!ui.get_organizando(), "Esc sale de organizar sin cerrar");
+    let d = nucleo::selector::Preferencias::leer(&rutas.selector())
+        .unwrap()
+        .disposicion;
+    assert_eq!(d, nucleo::selector::Disposicion::default());
+}
+
+/// Quita el filtro de etiqueta y recorre los estantes de Colección y la curva (tecla K).
+fn coleccion_y_curva(ui: &wallux_ventana::Selector) {
+    // Se quita el filtro de etiqueta.
+    teclear(ui, "e");
+    let fila = ui
+        .get_etiquetas()
+        .iter()
+        .position(|t| t.nombre == "Paisaje")
+        .unwrap();
+    ui.set_etiqueta_actual(i32::try_from(fila).unwrap());
+    tecla(ui, Key::Return);
+    tecla(ui, Key::Escape);
+    assert_eq!(ui.get_cartas().row_count(), 3);
+
+    // Colección: estantes por etiqueta; ↑ ↓ saltan de estante.
+    while ui.get_modo() != 10 {
+        teclear(ui, "m");
+    }
+    let grupos: Vec<String> = ui.get_grupos().iter().map(|g| g.to_string()).collect();
+    assert!(grupos.len() >= 2, "{grupos:?}");
+    tecla(ui, Key::Home);
+    tecla(ui, Key::DownArrow);
+    let actual = usize::try_from(ui.get_actual()).unwrap();
+    let carta = ui.get_cartas().row_data(actual).unwrap();
+    assert_eq!((carta.grupo, carta.en_grupo), (1, 0));
+    assert_eq!(
+        ui.get_lista(),
+        "Biblioteca",
+        "en Colección ↓ no cambia de lista"
+    );
+    teclear(ui, "k");
+    assert!(ui.get_mensaje().contains("arco"), "{}", ui.get_mensaje());
+    assert_eq!(ui.get_curva(), 1);
+    teclear(ui, "K");
 }

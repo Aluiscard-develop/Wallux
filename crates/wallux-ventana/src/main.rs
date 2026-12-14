@@ -134,6 +134,7 @@ fn ejecutar() -> Result<(), Box<dyn std::error::Error>> {
         sistema: Rc::new(wallux::desinstalar::SistemaReal),
         atajos: Rc::new(kde::atajo::KGlobalAccelDbus),
         bloqueo: std::sync::Arc::new(kde::bloqueo::BloqueoKde),
+        colores: Rc::new(colores),
     })?;
     if let Some(abrir) = seccion {
         abrir(&ventana);

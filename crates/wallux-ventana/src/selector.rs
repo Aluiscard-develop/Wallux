@@ -9,18 +9,22 @@ use std::rc::Rc;
 use std::sync::mpsc;
 
 use image::RgbaImage;
+use nucleo::etiquetas::Etiquetas;
+use nucleo::metadatos::{Familia, Forma as FormaFondo};
 use nucleo::propias::{self, Propias};
 use nucleo::protocolo::Peticion;
 use nucleo::rutas::Rutas;
-use nucleo::selector::{self as preferencias, Modo, Orden, Preferencias, Vista};
+use nucleo::selector::{self as preferencias, Disposicion, Modo, Preferencias, Vista};
 use nucleo::we::{self, Biblioteca, Fondo};
 use nucleo::{Error, Resultado};
-use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
+use slint::{
+    ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel,
+};
 use wallux::cliente;
 
 use crate::abanico;
 use crate::idioma::{self, tr, trf};
-use crate::interfaz::{Carta, Selector};
+use crate::interfaz::{Carta, Etiqueta, Selector};
 use crate::miniaturas::Forma;
 use crate::vivo::{self, Vivo};
 use crate::{Fabrica, atender_local, miniaturas, plasma};
@@ -42,9 +46,15 @@ fn forma(modo: Modo) -> Forma {
         Modo::Rejilla => Forma::Cuadrada,
         Modo::Panal => Forma::Hexagono,
         Modo::Triangulos => Forma::Triangulo,
-        Modo::Profundidad | Modo::Abanico | Modo::Rueda | Modo::Pila | Modo::Rebanadas => {
-            Forma::Plana
-        }
+        Modo::Diamantes => Forma::Diamante,
+        Modo::Profundidad
+        | Modo::Abanico
+        | Modo::Rueda
+        | Modo::Pila
+        | Modo::Rebanadas
+        | Modo::Muro
+        | Modo::Coleccion
+        | Modo::Arena => Forma::Plana,
     }
 }
 
@@ -90,6 +100,17 @@ struct Pedido {
     forma: Forma,
 }
 
+/// Lo que hace cada fila de acciones del reverso de la tarjeta.
+#[derive(Clone)]
+enum AccionReverso {
+    CopiarImagen,
+    CopiarRuta,
+    AbrirCarpeta,
+    RegenerarMiniatura,
+    /// Añadir a esta playlist propia.
+    Anadir(String),
+}
+
 struct Estado {
     rutas: Rutas,
     shell: Fabrica,
@@ -114,14 +135,26 @@ struct Estado {
     pedidas: HashSet<String>,
     generador: Option<mpsc::Sender<Pedido>>,
     grandes: HashMap<String, Grande>,
-    /// Para el orden por color; se leen y calculan la primera vez que hace falta.
-    claves_color: Option<crate::color::ClavesColor>,
+    /// Medidas de cada fondo para los órdenes y filtros que las usan; se leen y calculan la
+    /// primera vez que hace falta.
+    medidas: Option<crate::medidas::Medidas>,
+    /// Carpetas de fondos para el filtro de carpeta (O), con su nombre.
+    carpetas: Vec<(&'static str, PathBuf)>,
+    /// Panel de etiquetas: lo escrito y las etiquetas que se muestran.
+    texto_etiquetas: String,
+    lista_etiquetas: Vec<String>,
+    /// Acciones del reverso.
+    acciones: Vec<AccionReverso>,
+    /// Estantes del modo Colección: nombre y dónde empieza cada uno en `visibles`.
+    estantes: Vec<(String, usize)>,
     /// Animación de entrada de la última vez (para que «al azar» no la repita).
     entrada: Option<usize>,
     /// Vista previa animada de la elegida, si hay; la espera antes de arrancarla, y un número
     /// que cambia con cada tarjeta para tirar los cuadros que llegan tarde.
     vivo: Option<Vivo>,
     espera: slint::Timer,
+    /// Mira cada pocos segundos si la biblioteca cambió en disco.
+    vigilancia: slint::Timer,
     turno: u64,
     ui: slint::Weak<Selector>,
     /// Modo Rebanadas: la elegida «en movimiento» (gira hacia `actual`), el reloj que mueve el
@@ -141,6 +174,84 @@ thread_local! {
 
 fn con_estado<R>(f: impl FnOnce(&mut Estado) -> R) -> Option<R> {
     SELECTOR.with(|e| e.borrow_mut().as_mut().map(f))
+}
+
+fn nombre_pantalla(pantalla: Option<i32>) -> String {
+    pantalla.map_or_else(
+        || tr("Todas las pantallas").to_owned(),
+        |p| trf("Pantalla {}", &[&p]),
+    )
+}
+
+/// Transparencia, insignias, disposición y teclas guardadas.
+fn pintar_preferencias(ui: &Selector, preferencias: &Preferencias) {
+    ui.set_opacidad(crate::opacidad_visible(preferencias));
+    ui.set_insignias(!preferencias.sin_insignias);
+    pintar_disposicion(ui, preferencias.disposicion);
+    pintar_teclas(ui, &preferencias.teclas);
+}
+
+/// Las teclas configuradas; si alguna no es la de fábrica, también la ayuda.
+fn pintar_teclas(ui: &Selector, cambios: &std::collections::BTreeMap<String, String>) {
+    let en_uso = nucleo::teclas::en_uso(cambios);
+    let texto = |c: char| SharedString::from(c.to_string());
+    let minusculas: Vec<SharedString> = en_uso.iter().map(|&c| texto(c)).collect();
+    let mayusculas: Vec<SharedString> = en_uso
+        .iter()
+        .map(|&c| texto(nucleo::teclas::mayuscula(c)))
+        .collect();
+    ui.set_teclas(ModelRc::new(VecModel::from(minusculas)));
+    ui.set_teclas_mayus(ModelRc::new(VecModel::from(mayusculas)));
+    if !cambios.is_empty() {
+        ui.set_ayuda(ayuda_de_teclas(&en_uso).into());
+    }
+}
+
+/// La ayuda de teclas con las teclas en uso.
+pub(crate) fn ayuda_de_teclas(en_uso: &[char; 13]) -> String {
+    let mut partes = vec![
+        tr("Tab tipo").to_owned(),
+        tr("Alt+← → orden").to_owned(),
+        tr("Espacio detalles").to_owned(),
+    ];
+    for (accion, &tecla) in nucleo::teclas::Accion::TODAS.iter().zip(en_uso) {
+        let (sola, con_mayus) = accion.descripcion();
+        let grande = nucleo::teclas::mayuscula(tecla);
+        partes.push(format!("{grande} {}", tr(sola)));
+        if let Some(otra) = con_mayus {
+            partes.push(trf("Mayús+{} {}", &[&grande, &tr(otra)]));
+        }
+    }
+    let mut texto = tr(
+        "← → ↑ ↓ elegir   ·   Ctrl+↑ ↓ lista   ·   Enter: esta pantalla   ·   Mayús+Enter: todas   ·   Esc: cerrar",
+    )
+    .to_owned();
+    for fila in partes.chunks(7) {
+        texto.push('\n');
+        texto.push_str(&fila.join("   ·   "));
+    }
+    texto
+}
+
+fn pintar_disposicion(ui: &Selector, d: Disposicion) {
+    let d = d.acotada();
+    ui.set_tamano(f32::from(d.tamano) / 100.0);
+    ui.set_altura(f32::from(d.altura) / 100.0);
+    ui.set_barra_abajo(d.barra_abajo);
+    ui.set_sin_ayuda(d.sin_ayuda);
+}
+
+fn leer_disposicion(ui: &Selector) -> Disposicion {
+    // Ya acotados a 0,25–1,4 en el selector: caben en u8.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let por_ciento = |v: f32| (v * 100.0).round().clamp(0.0, 255.0) as u8;
+    Disposicion {
+        tamano: por_ciento(ui.get_tamano()),
+        altura: por_ciento(ui.get_altura()),
+        barra_abajo: ui.get_barra_abajo(),
+        sin_ayuda: ui.get_sin_ayuda(),
+    }
+    .acotada()
 }
 
 fn buffer(rgba: &RgbaImage) -> SharedPixelBuffer<Rgba8Pixel> {
@@ -170,6 +281,12 @@ impl Estado {
         self.preferencias.modo
     }
 
+    /// Lo organizado con L (tamaño, altura, barra y ayuda) se guarda al salir de organizar.
+    fn guardar_disposicion(&mut self, ui: &Selector) {
+        self.preferencias.disposicion = leer_disposicion(ui);
+        self.guardar_preferencias(ui);
+    }
+
     fn guardar_preferencias(&self, ui: &Selector) {
         if let Err(error) = self.preferencias.guardar(&self.rutas.selector()) {
             ui.set_mensaje(error.to_string().into());
@@ -180,40 +297,87 @@ impl Estado {
         self.biblioteca.por_id(id)?.vista_previa.clone()
     }
 
-    fn carta(&self, id: &str) -> Option<Carta> {
+    fn carta(&self, indice: usize, id: &str) -> Option<Carta> {
         let f = self.biblioteca.por_id(id)?;
+        let grupo = self
+            .estantes
+            .iter()
+            .rposition(|&(_, inicio)| inicio <= indice)
+            .unwrap_or(0);
+        let inicio = self.estantes.get(grupo).map_or(0, |&(_, i)| i);
         Some(Carta {
+            grupo: i32::try_from(grupo).unwrap_or(0),
+            en_grupo: i32::try_from(indice - inicio).unwrap_or(0),
             id: id.into(),
             titulo: f.titulo.as_str().into(),
             tipo: tr(f.tipo.nombre()).into(),
+            insignia: insignia(f).into(),
             favorito: self.preferencias.es_favorito(id),
             miniatura: self.imagenes.get(id).cloned().unwrap_or_default(),
         })
     }
 
     fn pintar_lista(&self, ui: &Selector) {
-        let cartas: Vec<Carta> = self.ids().iter().filter_map(|id| self.carta(id)).collect();
+        let cartas: Vec<Carta> = self
+            .ids()
+            .iter()
+            .enumerate()
+            .filter_map(|(i, id)| self.carta(i, id))
+            .collect();
         self.cartas.set_vec(cartas);
+        let grupos: Vec<slint::SharedString> = self
+            .estantes
+            .iter()
+            .map(|(nombre, _)| {
+                if nombre.is_empty() {
+                    tr("Sin etiqueta").into()
+                } else {
+                    nombre.as_str().into()
+                }
+            })
+            .collect();
+        ui.set_grupos(ModelRc::new(VecModel::from(grupos)));
+        ui.set_curva(i32::try_from(self.preferencias.curva.indice()).unwrap_or(0));
         ui.set_lista(self.listas[self.lista].nombre.as_str().into());
         ui.set_modo(i32::try_from(self.modo().indice()).unwrap_or(0));
         let tipo = tr(self.vista.tipo.map_or("todos", |t| t.nombre()));
-        let favoritos = if self.vista.solo_favoritos {
-            tr("  ·  ★ solo favoritos")
-        } else {
-            ""
-        };
-        ui.set_filtros(
-            trf(
-                "{}  ·  Tipo: {}  ·  Orden: {}{}",
-                &[
-                    &tr(self.modo().nombre()),
-                    &tipo,
-                    &tr(self.vista.orden.nombre()),
-                    &favoritos,
-                ],
-            )
-            .into(),
+        let mut filtros = trf(
+            "{}  ·  Tipo: {}  ·  Orden: {}",
+            &[
+                &tr(self.modo().nombre()),
+                &tipo,
+                &tr(self.vista.orden.nombre()),
+            ],
         );
+        if self.vista.solo_favoritos {
+            filtros.push_str(tr("  ·  ★ solo favoritos"));
+        }
+        if let Some(forma) = self.vista.forma {
+            filtros.push_str(&trf("  ·  Forma: {}", &[&tr(nombre_forma(forma))]));
+        }
+        if let Some(familia) = self.vista.familia {
+            filtros.push_str(&trf("  ·  Color: {}", &[&tr(familia.nombre())]));
+        }
+        if let Some(carpeta) = &self.vista.carpeta
+            && let Some((nombre, _)) = self.carpetas.iter().find(|(_, c)| c == carpeta)
+        {
+            filtros.push_str(&trf("  ·  Carpeta: {}", &[&tr(nombre)]));
+        }
+        if let Some(perfil) = &self.vista.perfil {
+            filtros.push_str(&trf("  ·  Perfil: {}", &[&perfil.nombre]));
+        }
+        if !self.vista.etiquetas.is_empty() {
+            let union = if self.vista.todas_las_etiquetas {
+                " + "
+            } else {
+                " | "
+            };
+            filtros.push_str(&trf(
+                "  ·  Etiquetas: {}",
+                &[&self.vista.etiquetas.join(union)],
+            ));
+        }
+        ui.set_filtros(filtros.into());
         self.pintar_actual(ui);
     }
 
@@ -241,17 +405,38 @@ impl Estado {
         } else {
             ""
         };
-        trf(
-            "Tipo: {}\nEtiquetas: {}\nOrigen: {}\nId: {}\nCarpeta: {}{}",
+        let mut texto = trf(
+            "Tipo: {}\nEtiquetas: {}\nOrigen: {}\nId: {}\nCarpeta: {}",
             &[
                 &tr(f.tipo.nombre()),
                 &etiquetas,
                 &procedencia,
                 &f.id,
                 &f.carpeta.display(),
-                &favorito,
             ],
-        )
+        );
+        let m = self
+            .medidas
+            .as_ref()
+            .and_then(|m| m.de(&f.id))
+            .unwrap_or_else(|| crate::medidas::medir(f));
+        if m.ancho > 0 {
+            texto.push_str(&trf("\nResolución: {}×{}", &[&m.ancho, &m.alto]));
+        }
+        if m.bytes > 0 {
+            texto.push_str(&trf("\nTamaño: {}", &[&peso(m.bytes)]));
+        }
+        if let Some(ms) = m.duracion_ms {
+            texto.push_str(&trf("\nDuración: {}", &[&duracion(ms)]));
+        }
+        if let Some(fecha) = instalado(f).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        {
+            texto.push_str(&trf("\nModificado: {}", &[&fecha_legible(fecha.as_secs())]));
+        }
+        let veces = self.preferencias.veces(&f.id);
+        texto.push_str(&trf("\nPuesto desde Wallux: {} veces", &[&veces]));
+        texto.push_str(favorito);
+        texto
     }
 
     fn pintar_actual(&self, ui: &Selector) {
@@ -262,6 +447,15 @@ impl Estado {
         } else {
             "".into()
         });
+        let textos: Vec<slint::SharedString> = if self.volteada {
+            self.acciones
+                .iter()
+                .map(|a| Self::texto_accion(a).into())
+                .collect()
+        } else {
+            Vec::new()
+        };
+        ui.set_acciones(ModelRc::new(VecModel::from(textos)));
         let g = self
             .ids()
             .get(self.actual)
@@ -607,9 +801,10 @@ impl Estado {
             &self.listas[self.lista].ids,
             &self.biblioteca,
             &self.preferencias,
-            &mut self.claves_color,
+            &mut self.medidas,
             &self.rutas,
         );
+        self.agrupar();
         self.actual = elegido
             .and_then(|id| self.visibles.iter().position(|v| *v == id))
             .unwrap_or(0);
@@ -623,6 +818,61 @@ impl Estado {
         let foco = self.actual as f32;
         self.foco = foco;
         self.pintar_abanico(ui, false);
+    }
+
+    /// En el modo Colección ordena los visibles por estantes; en los demás no hay estantes.
+    fn agrupar(&mut self) {
+        if self.modo() == Modo::Coleccion {
+            let (ids, estantes) = preferencias::agrupar(&self.visibles, &self.biblioteca);
+            self.visibles = ids;
+            self.estantes = estantes;
+        } else {
+            self.estantes.clear();
+        }
+    }
+
+    /// Como `agrupar`, sin perder el fondo elegido.
+    fn agrupar_quedandose(&mut self) {
+        let elegido = self.visibles.get(self.actual).cloned();
+        self.agrupar();
+        self.actual = elegido
+            .and_then(|id| self.visibles.iter().position(|v| *v == id))
+            .unwrap_or(0);
+    }
+
+    /// Salta al primer fondo del estante anterior o siguiente (modo Colección); en los demás
+    /// modos, cambia de lista.
+    fn mover_grupo(&mut self, ui: &Selector, paso: i32) {
+        if self.estantes.is_empty() {
+            self.cambiar_lista(ui, paso);
+            return;
+        }
+        let actual = self
+            .estantes
+            .iter()
+            .rposition(|&(_, inicio)| inicio <= self.actual)
+            .unwrap_or(0);
+        let ultimo = self.estantes.len() - 1;
+        let destino = usize::try_from(
+            (i64::try_from(actual).unwrap_or(0) + i64::from(paso))
+                .clamp(0, i64::try_from(ultimo).unwrap_or(0)),
+        )
+        .unwrap_or(0);
+        let inicio = self.estantes[destino].1;
+        self.ir_a(ui, inicio);
+    }
+
+    fn cambiar_curva(&mut self, ui: &Selector, paso: i32) {
+        self.preferencias.curva = self.preferencias.curva.mover(paso);
+        self.guardar_preferencias(ui);
+        ui.set_curva(i32::try_from(self.preferencias.curva.indice()).unwrap_or(0));
+        ui.set_mensaje(
+            trf(
+                "Curva de la cuadrícula: {}",
+                &[&tr(self.preferencias.curva.nombre())],
+            )
+            .into(),
+        );
     }
 
     /// Repite la animación de entrada de las tarjetas con el estilo que toque.
@@ -718,7 +968,265 @@ impl Estado {
 
     fn voltear(&mut self, ui: &Selector) {
         self.volteada = !self.volteada && !self.ids().is_empty();
+        if self.volteada {
+            self.acciones = acciones(&self.rutas);
+            ui.set_accion(0);
+        }
         self.pintar_actual(ui);
+    }
+
+    fn texto_accion(accion: &AccionReverso) -> String {
+        match accion {
+            AccionReverso::CopiarImagen => tr("Copiar imagen").into(),
+            AccionReverso::CopiarRuta => tr("Copiar ruta").into(),
+            AccionReverso::AbrirCarpeta => tr("Abrir la carpeta").into(),
+            AccionReverso::RegenerarMiniatura => tr("Regenerar miniatura").into(),
+            AccionReverso::Anadir(nombre) => trf("Añadir a «{}»", &[nombre]),
+        }
+    }
+
+    fn accionar(&mut self, ui: &Selector, indice: i32) {
+        let Some(accion) = usize::try_from(indice)
+            .ok()
+            .and_then(|i| self.acciones.get(i))
+            .cloned()
+        else {
+            return;
+        };
+        let Some(f) = self
+            .ids()
+            .get(self.actual)
+            .and_then(|id| self.biblioteca.por_id(id))
+            .cloned()
+        else {
+            return;
+        };
+        let resultado: Resultado<String> = match accion {
+            AccionReverso::CopiarImagen => match &f.vista_previa {
+                Some(previa) => {
+                    crate::escritorio::copiar_imagen(previa).map(|()| tr("Imagen copiada").into())
+                }
+                None => Err(Error::usuario(tr("este fondo no tiene vista previa"))),
+            },
+            AccionReverso::CopiarRuta => {
+                crate::escritorio::copiar_texto(&f.ruta_archivo().to_string_lossy())
+                    .map(|()| tr("Ruta copiada").into())
+            }
+            AccionReverso::AbrirCarpeta => {
+                crate::escritorio::abrir_carpeta(&f.carpeta).map(|()| String::new())
+            }
+            AccionReverso::RegenerarMiniatura => {
+                miniaturas::olvidar(&self.rutas.miniaturas(), &f.id);
+                if let Some(m) = &mut self.medidas {
+                    m.olvidar(&f.id);
+                }
+                self.imagenes.remove(&f.id);
+                self.grandes.remove(&f.id);
+                self.precargar();
+                Ok(tr("Miniatura regenerada").into())
+            }
+            AccionReverso::Anadir(nombre) => {
+                let ruta = self.rutas.playlists_propias();
+                Propias::leer(&ruta)
+                    .and_then(|mut p| {
+                        let n = p.anadir(&nombre, std::slice::from_ref(&f.id))?;
+                        p.guardar(&ruta)?;
+                        Ok(n)
+                    })
+                    .map(|n| {
+                        if n == 0 {
+                            trf("Ya estaba en «{}»", &[&nombre])
+                        } else {
+                            trf("Añadido a «{}»", &[&nombre])
+                        }
+                    })
+            }
+        };
+        match resultado {
+            Ok(mensaje) => ui.set_mensaje(mensaje.into()),
+            Err(error) => ui.set_mensaje(error.to_string().into()),
+        }
+    }
+
+    fn cambiar_forma(&mut self, ui: &Selector, paso: i32) {
+        const FORMAS: [Option<FormaFondo>; 4] = [
+            None,
+            Some(FormaFondo::Ancha),
+            Some(FormaFondo::Alta),
+            Some(FormaFondo::Cuadrada),
+        ];
+        self.vista.forma = rotar(&FORMAS, &self.vista.forma, paso);
+        self.recalcular(ui);
+    }
+
+    fn cambiar_color(&mut self, ui: &Selector, paso: i32) {
+        self.vista.familia = Familia::mover(self.vista.familia, paso);
+        self.recalcular(ui);
+    }
+
+    fn cambiar_carpeta(&mut self, ui: &Selector, paso: i32) {
+        let opciones: Vec<Option<PathBuf>> = std::iter::once(None)
+            .chain(self.carpetas.iter().map(|(_, c)| Some(c.clone())))
+            .collect();
+        self.vista.carpeta = rotar(&opciones, &self.vista.carpeta, paso);
+        self.recalcular(ui);
+    }
+
+    fn cambiar_perfil(&mut self, ui: &Selector, paso: i32) {
+        if self.preferencias.perfiles.is_empty() {
+            ui.set_mensaje(tr("No hay perfiles: créalos en la ventana, sección Ajustes").into());
+            return;
+        }
+        self.preferencias.cambiar_perfil(paso);
+        self.vista.perfil = self.preferencias.perfil().cloned();
+        self.guardar_preferencias(ui);
+        self.recalcular(ui);
+    }
+
+    /// Abre el panel de etiquetas con todas las de la biblioteca.
+    fn abrir_etiquetas(&mut self, ui: &Selector) {
+        self.texto_etiquetas.clear();
+        ui.set_etiqueta_actual(0);
+        self.pintar_etiquetas(ui);
+    }
+
+    fn filtrar_etiquetas(&mut self, ui: &Selector, texto: &str) {
+        texto.clone_into(&mut self.texto_etiquetas);
+        ui.set_etiqueta_actual(0);
+        self.pintar_etiquetas(ui);
+    }
+
+    fn pintar_etiquetas(&mut self, ui: &Selector) {
+        let buscado = nucleo::filtro::normalizar(self.texto_etiquetas.trim());
+        let propias = Etiquetas::leer(&self.rutas.etiquetas()).unwrap_or_default();
+        let elegido = self.ids().get(self.actual).cloned().unwrap_or_default();
+        let normal = |e: &str| nucleo::filtro::normalizar(e);
+        let lista: Vec<(String, usize)> = self
+            .biblioteca
+            .etiquetas()
+            .into_iter()
+            .filter(|(e, _)| normal(e).contains(&buscado))
+            .collect();
+        self.lista_etiquetas = lista.iter().map(|(e, _)| e.clone()).collect();
+        let filas: Vec<Etiqueta> = lista
+            .into_iter()
+            .map(|(nombre, cuenta)| Etiqueta {
+                elegida: self
+                    .vista
+                    .etiquetas
+                    .iter()
+                    .any(|v| normal(v) == normal(&nombre)),
+                propia: propias.de(&elegido).any(|p| normal(p) == normal(&nombre)),
+                cuenta: i32::try_from(cuenta).unwrap_or(i32::MAX),
+                nombre: nombre.into(),
+            })
+            .collect();
+        ui.set_etiquetas(ModelRc::new(VecModel::from(filas)));
+        ui.set_todas_etiquetas(self.vista.todas_las_etiquetas);
+    }
+
+    fn alternar_etiqueta(&mut self, ui: &Selector, indice: i32) {
+        let Some(nombre) = usize::try_from(indice)
+            .ok()
+            .and_then(|i| self.lista_etiquetas.get(i))
+            .cloned()
+        else {
+            return;
+        };
+        let normal = nucleo::filtro::normalizar(&nombre);
+        let antes = self.vista.etiquetas.len();
+        self.vista
+            .etiquetas
+            .retain(|e| nucleo::filtro::normalizar(e) != normal);
+        if antes == self.vista.etiquetas.len() {
+            self.vista.etiquetas.push(nombre);
+        }
+        self.recalcular(ui);
+        self.pintar_etiquetas(ui);
+    }
+
+    fn cambiar_coincidencia(&mut self, ui: &Selector) {
+        self.vista.todas_las_etiquetas = !self.vista.todas_las_etiquetas;
+        self.recalcular(ui);
+        self.pintar_etiquetas(ui);
+    }
+
+    /// Añade una etiqueta propia al elegido o a todos los de la vista.
+    fn anadir_etiqueta(&mut self, ui: &Selector, texto: &str, todos: bool) {
+        let ids: Vec<String> = if todos {
+            self.ids().to_vec()
+        } else {
+            self.ids().get(self.actual).cloned().into_iter().collect()
+        };
+        if ids.is_empty() {
+            return;
+        }
+        let ruta = self.rutas.etiquetas();
+        let resultado = Etiquetas::leer(&ruta).and_then(|mut e| {
+            if e.anadir(ids.iter().map(String::as_str), texto) {
+                e.guardar(&ruta)?;
+            }
+            Ok(())
+        });
+        match resultado {
+            Ok(()) => {
+                ui.set_mensaje(
+                    trf(
+                        "Etiqueta «{}» añadida a {} fondo(s)",
+                        &[&texto.trim(), &ids.len()],
+                    )
+                    .into(),
+                );
+                self.recargar_biblioteca(ui);
+            }
+            Err(error) => ui.set_mensaje(error.to_string().into()),
+        }
+        self.texto_etiquetas.clear();
+        self.pintar_etiquetas(ui);
+    }
+
+    fn quitar_etiqueta(&mut self, ui: &Selector, indice: i32) {
+        let (Some(nombre), Some(id)) = (
+            usize::try_from(indice)
+                .ok()
+                .and_then(|i| self.lista_etiquetas.get(i))
+                .cloned(),
+            self.ids().get(self.actual).cloned(),
+        ) else {
+            return;
+        };
+        let ruta = self.rutas.etiquetas();
+        let resultado = Etiquetas::leer(&ruta).and_then(|mut e| {
+            let cambio = e.quitar(&id, &nombre);
+            if cambio {
+                e.guardar(&ruta)?;
+            }
+            Ok(cambio)
+        });
+        match resultado {
+            Ok(true) => {
+                ui.set_mensaje(trf("Etiqueta «{}» quitada", &[&nombre]).into());
+                self.recargar_biblioteca(ui);
+            }
+            Ok(false) => ui.set_mensaje(
+                tr("Solo se pueden quitar las etiquetas propias (✎) del fondo elegido").into(),
+            ),
+            Err(error) => ui.set_mensaje(error.to_string().into()),
+        }
+        self.pintar_etiquetas(ui);
+    }
+
+    /// Vuelve a leer la biblioteca y las playlists (fondos nuevos, etiquetas cambiadas).
+    fn recargar_biblioteca(&mut self, ui: &Selector) {
+        self.biblioteca = nucleo::desinstalar::biblioteca_visible(&self.rutas);
+        let nombre = self.listas[self.lista].nombre.clone();
+        self.listas = listas(&self.rutas, &self.biblioteca);
+        self.lista = self
+            .listas
+            .iter()
+            .position(|l| l.nombre == nombre)
+            .unwrap_or(0);
+        self.recalcular(ui);
     }
 
     fn buscar(&mut self, ui: &Selector, texto: &str) {
@@ -779,7 +1287,12 @@ fn listas(rutas: &Rutas, biblioteca: &Biblioteca) -> Vec<Lista> {
     }];
     let de_we = we::leer_playlists(&rutas.config_we()).unwrap_or_default();
     let mias = Propias::leer(&rutas.playlists_propias()).unwrap_or_default();
-    for p in propias::todas(&de_we, &mias) {
+    let mut todas = propias::todas(&de_we, &mias);
+    if todas.iter().any(|p| p.filtro.is_some()) {
+        let cache = nucleo::metadatos::Cache::leer(&rutas.cache_metadatos());
+        propias::resolver_filtros(&mut todas, biblioteca, |f| Some(cache.o_leer(f)));
+    }
+    for p in todas {
         let ids = biblioteca
             .resolver(&p.ids)
             .0
@@ -794,27 +1307,139 @@ fn listas(rutas: &Rutas, biblioteca: &Biblioteca) -> Vec<Lista> {
     listas
 }
 
-/// Los ids de `ids` que pasan la vista, en su orden. Para el orden por color lee (o calcula y
-/// guarda) antes las claves de los que se van a ordenar.
+/// Si la vista necesita las medidas de los fondos (orden o filtro por color, resolución, forma…).
+fn usa_medidas(vista: &Vista) -> bool {
+    vista.orden.usa_metadatos()
+        || vista.forma.is_some()
+        || vista.familia.is_some()
+        || vista
+            .texto
+            .split_whitespace()
+            .any(|t| nucleo::filtro::Condicion::leer(t.trim_start_matches('-')).is_some())
+}
+
+/// Los ids de `ids` que pasan la vista, en su orden. Si hacen falta medidas, las lee (o calcula
+/// y guarda) antes para los fondos de la lista.
 fn visibles(
     vista: &Vista,
     ids: &[String],
     biblioteca: &Biblioteca,
     preferencias: &Preferencias,
-    claves: &mut Option<crate::color::ClavesColor>,
+    medidas: &mut Option<crate::medidas::Medidas>,
     rutas: &Rutas,
 ) -> Vec<String> {
-    if vista.orden != Orden::Color {
+    if !usa_medidas(vista) {
         return vista.aplicar(ids, biblioteca, preferencias, instalado);
     }
-    let claves = claves.get_or_insert_with(|| {
-        crate::color::ClavesColor::leer(rutas.miniaturas().join("colores.tsv"))
-    });
-    claves.completar(ids.iter().filter_map(|id| biblioteca.por_id(id)));
-    let claves = &*claves;
-    vista.aplicar_con_color(ids, biblioteca, preferencias, instalado, |f| {
-        claves.clave(&f.id)
+    let medidas =
+        medidas.get_or_insert_with(|| crate::medidas::Medidas::leer(rutas.cache_metadatos()));
+    medidas.completar(ids.iter().filter_map(|id| biblioteca.por_id(id)));
+    let medidas = &*medidas;
+    vista.aplicar_con(ids, biblioteca, preferencias, instalado, |f| {
+        medidas.de(&f.id)
     })
+}
+
+/// Insignia corta del tipo, como en skwd-wall.
+fn insignia(f: &Fondo) -> &'static str {
+    match f.tipo {
+        we::Tipo::Scene => "WE",
+        we::Tipo::Video => "VID",
+        we::Tipo::Web if f.id.starts_with("wallux-") => "IMG",
+        we::Tipo::Web => "WEB",
+    }
+}
+
+fn nombre_forma(forma: FormaFondo) -> &'static str {
+    match forma {
+        FormaFondo::Ancha => "ancha",
+        FormaFondo::Alta => "alta",
+        FormaFondo::Cuadrada => "cuadrada",
+    }
+}
+
+/// El siguiente de `opciones` (o el anterior), dando la vuelta.
+fn rotar<T: Clone + PartialEq>(opciones: &[T], actual: &T, paso: i32) -> T {
+    let n = i64::try_from(opciones.len()).unwrap_or(1);
+    let i = opciones.iter().position(|o| o == actual).unwrap_or(0);
+    let nuevo = (i64::try_from(i).unwrap_or(0) + i64::from(paso)).rem_euclid(n);
+    opciones[usize::try_from(nuevo).unwrap_or(0)].clone()
+}
+
+/// Carpetas de fondos con nombre, para el filtro de carpeta.
+fn carpetas(rutas: &Rutas) -> Vec<(&'static str, PathBuf)> {
+    const NOMBRES: [&str; 4] = [
+        "Steam Workshop",
+        "Mis proyectos",
+        "Incluidos con Wallpaper Engine",
+        "Agregados con Wallux",
+    ];
+    NOMBRES
+        .into_iter()
+        .zip(rutas.carpetas_de_fondos())
+        .collect()
+}
+
+/// Acciones del reverso: copiar, abrir, regenerar y una por cada playlist propia.
+fn acciones(rutas: &Rutas) -> Vec<AccionReverso> {
+    let mut lista = vec![
+        AccionReverso::CopiarImagen,
+        AccionReverso::CopiarRuta,
+        AccionReverso::AbrirCarpeta,
+        AccionReverso::RegenerarMiniatura,
+    ];
+    let propias = Propias::leer(&rutas.playlists_propias()).unwrap_or_default();
+    lista.extend(
+        propias
+            .playlists
+            .iter()
+            .map(|p| AccionReverso::Anadir(p.nombre.clone())),
+    );
+    lista
+}
+
+/// «1,5 MB».
+fn peso(bytes: u64) -> String {
+    const UNIDADES: [&str; 4] = ["B", "KB", "MB", "GB"];
+    // Solo para mostrar.
+    #[allow(clippy::cast_precision_loss)]
+    let mut valor = bytes as f64;
+    let mut unidad = 0;
+    while valor >= 1024.0 && unidad + 1 < UNIDADES.len() {
+        valor /= 1024.0;
+        unidad += 1;
+    }
+    if unidad == 0 {
+        format!("{bytes} B")
+    } else {
+        format!("{valor:.1} {}", UNIDADES[unidad]).replace('.', ",")
+    }
+}
+
+/// «1:05» o «1:02:03».
+fn duracion(ms: u64) -> String {
+    let s = ms / 1000;
+    if s >= 3600 {
+        format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
+    } else {
+        format!("{}:{:02}", s / 60, s % 60)
+    }
+}
+
+/// Fecha (UTC) de unos segundos desde 1970, como «2026-12-13».
+fn fecha_legible(segundos: u64) -> String {
+    // Días civiles desde la época (algoritmo de Howard Hinnant).
+    let dias = i64::try_from(segundos / 86_400).unwrap_or(0);
+    let z = dias + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let dia = doy - (153 * mp + 2) / 5 + 1;
+    let mes = if mp < 10 { mp + 3 } else { mp - 9 };
+    let ano = yoe + era * 400 + i64::from(mes <= 2);
+    format!("{ano:04}-{mes:02}-{dia:02}")
 }
 
 fn generador(cache: PathBuf) -> Option<mpsc::Sender<Pedido>> {
@@ -876,32 +1501,26 @@ pub fn montar_selector(opciones: OpcionesSelector) -> Result<Selector, slint::Pl
             .find_map(kde::id_de)
     });
     let preferencias = Preferencias::leer(&rutas.selector()).unwrap_or_default();
-    ui.set_opacidad(crate::opacidad_visible(&preferencias));
+    pintar_preferencias(&ui, &preferencias);
     let vista = Vista {
         orden: preferencias.orden,
+        perfil: preferencias.perfil().cloned(),
         ..Vista::default()
     };
-    let mut claves_color = None;
+    let mut medidas = None;
     let visibles = visibles(
         &vista,
         &listas[0].ids,
         &biblioteca,
         &preferencias,
-        &mut claves_color,
+        &mut medidas,
         &rutas,
     );
     let actual = puesto
         .and_then(|id| visibles.iter().position(|i| *i == id))
         .unwrap_or(0);
 
-    ui.set_pantalla(
-        pantalla
-            .map_or_else(
-                || tr("Todas las pantallas").to_owned(),
-                |p| trf("Pantalla {}", &[&p]),
-            )
-            .into(),
-    );
+    ui.set_pantalla(nombre_pantalla(pantalla).into());
     let mut estado = Estado {
         rutas: rutas.clone(),
         shell,
@@ -925,10 +1544,16 @@ pub fn montar_selector(opciones: OpcionesSelector) -> Result<Selector, slint::Pl
             None
         },
         grandes: HashMap::new(),
-        claves_color,
+        medidas,
+        carpetas: carpetas(&rutas),
+        texto_etiquetas: String::new(),
+        lista_etiquetas: Vec::new(),
+        acciones: Vec::new(),
+        estantes: Vec::new(),
         entrada: None,
         vivo: None,
         espera: slint::Timer::default(),
+        vigilancia: slint::Timer::default(),
         turno: 0,
         ui: ui.as_weak(),
         #[allow(clippy::cast_precision_loss)]
@@ -939,6 +1564,7 @@ pub fn montar_selector(opciones: OpcionesSelector) -> Result<Selector, slint::Pl
         mapas: Vec::new(),
     };
     ui.set_cartas(ModelRc::from(estado.cartas.clone()));
+    estado.agrupar_quedandose();
     estado.pintar_lista(&ui);
     estado.medir(&ui);
     estado.precargar();
@@ -946,10 +1572,28 @@ pub fn montar_selector(opciones: OpcionesSelector) -> Result<Selector, slint::Pl
     estado.entrar(&ui);
     estado.preparar_vivo(&ui);
     estado.pedir_abanico();
+    vigilar(&estado, &ui);
     SELECTOR.with(|s| *s.borrow_mut() = Some(estado));
 
     conectar(&ui);
     Ok(ui)
+}
+
+/// Cada 3 s mira si la biblioteca cambió en disco y, si es así, la relee.
+fn vigilar(estado: &Estado, ui: &Selector) {
+    let mut vigilante = crate::vigilar::Vigilante::nuevo(&estado.rutas);
+    let debil = ui.as_weak();
+    estado.vigilancia.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_secs(3),
+        move || {
+            if vigilante.cambio()
+                && let Some(ui) = debil.upgrade()
+            {
+                con_estado(|e| e.recargar_biblioteca(&ui));
+            }
+        },
+    );
 }
 
 fn conectar(ui: &Selector) {
@@ -1049,6 +1693,30 @@ fn conectar_vista(ui: &Selector) {
     });
     unir!(ui, on_cambiar_entrada, cambiar_entrada, i32);
     unir!(ui, on_cambiar_al_poner, cambiar_al_poner, i32);
+    unir!(ui, on_cambiar_forma, cambiar_forma, i32);
+    unir!(ui, on_mover_grupo, mover_grupo, i32);
+    unir!(ui, on_cambiar_curva, cambiar_curva, i32);
+    unir!(ui, on_guardar_disposicion, guardar_disposicion);
+    unir!(ui, on_cambiar_color, cambiar_color, i32);
+    unir!(ui, on_cambiar_carpeta, cambiar_carpeta, i32);
+    unir!(ui, on_cambiar_perfil, cambiar_perfil, i32);
+    unir!(ui, on_accionar, accionar, i32);
+    unir!(ui, on_abrir_etiquetas, abrir_etiquetas);
+    unir!(ui, on_alternar_etiqueta, alternar_etiqueta, i32);
+    unir!(ui, on_cambiar_coincidencia, cambiar_coincidencia);
+    unir!(ui, on_quitar_etiqueta, quitar_etiqueta, i32);
+    let debil = ui.as_weak();
+    ui.on_filtrar_etiquetas(move |texto| {
+        if let Some(ui) = debil.upgrade() {
+            con_estado(|e| e.filtrar_etiquetas(&ui, &texto));
+        }
+    });
+    let debil = ui.as_weak();
+    ui.on_anadir_etiqueta(move |texto, todos| {
+        if let Some(ui) = debil.upgrade() {
+            con_estado(|e| e.anadir_etiqueta(&ui, &texto, todos));
+        }
+    });
     let debil = ui.as_weak();
     ui.on_buscar(move |texto| {
         if let Some(ui) = debil.upgrade() {

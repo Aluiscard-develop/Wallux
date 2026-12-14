@@ -64,6 +64,22 @@ Kirigami.FormLayout {
         { clave: "zoom", texto: "Zoom" },
         { clave: "deslizar", texto: "Deslizar con rebote" },
         { clave: "cartas", texto: "Cartas" },
+        { clave: "arena", texto: "Arena que cae" },
+        { clave: "duna", texto: "Duna (viento)" },
+        { clave: "reloj", texto: "Reloj de arena" },
+        { clave: "acuarela", texto: "Acuarela" },
+        { clave: "carboncillo", texto: "Carboncillo" },
+        { clave: "pincel", texto: "Pincel de tinta" },
+        { clave: "recortes", texto: "Recortes de fotos" },
+        { clave: "lamas", texto: "Lamas que giran" },
+        { clave: "corazon", texto: "Corazón de papel" },
+        { clave: "arcade", texto: "Arcade (televisor de tubo)" },
+        { clave: "polaroid", texto: "Polaroid" },
+        { clave: "espiral", texto: "Espiral" },
+        { clave: "gota", texto: "Gota de agua" },
+        { clave: "burbujas", texto: "Burbujas" },
+        { clave: "rasgado", texto: "Papel rasgado" },
+        { clave: "telon", texto: "Telón" },
         { clave: "ninguna", texto: "Ninguna" }
     ]
 

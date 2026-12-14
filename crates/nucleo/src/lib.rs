@@ -6,17 +6,24 @@
 pub mod agregar;
 pub mod ajustes_fondo;
 pub mod bloqueo;
+pub mod comandos;
 pub mod desinstalar;
+pub mod efectos;
 pub mod error;
 pub mod estado;
+pub mod estudio;
+pub mod etiquetas;
 pub mod filtro;
 pub mod inicio;
+pub mod metadatos;
 pub mod propias;
 pub mod protocolo;
+pub mod reglas;
 pub mod reproductor;
 pub mod rutas;
 pub mod selector;
 pub mod steam;
+pub mod teclas;
 pub mod tema;
 pub mod we;
 

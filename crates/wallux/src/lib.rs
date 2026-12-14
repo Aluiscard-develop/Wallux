@@ -3,7 +3,10 @@
 pub mod cliente;
 pub mod desinstalar;
 pub mod json;
+pub mod optimizar;
+pub mod reglas_cli;
 pub mod rotador;
+pub mod sensores;
 pub mod servicio;
 
 pub use servicio::Servicio;

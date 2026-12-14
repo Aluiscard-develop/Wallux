@@ -43,6 +43,12 @@ pub enum Peticion {
     Restaurar,
     /// Releer playlists y biblioteca (tras editarlas en la ventana).
     Recargar,
+    /// Fija una pantalla (lo que va «a todas», playlists y reglas incluidas, se la salta) o la
+    /// suelta.
+    Fijar {
+        pantalla: i32,
+        fijar: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,6 +85,9 @@ pub struct EstadoRotador {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub otras: Vec<InfoReproduccion>,
     pub hay_respaldo: bool,
+    /// Pantallas fijadas.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fijadas: Vec<i32>,
 }
 
 impl EstadoRotador {

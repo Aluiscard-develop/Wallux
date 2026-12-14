@@ -213,6 +213,9 @@ pub struct Estado {
     pub otras: Vec<Reproduccion>,
     /// Configuración del plugin antes del primer cambio; `restaurar` la devuelve.
     pub respaldo: Option<Vec<Escritorio>>,
+    /// Pantallas fijadas: lo que va a todas las pantallas no las cambia.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub fijadas: std::collections::BTreeSet<i32>,
 }
 
 impl Estado {
@@ -307,6 +310,7 @@ mod pruebas {
                 tamano: None,
                 posicion: None,
             }]),
+            fijadas: [1].into(),
         };
         estado.guardar(&ruta).unwrap();
         assert_eq!(Estado::cargar(&ruta), (estado, None));

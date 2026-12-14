@@ -16,7 +16,8 @@ EFECTOS = [
     "fundido", "prisma", "polvo", "boceto", "grieta", "barrido", "carta", "estrellas", "onda",
     "persianas", "panal", "pixeles", "remolino", "cubo", "pagina", "tinta", "fuego", "glitch",
     "diafragma", "lluvia", "cuadros", "caleidoscopio", "luz", "neon", "arcoiris", "zoom", "deslizar",
-    "cartas",
+    "cartas", "arena", "duna", "reloj", "acuarela", "carboncillo", "pincel",
+    "recortes", "lamas", "corazon", "arcade", "polaroid", "espiral", "gota", "burbujas", "rasgado", "telon",
 ]
 CUADROS = 10
 

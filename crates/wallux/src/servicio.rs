@@ -9,6 +9,7 @@ use nucleo::bloqueo::Pantalla;
 use nucleo::estado::{CambioPantalla, Estado, Reproduccion};
 use nucleo::propias::{self, Origen, Playlist, Propias};
 use nucleo::protocolo::{EstadoRotador, FondoActual, InfoReproduccion, Peticion};
+use nucleo::reglas::{self, Accion, Contexto, Leida, Necesita, Reglas};
 use nucleo::reproductor::{Azar, Posicion, Reproductor};
 use nucleo::rutas::Rutas;
 use nucleo::we::{self, Biblioteca, Fondo};
@@ -46,6 +47,15 @@ pub struct Servicio<S: Shell> {
     bloqueo: Box<dyn kde::bloqueo::Bloqueo + Send>,
     /// Carpeta que lee el tema de SDDM (`nucleo::inicio`); si no existe, el inicio no es nuestro.
     inicio: PathBuf,
+    /// `reglas.toml` (para el lugar del sol) y sus reglas activas ya leídas.
+    reglas: Reglas,
+    leidas: Vec<Leida>,
+    /// Las reglas que mandan ahora, por pantalla: su acción ya se hizo y no se repite hasta que
+    /// dejen de cumplirse y vuelvan.
+    en_regla: Vec<(Option<i32>, String)>,
+    /// Comandos al poner un fondo (`comandos.toml`) y los que siguen en marcha, para recogerlos.
+    comandos: Vec<String>,
+    hijos: Vec<std::process::Child>,
 }
 
 impl<S: Shell> Servicio<S> {
@@ -63,6 +73,11 @@ impl<S: Shell> Servicio<S> {
             avisos: aviso.map(|e| e.to_string()).into_iter().collect(),
             bloqueo: Box::new(kde::bloqueo::BloqueoKde),
             inicio: PathBuf::from(nucleo::inicio::CARPETA),
+            reglas: Reglas::default(),
+            leidas: Vec::new(),
+            en_regla: Vec::new(),
+            comandos: Vec::new(),
+            hijos: Vec::new(),
         };
         servicio.recargar();
         servicio
@@ -170,6 +185,189 @@ impl<S: Shell> Servicio<S> {
             Propias::default()
         });
         self.playlists = propias::todas(&de_we, &mias);
+        resolver_filtros(&mut self.playlists, &self.biblioteca, &self.rutas);
+        let (archivo, leidas) = match Reglas::leer(&self.rutas.reglas()).and_then(|r| {
+            let leidas = r.leidas()?;
+            Ok((r, leidas))
+        }) {
+            Ok(r) => r,
+            Err(e) => {
+                self.avisos.push(e.to_string());
+                (Reglas::default(), Vec::new())
+            }
+        };
+        self.reglas = archivo;
+        self.leidas = leidas;
+        self.comandos = nucleo::comandos::Comandos::leer(&self.rutas.comandos())
+            .unwrap_or_else(|e| {
+                self.avisos.push(e.to_string());
+                nucleo::comandos::Comandos::default()
+            })
+            .al_poner;
+    }
+
+    /// Lanza los comandos de `comandos.toml` para el fondo recién puesto, sin esperarlos. Los
+    /// que ya terminaron se recogen aquí y en cada vuelta del rotador.
+    fn lanzar_comandos(&mut self, fondo: &Fondo, pantalla: Option<i32>) {
+        /// Tope de comandos a la vez: si se cuelgan, no se acumulan sin fin.
+        const TOPE: usize = 16;
+        self.recoger_comandos();
+        for plantilla in &self.comandos {
+            if self.hijos.len() >= TOPE {
+                self.avisos
+                    .push("demasiados comandos sin terminar: no se lanzan más".to_owned());
+                break;
+            }
+            let comando = nucleo::comandos::armar(plantilla, fondo, pantalla);
+            match std::process::Command::new("sh")
+                .arg("-c")
+                .arg(&comando)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .spawn()
+            {
+                Ok(hijo) => self.hijos.push(hijo),
+                Err(e) => self
+                    .avisos
+                    .push(format!("no se pudo lanzar «{plantilla}»: {e}")),
+            }
+        }
+    }
+
+    /// Recoge los comandos que ya terminaron (para que no queden zombis).
+    pub fn recoger_comandos(&mut self) {
+        self.hijos.retain_mut(|h| matches!(h.try_wait(), Ok(None)));
+    }
+
+    /// Qué sensores piden las reglas (`None`: no hay reglas y no hace falta mirar nada).
+    pub fn necesita_reglas(&self) -> Option<Necesita> {
+        (!self.leidas.is_empty()).then(|| reglas::necesita(&self.leidas))
+    }
+
+    /// Mira las reglas con lo que se sabe ahora (`contexto`; las pantallas las cuenta el
+    /// servicio si hacen falta) y hace la acción de las que acaban de empezar a cumplirse.
+    /// Devuelve sus nombres.
+    pub fn aplicar_reglas(&mut self, mut contexto: Contexto, ahora: u64) -> Resultado<Vec<String>> {
+        let Some(necesita) = self.necesita_reglas() else {
+            self.en_regla.clear();
+            return Ok(Vec::new());
+        };
+        if necesita.pantallas {
+            let mut pantallas: Vec<i32> = self
+                .plasma
+                .escritorios()?
+                .iter()
+                .map(|e| e.pantalla)
+                .collect();
+            pantallas.sort_unstable();
+            pantallas.dedup();
+            contexto.pantallas = u32::try_from(pantallas.len()).unwrap_or(0);
+        }
+        let sol = self.reglas.sol(&contexto);
+        let elegidas: Vec<Leida> = reglas::elegir(&self.leidas, &contexto, sol)
+            .into_iter()
+            .cloned()
+            .collect();
+        let antes = std::mem::replace(
+            &mut self.en_regla,
+            elegidas
+                .iter()
+                .map(|r| (r.pantalla, r.nombre.clone()))
+                .collect(),
+        );
+        let mut hechas = Vec::new();
+        let mut resultado = Ok(());
+        for r in elegidas {
+            if antes.contains(&(r.pantalla, r.nombre.clone())) {
+                continue;
+            }
+            match self.accion_de_regla(&r.accion, r.pantalla, ahora) {
+                Ok(()) => hechas.push(r.nombre),
+                Err(e) => {
+                    // Se reintenta en la próxima vuelta.
+                    self.en_regla
+                        .retain(|(p, n)| !(*p == r.pantalla && *n == r.nombre));
+                    resultado = Err(Error::usuario(format!("regla «{}»: {e}", r.nombre)));
+                }
+            }
+        }
+        resultado.map(|()| hechas)
+    }
+
+    fn accion_de_regla(
+        &mut self,
+        accion: &Accion,
+        pantalla: Option<i32>,
+        ahora: u64,
+    ) -> Resultado<()> {
+        match accion {
+            Accion::Playlist(nombre) => {
+                // Si ya suena ahí (por ejemplo al reiniciar el rotador), no se cambia el fondo.
+                let suena = self
+                    .en_curso
+                    .iter()
+                    .any(|e| e.playlist.nombre == *nombre && e.pantalla == pantalla);
+                if suena {
+                    return Ok(());
+                }
+                self.reproducir(nombre, None, pantalla, ahora)
+            }
+            Accion::Fondo(id) => {
+                if pantalla.is_none() && self.ultimo.as_deref() == Some(id) {
+                    return Ok(());
+                }
+                self.detener_en(pantalla)?;
+                self.poner(id, pantalla, ahora)
+            }
+            Accion::Azar => {
+                let fondos = self.biblioteca.fondos();
+                if fondos.is_empty() {
+                    return Err(Error::usuario("no hay fondos instalados"));
+                }
+                let id = fondos[self.azar.indice(fondos.len())].id.clone();
+                self.detener_en(pantalla)?;
+                self.poner(&id, pantalla, ahora)
+            }
+            Accion::Detener => self.detener_en(pantalla),
+            Accion::Pausar | Accion::Reanudar => self.ajustar(
+                pantalla,
+                &CambioPantalla {
+                    pausa: Some(*accion == Accion::Pausar),
+                    ..CambioPantalla::default()
+                },
+            ),
+        }
+    }
+
+    fn fijar(&mut self, pantalla: i32, fijar: bool) -> Resultado<()> {
+        if fijar {
+            let hay: Vec<i32> = self
+                .plasma
+                .escritorios()?
+                .iter()
+                .map(|e| e.pantalla)
+                .filter(|p| *p >= 0)
+                .collect();
+            if !hay.contains(&pantalla) {
+                return Err(Error::usuario(format!(
+                    "no encuentro la pantalla {pantalla}"
+                )));
+            }
+            self.estado.fijadas.insert(pantalla);
+        } else {
+            self.estado.fijadas.remove(&pantalla);
+        }
+        self.guardar()
+    }
+
+    /// Para las playlists que usan esa pantalla (`None`: todas).
+    fn detener_en(&mut self, pantalla: Option<i32>) -> Resultado<()> {
+        let antes = self.en_curso.len();
+        self.en_curso.retain(|e| !se_pisan(e.pantalla, pantalla));
+        if self.en_curso.len() == antes {
+            return Ok(());
+        }
+        self.guardar_posicion()
     }
 
     /// Si cambió el intervalo de una playlist en curso, el próximo cambio se recalcula desde el
@@ -292,6 +490,7 @@ impl<S: Shell> Servicio<S> {
             }
             Peticion::Detener => self.detener()?,
             Peticion::Restaurar => self.restaurar()?,
+            Peticion::Fijar { pantalla, fijar } => self.fijar(pantalla, fijar)?,
             Peticion::Recargar => {
                 self.recargar();
                 self.actualizar_intervalo(ahora);
@@ -375,6 +574,7 @@ impl<S: Shell> Servicio<S> {
             reproduccion: infos.next(),
             otras: infos.collect(),
             hay_respaldo: self.estado.respaldo.is_some(),
+            fijadas: self.estado.fijadas.iter().copied().collect(),
         }
     }
 
@@ -455,17 +655,30 @@ impl<S: Shell> Servicio<S> {
 
     fn aplicar(&mut self, id: &str, pantalla: Option<i32>) -> Resultado<()> {
         let fondo = self.fondo(id)?;
-        let destinos = self.plasma.destinos_para_poner(pantalla)?;
+        let mut destinos = self.plasma.destinos_para_poner(pantalla)?;
+        // Lo que va a todas se salta las fijadas; pedirla por su número sí la cambia.
+        if pantalla.is_none() && !self.estado.fijadas.is_empty() {
+            destinos.retain(|e| !self.estado.fijadas.contains(&e.pantalla));
+            if destinos.is_empty() {
+                return Err(Error::usuario(
+                    "todas las pantallas están fijadas (suéltalas con: wallux soltar <pantalla>)",
+                ));
+            }
+        }
         self.respaldar()?;
         self.plasma.poner(&fondo, &destinos)?;
         // La pantalla de bloqueo sigue a la principal. Si falla, el fondo ya está puesto.
-        if pantalla.is_none_or(|p| p == 0)
+        let principal = pantalla.unwrap_or(0) == 0 && destinos.iter().any(|e| e.pantalla == 0);
+        if principal
             && let Err(e) =
                 kde::bloqueo::seguir(&*self.bloqueo, &self.rutas.respaldo_bloqueo(), &fondo)
         {
             self.avisos.push(format!("pantalla de bloqueo: {e}"));
         }
         self.al_dia_por_pantalla();
+        if !self.comandos.is_empty() {
+            self.lanzar_comandos(&fondo, pantalla);
+        }
         self.ultimo = Some(fondo.id);
         Ok(())
     }
@@ -641,4 +854,13 @@ impl<S: Shell> Servicio<S> {
     fn guardar(&self) -> Resultado<()> {
         self.estado.guardar(&self.rutas.archivo_estado())
     }
+}
+
+/// Llena las playlists filtradas. La caché de medidas solo se lee si alguna playlist es filtrada.
+pub fn resolver_filtros(playlists: &mut [Playlist], biblioteca: &we::Biblioteca, rutas: &Rutas) {
+    if playlists.iter().all(|p| p.filtro.is_none()) {
+        return;
+    }
+    let cache = nucleo::metadatos::Cache::leer(&rutas.cache_metadatos());
+    propias::resolver_filtros(playlists, biblioteca, |f| Some(cache.o_leer(f)));
 }
