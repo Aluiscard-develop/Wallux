@@ -311,7 +311,15 @@ fn ejecutar() -> Resultado<()> {
         "atajo" => atajo(&mut args),
         "propia" => propia(&rutas, &mut args),
         accion @ ("fijar" | "soltar") => fijar(&rutas, &mut args, accion == "fijar"),
-        "reglas" => wallux::reglas_cli::ejecutar(&rutas, &mut args),
+        "reglas" => wallux::reglas_cli::ejecutar(&rutas, &mut args, || {
+            plasma_en(&rutas).escritorios().ok().map(|lista| {
+                lista
+                    .iter()
+                    .map(|e| e.pantalla)
+                    .filter(|p| *p >= 0)
+                    .collect()
+            })
+        }),
         "comandos" => comandos(&rutas, &mut args),
         "rotador" => sin_argumentos(&mut args, || {
             let escucha = rotador::abrir_socket(&rutas.socket())?;

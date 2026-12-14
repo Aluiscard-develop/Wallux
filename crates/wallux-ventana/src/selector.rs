@@ -735,6 +735,11 @@ impl Estado {
         self.turno += 1;
         ui.set_hay_vivo(false);
         self.espera.stop();
+        // En Rebanadas el abanico (pintado en Rust) tapa casi todo el fondo: animarlo solo
+        // gastaría CPU (el renderizador por software repinta la pantalla entera en cada cuadro).
+        if self.modo() == Modo::Rebanadas {
+            return;
+        }
         let Some(fuente) = self
             .ids()
             .get(self.actual)
@@ -813,7 +818,14 @@ impl Estado {
         self.medir(ui);
         self.precargar();
         self.pintar_actual(ui);
-        self.preparar_vivo(ui);
+        // Si la elegida sigue siendo la misma (p. ej. la biblioteca cambió por otro lado), su
+        // vista previa sigue: no se relanza ffmpeg.
+        let sigue = elegido.as_ref() == self.ids().get(self.actual)
+            && (self.vivo.is_some() || self.espera.running())
+            && self.modo() != Modo::Rebanadas;
+        if !sigue {
+            self.preparar_vivo(ui);
+        }
         #[allow(clippy::cast_precision_loss)]
         let foco = self.actual as f32;
         self.foco = foco;

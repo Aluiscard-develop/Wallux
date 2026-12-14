@@ -45,19 +45,32 @@ pub fn imagen(datos: &[u8], ext: &str, ajustes: &Optimizar) -> Option<(Vec<u8>, 
         original
     };
     let (salida, ext_nueva) = if transparente(&imagen) {
-        let mut salida = Vec::new();
-        imagen
-            .write_to(&mut Cursor::new(&mut salida), ImageFormat::Png)
-            .ok()?;
-        (salida, "png")
+        (png(&imagen)?, "png")
     } else {
-        let mut salida = Vec::new();
-        JpegEncoder::new_with_quality(&mut salida, ajustes.calidad.clamp(1, 100))
+        let mut jpeg = Vec::new();
+        JpegEncoder::new_with_quality(&mut jpeg, ajustes.calidad.clamp(1, 100))
             .encode_image(&imagen.to_rgb8())
             .ok()?;
-        (salida, "jpg")
+        // Un PNG plano (degradados, dibujos) puede ocupar menos que su JPEG: si el JPEG pesa más
+        // que el original, se prueba también en PNG y se queda el más chico.
+        if reducir && ext == "png" && jpeg.len() > datos.len() {
+            match png(&imagen) {
+                Some(p) if p.len() < jpeg.len() => (p, "png"),
+                _ => (jpeg, "jpg"),
+            }
+        } else {
+            (jpeg, "jpg")
+        }
     };
     (reducir || salida.len() < datos.len()).then(|| (salida, ext_nueva.to_owned()))
+}
+
+fn png(imagen: &DynamicImage) -> Option<Vec<u8>> {
+    let mut salida = Vec::new();
+    imagen
+        .write_to(&mut Cursor::new(&mut salida), ImageFormat::Png)
+        .ok()?;
+    Some(salida)
 }
 
 /// Si algún píxel no es opaco.
@@ -70,14 +83,6 @@ mod pruebas {
     use super::*;
     use image::{Rgb, RgbImage, Rgba, RgbaImage};
 
-    fn png(imagen: &DynamicImage) -> Vec<u8> {
-        let mut datos = Vec::new();
-        imagen
-            .write_to(&mut Cursor::new(&mut datos), ImageFormat::Png)
-            .unwrap();
-        datos
-    }
-
     fn degradado(ancho: u32, alto: u32) -> DynamicImage {
         // Truncar es lo que se quiere: un degradado de 0 a 255.
         #[allow(clippy::cast_possible_truncation)]
@@ -89,7 +94,7 @@ mod pruebas {
 
     #[test]
     fn reduce_y_pasa_a_jpeg() {
-        let datos = png(&degradado(400, 200));
+        let datos = png(&degradado(400, 200)).unwrap();
         let ajustes = Optimizar {
             lado_maximo: 100,
             ..Optimizar::default()
@@ -101,11 +106,28 @@ mod pruebas {
     }
 
     #[test]
+    fn un_png_plano_reducido_no_crece() {
+        let plano = DynamicImage::ImageRgb8(RgbImage::from_pixel(800, 400, Rgb([30, 60, 90])));
+        let datos = png(&plano).unwrap();
+        let ajustes = Optimizar {
+            lado_maximo: 400,
+            ..Optimizar::default()
+        };
+        let (salida, _) = imagen(&datos, "png", &ajustes).unwrap();
+        assert!(
+            salida.len() <= datos.len(),
+            "{} > {}",
+            salida.len(),
+            datos.len()
+        );
+    }
+
+    #[test]
     fn transparente_sigue_en_png() {
         let imagen_rgba = RgbaImage::from_fn(300, 300, |x, _| {
             Rgba([200, 10, 10, u8::try_from(x % 256).unwrap_or(0)])
         });
-        let datos = png(&DynamicImage::ImageRgba8(imagen_rgba));
+        let datos = png(&DynamicImage::ImageRgba8(imagen_rgba)).unwrap();
         let ajustes = Optimizar {
             lado_maximo: 150,
             ..Optimizar::default()
@@ -120,7 +142,7 @@ mod pruebas {
 
     #[test]
     fn deja_lo_que_no_mejora() {
-        let datos = png(&degradado(64, 64));
+        let datos = png(&degradado(64, 64)).unwrap();
         let apagado = Optimizar {
             activo: false,
             ..Optimizar::default()

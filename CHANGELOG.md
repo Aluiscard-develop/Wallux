@@ -7,6 +7,9 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### Español
 
+- El selector gasta mucha menos CPU en Rebanadas (ya no anima el fondo que tapa el abanico) y no
+  relanza la vista previa si el fondo elegido no cambió. `wallux reglas crear --pantalla N` avisa
+  si esa pantalla no existe.
 - **Mezclador de audio**: arriba en Pantallas, el volumen y el silencio de cada pantalla en una sola
   vista, con «Silenciar todas» y «Sonido en todas».
 - **Teclas configurables del selector** (azar, favorito, modo, curva, filtros, etiquetas, buscar,
@@ -89,6 +92,9 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### English
 
+- The selector uses much less CPU in Slices (it no longer animates the background hidden by the
+  fan) and does not restart the preview if the chosen wallpaper did not change. `wallux reglas
+  crear --pantalla N` warns if that screen does not exist.
 - **Audio mixer**: at the top of Screens, every screen's volume and mute in one view, with
   “Mute all” and “Unmute all”.
 - **Configurable selector keys** (random, favorite, mode, curve, filters, tags, search,

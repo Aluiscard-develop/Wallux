@@ -8,6 +8,22 @@ use nucleo::{Error, Resultado};
 
 use crate::cliente;
 
+fn comprobar_pantalla(pantalla: i32, conocidas: Option<Vec<i32>>) -> Resultado<()> {
+    match conocidas {
+        _ if pantalla < 0 => Err(Error::usuario("--pantalla espera un número (0, 1…)")),
+        Some(lista) if !lista.contains(&pantalla) => Err(Error::usuario(format!(
+            "no hay pantalla {pantalla}; las de Plasma son: {}",
+            lista
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ))),
+        // Sin Plasma a la vista se acepta: la regla espera a que exista.
+        _ => Ok(()),
+    }
+}
+
 fn error_args(e: &lexopt::Error) -> Error {
     Error::usuario(format!("{e} (mira: wallux --ayuda)"))
 }
@@ -19,7 +35,13 @@ fn texto(args: &mut lexopt::Parser) -> Resultado<String> {
         .map_err(|e| error_args(&e))
 }
 
-pub fn ejecutar(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
+/// `pantallas` da los números de pantalla que tiene Plasma (`None` si no se pudo preguntar), para
+/// no aceptar reglas para una pantalla que no existe.
+pub fn ejecutar(
+    rutas: &Rutas,
+    args: &mut lexopt::Parser,
+    pantallas: impl Fn() -> Option<Vec<i32>>,
+) -> Resultado<()> {
     let mut valores: Vec<String> = Vec::new();
     let mut cuando = Vec::new();
     let mut hacer = None;
@@ -67,6 +89,9 @@ pub fn ejecutar(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
             let hacer = hacer.ok_or_else(|| Error::usuario("falta --hacer"))?;
             if cuando.is_empty() {
                 return Err(Error::usuario("falta --cuando"));
+            }
+            if let Some(p) = pantalla {
+                comprobar_pantalla(p, pantallas())?;
             }
             archivo.poner(Regla {
                 nombre: nombre.clone(),
@@ -175,5 +200,19 @@ fn listar(archivo: &Reglas) {
         println!("{}{marca}", r.nombre);
         println!("    cuando {}", r.cuando.join("  o  "));
         println!("    hacer {}{donde}", r.hacer);
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::comprobar_pantalla;
+
+    #[test]
+    fn pantalla_que_no_existe() {
+        assert!(comprobar_pantalla(1, Some(vec![0, 1])).is_ok());
+        let e = comprobar_pantalla(9, Some(vec![0, 1])).unwrap_err();
+        assert!(e.to_string().contains("0, 1"), "{e}");
+        assert!(comprobar_pantalla(9, None).is_ok());
+        assert!(comprobar_pantalla(-1, None).is_err());
     }
 }
