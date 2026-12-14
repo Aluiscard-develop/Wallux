@@ -10,17 +10,19 @@ Item {
     property Item fuente
     // Uno de `nombres`, «azar» o «ninguna».
     property string efecto: "azar"
-    property int duracion: 1100
+    property int duracion: 550
 
     // En el orden de los efectos de transicion.frag (el índice es el uniforme `efecto`).
     readonly property var nombres: ["fundido", "prisma", "polvo", "boceto", "grieta", "barrido",
-                                    "carta", "estrellas", "onda", "persianas", "panal", "pixeles",
-                                    "remolino", "cubo", "pagina", "tinta", "fuego", "glitch",
-                                    "diafragma", "lluvia", "cuadros", "caleidoscopio", "luz",
-                                    "neon", "arcoiris", "zoom", "deslizar", "cartas",
-                                    "arena", "duna", "reloj", "acuarela", "carboncillo", "pincel",
-                                    "recortes", "lamas", "corazon", "arcade", "polaroid", "espiral",
-                                    "gota", "burbujas", "rasgado", "telon"]
+                                    "carta", "onda", "persianas", "panal", "pixeles", "remolino",
+                                    "cubo", "pagina", "tinta", "fuego", "glitch", "diafragma",
+                                    "lluvia", "luz", "neon", "zoom", "deslizar", "arena", "duna",
+                                    "reloj", "acuarela", "carboncillo", "pincel", "recortes",
+                                    "arcade", "polaroid", "espiral", "gota", "rasgado", "circulo"]
+    // Los de varias fases (algo se deshace y luego se asienta) necesitan un poco más de tiempo
+    // para leerse; el resto usa la duración tal cual.
+    readonly property var largos: ["polvo", "boceto", "tinta", "fuego", "arena", "duna", "reloj",
+                                   "acuarela", "carboncillo", "pincel", "recortes", "polaroid"]
     // 0 quieta, 1 congelada (se ve la foto), 2 animando.
     property int fase: 0
     readonly property bool activa: fase !== 0
@@ -59,6 +61,8 @@ Item {
             return;
         anterior = elegir();
         efectoShader.efecto = anterior;
+        animacion.duration = largos.indexOf(nombres[anterior]) >= 0
+            ? Math.round(duracion * 1.4) : duracion;
         efectoShader.semilla = Math.random() * 1000;
         fase = 2;
         animacion.restart();
@@ -112,7 +116,8 @@ Item {
         from: 0
         to: 1
         duration: raiz.duracion
-        easing.type: Easing.InOutSine
+        // Arranca rápido y frena suave: el cambio se nota desde el primer cuadro.
+        easing.type: Easing.OutCubic
         onFinished: raiz.terminar()
     }
 }

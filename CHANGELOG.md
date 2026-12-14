@@ -7,6 +7,16 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### Español
 
+- **Selector más simple**: dentro quedan solo las teclas principales (flechas, Enter, Esc,
+  `/` buscar, Tab tipo, Ctrl+↑↓ lista, F favorito, R azar, M modo y Espacio detalles) con la
+  ayuda en una línea. Orden, curva, animaciones, perfil y qué modos recorre M se eligen en
+  Ajustes → Selector en pantalla; etiquetas y «usar sus colores», en el reverso de la tarjeta.
+  M recorre por defecto Carrusel, Rejilla, Abanico, Rebanadas y Muro.
+- **Animaciones más cortas y fluidas**: transiciones de 550 ms (antes 1100) con curva que arranca
+  rápido; abrir el selector 0,45 s (antes 1,1 s). El cambio de fondo empieza antes.
+- **36 transiciones** (antes 44): fuera estrellas, cuadros, caleidoscopio, arcoíris, cartas,
+  lamas, corazón, burbujas y telón; nueva «círculo»; «deslizar» sin rebote y «zoom» más ligero.
+
 - **Ideas de otros 10 proyectos** (Wallpaper Engine, Lively, linux-wallpaperengine, Hidamari,
   Komorebi, Plash, swww, mpvpaper, Smart Video Wallpaper y el plugin de KDE; ver
   `doc/10-ideas-de-otros-proyectos.md`):
@@ -128,6 +138,16 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
   **reportar un fallo**.
 
 ### English
+
+- **Simpler selector**: only the main keys remain inside (arrows, Enter, Esc, `/` search,
+  Tab type, Ctrl+↑↓ list, F favorite, R random, M mode and Space details), with one-line help.
+  Sort, curve, animations, profile and which modes M cycles are picked in Settings → Selector on
+  screen; tags and “use its colors” are on the card's back. M cycles Carousel, Grid, Fan, Slices
+  and Wall by default.
+- **Shorter, smoother animations**: 550 ms transitions (was 1100) with a fast-start curve; the
+  selector opens in 0.45 s (was 1.1 s). Wallpaper changes start sooner.
+- **36 transitions** (was 44): removed stars, squares, kaleidoscope, rainbow, cards, slats, heart,
+  bubbles and curtain; new “circle”; “slide” without bounce and a lighter “zoom”.
 
 - **Ideas from 10 other projects** (`doc/10-ideas-de-otros-proyectos.md`): scenes react to clicks
   and know what music is playing (SceneScript); new rules `program:`, `desktop:` (wallpaper per

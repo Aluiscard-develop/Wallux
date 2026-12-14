@@ -63,13 +63,13 @@ vec2 escalar(vec2 uv, float s) { return (uv - 0.5) / s + 0.5; }
 
 float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 
-// 0. Fundido con un leve acercamiento.
+// Fundido con un leve acercamiento.
 vec4 fundido(vec2 uv, float t) {
     float e = smoothstep(0.0, 1.0, t);
     return mix(viejo(escalar(uv, 1.0 + 0.05 * e)), nuevo(escalar(uv, 1.05 - 0.05 * e)), e);
 }
 
-// 1. Prisma: abanico de esquirlas que sale del borde derecho; cada esquirla gira y deja ver el
+// Prisma: abanico de esquirlas que sale del borde derecho; cada esquirla gira y deja ver el
 // fondo nuevo, con un filo de luz.
 vec4 prisma(vec2 uv, float t) {
     vec2 p = vec2(uv.x * aspecto, uv.y);
@@ -98,7 +98,7 @@ vec4 prisma(vec2 uv, float t) {
     return col;
 }
 
-// 2. Polvo: el fondo viejo se deshace en granos que se lleva el viento, de izquierda a derecha.
+// Polvo: el fondo viejo se deshace en granos que se lleva el viento, de izquierda a derecha.
 float cuandoSeDeshace(vec2 uv) {
     return uv.x * 0.75 + 0.18 * fbm(uv * vec2(5.0, 9.0)) + 0.05 * (1.0 - uv.y);
 }
@@ -141,7 +141,7 @@ float bordes(vec2 uv) {
     return clamp(length(vec2(gx, gy)) * 2.2, 0.0, 1.0);
 }
 
-// 3. Boceto: una franja diagonal dibuja el fondo nuevo a lápiz sobre papel y detrás se colorea.
+// Boceto: una franja diagonal dibuja el fondo nuevo a lápiz sobre papel y detrás se colorea.
 vec4 boceto(vec2 uv, float t) {
     float d = (uv.x * aspecto + (1.0 - uv.y) * 0.45) / (aspecto + 0.45);
     d += 0.03 * (fbm(uv * 14.0) - 0.5);
@@ -163,7 +163,7 @@ vec4 boceto(vec2 uv, float t) {
     return col;
 }
 
-// 4. Grieta: un rayo parte la pantalla de arriba abajo y la grieta se abre hacia los lados.
+// Grieta: un rayo parte la pantalla de arriba abajo y la grieta se abre hacia los lados.
 vec4 grieta(vec2 uv, float t) {
     float y = uv.y;
     float x0 = 0.5 + 0.18 * (fbm(vec2(y * 3.0, 2.0)) - 0.5) + 0.05 * (ruido(vec2(y * 25.0, 5.0)) - 0.5);
@@ -183,7 +183,7 @@ vec4 grieta(vec2 uv, float t) {
     return col;
 }
 
-// 5. Barrido: filas que se estiran como pintura corrida hasta destapar el fondo nuevo.
+// Barrido: filas que se estiran como pintura corrida hasta destapar el fondo nuevo.
 vec4 barrido(vec2 uv, float t) {
     float fila = floor(uv.y * 90.0);
     float r = 0.65 * azar(vec2(fila, 3.0)) + 0.35 * ruido(vec2(uv.y * 8.0, 1.0));
@@ -196,7 +196,7 @@ vec4 barrido(vec2 uv, float t) {
     return mix(corrido, nuevo(uv), smoothstep(0.0, 0.35, lejos));
 }
 
-// 6. Carta: el fondo nuevo nace como una carta en el centro y crece hasta llenar la pantalla.
+// Carta: el fondo nuevo nace como una carta en el centro y crece hasta llenar la pantalla.
 vec4 carta(vec2 uv, float t) {
     float e = 1.0 - pow(1.0 - clamp(t, 0.0, 1.0), 3.0);
     vec2 p = vec2((uv.x - 0.5) * aspecto, uv.y - 0.5);
@@ -214,44 +214,7 @@ vec4 carta(vec2 uv, float t) {
     return col;
 }
 
-float estrella(vec2 p, float r) {
-    // Distancia aproximada a una estrella de 5 puntas de radio r.
-    float a = atan(p.x, -p.y);
-    float seg = 2.0 * PI / 5.0;
-    float m = abs(mod(a + seg * 0.5, seg) - seg * 0.5);
-    float onda = mix(0.45, 1.0, pow(1.0 - m / (seg * 0.5), 2.0));
-    return length(p) - r * onda;
-}
-
-// 7. Estrellas: estrellas que crecen y giran desde el centro y destapan el fondo nuevo.
-vec4 estrellas(vec2 uv, float t) {
-    vec2 p = vec2((uv.x - 0.5) * aspecto, uv.y - 0.5);
-    float lado = 0.16;
-    float dentro = 0.0;
-    float brillo = 0.0;
-    vec2 base = floor(p / lado);
-    for (int j = -1; j <= 1; j++) {
-        for (int i = -1; i <= 1; i++) {
-            vec2 celda = base + vec2(i, j);
-            vec2 centro = (celda + 0.5 + 0.3 * (vec2(azar(celda), azar(celda + 9.0)) - 0.5)) * lado;
-            float retraso = length(centro) / (0.5 * length(vec2(aspecto, 1.0))) * 0.4 + 0.08 * azar(celda + 3.0);
-            float l = clamp((t - retraso) / 0.5, 0.0, 1.0);
-            float r = l * l * lado * 1.9;
-            float giro = (1.0 - l) * 2.5 * (azar(celda + 5.0) - 0.5);
-            vec2 q = mat2(cos(giro), -sin(giro), sin(giro), cos(giro)) * (p - centro);
-            float sd = estrella(q, r);
-            dentro = max(dentro, 1.0 - smoothstep(-0.002, 0.002, sd));
-            brillo = max(brillo, (1.0 - smoothstep(0.0, 0.006, abs(sd))) * step(0.001, l) * (1.0 - l));
-        }
-    }
-    // Al final se cierran los huecos que dejan las puntas.
-    dentro = max(dentro, smoothstep(0.75, 0.95, t));
-    vec4 col = mix(viejo(uv), nuevo(uv), dentro);
-    col.rgb += vec3(1.0, 0.78, 0.3) * brillo;
-    return col;
-}
-
-// 8. Onda: un anillo sale del centro, dobla el fondo viejo como agua y deja el nuevo detrás.
+// Onda: un anillo sale del centro, dobla el fondo viejo como agua y deja el nuevo detrás.
 vec4 onda(vec2 uv, float t) {
     vec2 p = vec2((uv.x - 0.5) * aspecto, uv.y - 0.5);
     float d = length(p);
@@ -267,14 +230,12 @@ vec4 onda(vec2 uv, float t) {
     return col;
 }
 
-// ——— Efectos añadidos en la 0.3.1 (9 en adelante) ———
-
 vec2 girar(vec2 p, float a) { return mat2(cos(a), -sin(a), sin(a), cos(a)) * p; }
 
 // Lleva un punto en el espacio de la pantalla (x por aspecto, centrado) a coordenadas de textura.
 vec2 aTextura(vec2 p) { return vec2(p.x / aspecto + 0.5, p.y + 0.5); }
 
-// 9. Persianas: lamas verticales que giran sobre su eje, de izquierda a derecha.
+// Persianas: lamas verticales que giran sobre su eje, de izquierda a derecha.
 vec4 persianas(vec2 uv, float t) {
     float n = 14.0;
     float x = uv.x * n;
@@ -311,7 +272,7 @@ float hexDist(vec2 v) {
     return max(dot(v, vec2(0.8660254, 0.5)), v.y);
 }
 
-// 10. Panal: celdas hexagonales que se voltean en ola desde un punto al azar.
+// Panal: celdas hexagonales que se voltean en ola desde un punto al azar.
 vec4 panal(vec2 uv, float t) {
     vec2 p = vec2((uv.x - 0.5) * aspecto, uv.y - 0.5);
     float lado = 0.085;
@@ -335,7 +296,7 @@ vec4 panal(vec2 uv, float t) {
     return col;
 }
 
-// 11. Píxeles: el viejo se pixela en bloques cada vez más grandes y el nuevo se afina.
+// Píxeles: el viejo se pixela en bloques cada vez más grandes y el nuevo se afina.
 vec4 pixeles(vec2 uv, float t) {
     float m = 1.0 - abs(2.0 * t - 1.0);
     float lado = mix(0.0, 0.075, m * m);
@@ -345,7 +306,7 @@ vec4 pixeles(vec2 uv, float t) {
     return mix(viejo(q), nuevo(q), cambio);
 }
 
-// 12. Remolino: el viejo se retuerce hacia el centro y el nuevo sale desenroscándose.
+// Remolino: el viejo se retuerce hacia el centro y el nuevo sale desenroscándose.
 vec4 remolino(vec2 uv, float t) {
     vec2 p = vec2((uv.x - 0.5) * aspecto, uv.y - 0.5);
     float m = sin(t * PI);
@@ -357,7 +318,7 @@ vec4 remolino(vec2 uv, float t) {
     return col;
 }
 
-// 13. Cubo: la pantalla gira como la cara de un cubo y trae al fondo nuevo por la derecha.
+// Cubo: la pantalla gira como la cara de un cubo y trae al fondo nuevo por la derecha.
 vec4 cubo(vec2 uv, float t) {
     float e = t * t * (3.0 - 2.0 * t);
     float b = 1.0 - e;
@@ -381,7 +342,7 @@ vec4 cubo(vec2 uv, float t) {
     return col;
 }
 
-// 14. Página: el fondo viejo se dobla como una hoja desde la esquina de abajo a la derecha.
+// Página: el fondo viejo se dobla como una hoja desde la esquina de abajo a la derecha.
 vec4 pagina(vec2 uv, float t) {
     vec2 n = normalize(vec2(1.0, 0.35));
     vec2 p = vec2(uv.x * aspecto, uv.y);
@@ -407,7 +368,7 @@ vec4 pagina(vec2 uv, float t) {
     return col;
 }
 
-// 15. Tinta: manchas de tinta que se extienden y traen el fondo nuevo.
+// Tinta: manchas de tinta que se extienden y traen el fondo nuevo.
 vec4 tinta(vec2 uv, float t) {
     vec2 p = vec2(uv.x * aspecto, uv.y);
     float cerca = 10.0;
@@ -426,7 +387,7 @@ vec4 tinta(vec2 uv, float t) {
     return col;
 }
 
-// 16. Fuego: el fondo viejo se quema desde varios puntos con un borde de brasas.
+// Fuego: el fondo viejo se quema desde varios puntos con un borde de brasas.
 vec4 fuego(vec2 uv, float t) {
     float h = fbm(uv * vec2(3.0 * aspecto, 3.0) + semilla * 0.01) * 0.85 + 0.15 * uv.y;
     float frente = t * 1.25 - 0.1;
@@ -448,7 +409,7 @@ vec4 fuego(vec2 uv, float t) {
     return col;
 }
 
-// 17. Glitch: bloques corridos, canales de color separados y salto al fondo nuevo.
+// Glitch: bloques corridos, canales de color separados y salto al fondo nuevo.
 vec4 glitch(vec2 uv, float t) {
     float m = sin(t * PI);
     float tic = floor(t * 24.0);
@@ -466,7 +427,7 @@ vec4 glitch(vec2 uv, float t) {
     return vec4(col, 1.0);
 }
 
-// 18. Diafragma: un diafragma de cámara de seis láminas se cierra sobre el viejo y abre el nuevo.
+// Diafragma: un diafragma de cámara de seis láminas se cierra sobre el viejo y abre el nuevo.
 vec4 diafragma(vec2 uv, float t) {
     vec2 p = vec2((uv.x - 0.5) * aspecto, uv.y - 0.5);
     float cierre = t < 0.5 ? 1.0 - t * 2.0 : t * 2.0 - 1.0;
@@ -490,7 +451,7 @@ vec4 diafragma(vec2 uv, float t) {
     return vec4(metal, 1.0);
 }
 
-// 19. Lluvia: gotas que caen y, al tocar, dejan ver el fondo nuevo a través del agua.
+// Lluvia: gotas que caen y, al tocar, dejan ver el fondo nuevo a través del agua.
 vec4 lluvia(vec2 uv, float t) {
     vec2 p = vec2(uv.x * aspecto, uv.y);
     float lado = 0.12;
@@ -520,44 +481,7 @@ vec4 lluvia(vec2 uv, float t) {
     return col;
 }
 
-// 20. Cuadros: el viejo se parte en cuadros que giran, encogen y se van.
-vec4 cuadros(vec2 uv, float t) {
-    vec2 n = vec2(floor(9.0 * aspecto + 0.5), 9.0);
-    vec2 celda = floor(uv * n);
-    vec2 f = fract(uv * n) - 0.5;
-    float retraso = (celda.x / n.x) * 0.35 + (1.0 - celda.y / n.y) * 0.15 + 0.15 * azar(celda);
-    float l = clamp((t - retraso) / 0.4, 0.0, 1.0);
-    l = l * l;
-    float s = 1.0 - l;
-    vec2 q = girar(f, l * 2.5 * (azar(celda + 2.0) - 0.5)) / max(s, 0.001);
-    q.y -= l * 0.6;
-    vec4 col = nuevo(uv);
-    if (s > 0.0 && abs(q.x) < 0.5 && abs(q.y) < 0.5) {
-        vec4 v = viejo((celda + q + 0.5) / n);
-        v.rgb *= 1.0 - 0.4 * l;
-        col = v;
-    } else if (t < 0.999) {
-        col.rgb *= 0.7 + 0.3 * l;
-    }
-    return col;
-}
-
-// 21. Caleidoscopio: la imagen se pliega en un caleidoscopio que gira y se abre en el nuevo.
-vec4 caleidoscopio(vec2 uv, float t) {
-    float m = sin(t * PI);
-    vec2 p = vec2((uv.x - 0.5) * aspecto, uv.y - 0.5);
-    float r = length(p);
-    float a = atan(p.y, p.x) + t * PI;
-    float seg = PI / 4.0;
-    a = abs(mod(a, 2.0 * seg) - seg);
-    vec2 k = vec2(cos(a), sin(a)) * r;
-    vec2 q = mix(uv, aTextura(k), smoothstep(0.0, 1.0, m));
-    vec4 col = mix(viejo(q), nuevo(q), smoothstep(0.35, 0.65, t));
-    col.rgb *= 1.0 + 0.15 * m;
-    return col;
-}
-
-// 22. Luz: el fondo nuevo aparece primero por sus partes más claras y luego por las oscuras.
+// Luz: el fondo nuevo aparece primero por sus partes más claras y luego por las oscuras.
 vec4 luz(vec2 uv, float t) {
     vec4 b = nuevo(uv);
     float l = luma(b.rgb);
@@ -568,7 +492,7 @@ vec4 luz(vec2 uv, float t) {
     return col;
 }
 
-// 23. Neón: los contornos del fondo nuevo se encienden como tubos de neón y luego se rellena.
+// Neón: los contornos del fondo nuevo se encienden como tubos de neón y luego se rellena.
 vec4 neon(vec2 uv, float t) {
     vec4 b = nuevo(uv);
     float borde = bordes(uv);
@@ -581,92 +505,32 @@ vec4 neon(vec2 uv, float t) {
     return vec4(col, 1.0);
 }
 
-float matiz(vec3 c) {
-    float mx = max(c.r, max(c.g, c.b));
-    float mn = min(c.r, min(c.g, c.b));
-    float d = mx - mn;
-    if (d < 0.0001) return 0.0;
-    float h;
-    if (mx == c.r) h = mod((c.g - c.b) / d, 6.0);
-    else if (mx == c.g) h = (c.b - c.r) / d + 2.0;
-    else h = (c.r - c.g) / d + 4.0;
-    return h / 6.0;
-}
-
-// 24. Arcoíris: el fondo nuevo llega color por color, siguiendo el círculo de matices.
-vec4 arcoiris(vec2 uv, float t) {
-    vec4 b = nuevo(uv);
-    float mx = max(b.r, max(b.g, b.b));
-    float sat = mx > 0.0 ? (mx - min(b.r, min(b.g, b.b))) / mx : 0.0;
-    float orden = fract(matiz(b.rgb) - fract(semilla * 0.01));
-    // Lo gris va por su claridad, al final.
-    orden = mix(0.85 + 0.15 * luma(b.rgb), orden * 0.85, smoothstep(0.08, 0.25, sat));
-    float frente = t * 1.15 - 0.05;
-    float x = frente - orden;
-    vec4 col = mix(viejo(uv) * (1.0 - 0.3 * t), b, smoothstep(-0.03, 0.03, x));
-    col.rgb += b.rgb * exp(-x * x * 1200.0) * 0.9 * (1.0 - t);
-    return col;
-}
-
-// 25. Zoom: el viejo se acerca borroso hacia el centro y el nuevo llega desde lejos.
+// Zoom: el viejo se acerca y se desvanece mientras el nuevo se asienta desde un poco más grande.
+// Sin desenfoque de varias muestras: dos lecturas por píxel.
 vec4 zoom(vec2 uv, float t) {
-    float m = sin(t * PI);
-    float cambio = smoothstep(0.4, 0.6, t);
-    vec4 suma = vec4(0.0);
-    for (int k = 0; k < 12; k++) {
-        float f = 1.0 - m * 0.22 * float(k) / 11.0;
-        vec2 q = 0.5 + (uv - 0.5) * f;
-        suma += mix(viejo(escalar(q, 1.0 + 0.9 * t)), nuevo(escalar(q, 0.55 + 0.45 * t)), cambio);
-    }
-    vec4 col = suma / 12.0;
-    col.rgb += vec3(1.0) * 0.25 * exp(-pow((t - 0.5) * 9.0, 2.0));
-    return col;
+    float e = smoothstep(0.0, 1.0, t);
+    return mix(viejo(escalar(uv, 1.0 + 0.18 * t)), nuevo(escalar(uv, 1.12 - 0.12 * t)), e);
 }
 
-// 26. Deslizar: el nuevo entra por la derecha con un rebote y empuja al viejo más despacio.
+// Deslizar: el nuevo entra por la derecha y el viejo se corre un poco y se oscurece detrás
+// (parallax), sin rebote. La curva la pone la animación.
 vec4 deslizar(vec2 uv, float t) {
-    float c = 1.4;
-    float e = 1.0 + (c + 1.0) * pow(t - 1.0, 3.0) + c * pow(t - 1.0, 2.0);
-    float borde = 1.0 - e;
+    float borde = 1.0 - t;
     if (uv.x >= borde) {
         vec4 col = nuevo(vec2(uv.x - borde, uv.y));
-        col.rgb *= 1.0 - 0.35 * exp(-(uv.x - borde) * 40.0) * (1.0 - t);
+        // Una sombra suave en el filo que entra.
+        col.rgb *= 1.0 - 0.25 * exp(-(uv.x - borde) * 50.0) * (1.0 - t);
         return col;
     }
-    vec4 col = viejo(escalar(vec2(uv.x + e * 0.35, uv.y), 1.0 - 0.06 * t));
-    col.rgb *= 1.0 - 0.55 * t;
-    return col;
-}
-
-// 27. Cartas: una rejilla de cartas que se voltean en diagonal, como las del selector.
-vec4 cartas(vec2 uv, float t) {
-    vec2 n = vec2(floor(5.0 * aspecto + 0.5), 5.0);
-    vec2 celda = floor(uv * n);
-    vec2 f = fract(uv * n) - 0.5;
-    float retraso = ((celda.x / n.x) + (celda.y / n.y)) * 0.3 + 0.05 * azar(celda);
-    float l = clamp((t - retraso) / 0.4, 0.0, 1.0);
-    l = l * l * (3.0 - 2.0 * l);
-    float ancho = abs(cos(l * PI));
-    float alto = 1.0 - 0.12 * sin(l * PI);
-    vec2 q = vec2(f.x / max(ancho, 0.001), f.y / alto);
-    // Quietas, las cartas se tocan; al voltearse se separan.
-    float hueco = mix(0.5, 0.46, smoothstep(0.0, 0.25, sin(l * PI)));
-    vec3 mesa = mix(vec3(0.02, 0.02, 0.04), vec3(0.08, 0.06, 0.12), uv.y);
-    if (abs(q.x) > hueco || abs(q.y) > hueco) {
-        return vec4(mesa, 1.0);
-    }
-    vec2 su = (celda + q + 0.5) / n;
-    vec4 col = l < 0.5 ? viejo(su) : nuevo(su);
-    col.rgb *= 0.5 + 0.5 * ancho;
-    float filo = 1.0 - smoothstep(0.0, 0.015, hueco - max(abs(q.x), abs(q.y)));
-    col.rgb += vec3(1.0, 0.85, 0.6) * filo * sin(l * PI) * 0.7;
+    vec4 col = viejo(vec2(uv.x + t * 0.3, uv.y));
+    col.rgb *= 1.0 - 0.45 * t;
     return col;
 }
 
 
 // ---- Familia «Arena» -------------------------------------------------------------------------
 
-// 28. Arena: el viejo se vuelve arena que cae por columnas, cada una a su ritmo, y debajo
+// Arena: el viejo se vuelve arena que cae por columnas, cada una a su ritmo, y debajo
 // queda el nuevo.
 vec4 arena(vec2 uv, float t) {
     vec2 g = vec2(aspecto, 1.0) * 220.0;
@@ -686,7 +550,7 @@ vec4 arena(vec2 uv, float t) {
     return vec4(mix(tono, base.rgb, hueco), 1.0);
 }
 
-// 29. Duna: el viento barre la arena de izquierda a derecha en ondas de duna.
+// Duna: el viento barre la arena de izquierda a derecha en ondas de duna.
 vec4 duna(vec2 uv, float t) {
     float ola = 0.06 * sin(uv.y * 9.0 + semilla) + 0.04 * fbm(vec2(uv.y * 6.0, semilla));
     float frente = t * 1.35 - 0.15 + ola;
@@ -701,7 +565,7 @@ vec4 duna(vec2 uv, float t) {
     return vec4(mix(arenoso, nuevo(uv).rgb, lleva * smoothstep(-0.05, 0.04, d)), 1.0);
 }
 
-// 30. Reloj de arena: el nuevo se llena desde abajo con un borde de arena que se derrama.
+// Reloj de arena: el nuevo se llena desde abajo con un borde de arena que se derrama.
 vec4 reloj(vec2 uv, float t) {
     float borde = 1.0 - t * 1.1 + 0.03 * sin(uv.x * 40.0 + t * 20.0) * (1.0 - t)
                   + 0.06 * (ruido(vec2(uv.x * 12.0, semilla)) - 0.5);
@@ -717,7 +581,7 @@ vec4 reloj(vec2 uv, float t) {
 
 // ---- Familia «Dibujo» ------------------------------------------------------------------------
 
-// 31. Acuarela: manchas de agua que se corren y dejan el color del nuevo con bordes oscuros.
+// Acuarela: manchas de agua que se corren y dejan el color del nuevo con bordes oscuros.
 vec4 acuarela(vec2 uv, float t) {
     vec2 p = vec2(uv.x * aspecto, uv.y);
     float n = fbm(p * 3.0 + semilla * 0.01) * 0.65 + fbm(p * 11.0) * 0.35;
@@ -732,7 +596,7 @@ vec4 acuarela(vec2 uv, float t) {
     return vec4(col, 1.0);
 }
 
-// 32. Carboncillo: trazos inclinados de carbón tapan el viejo y luego se borran sobre el nuevo.
+// Carboncillo: trazos inclinados de carbón tapan el viejo y luego se borran sobre el nuevo.
 vec4 carboncillo(vec2 uv, float t) {
     vec2 p = vec2(uv.x * aspecto, uv.y);
     float raya = fract((p.x + p.y * 0.6) * 90.0 + 2.0 * ruido(p * 8.0));
@@ -745,7 +609,7 @@ vec4 carboncillo(vec2 uv, float t) {
     return vec4(mix(fondo, carbon, trazo * 0.92), 1.0);
 }
 
-// 33. Tinta china: un pincel recorre la pantalla en zigzag y deja el nuevo con borde de tinta.
+// Tinta china: un pincel recorre la pantalla en zigzag y deja el nuevo con borde de tinta.
 vec4 pincel(vec2 uv, float t) {
     float filas = 5.0;
     float f = floor(uv.y * filas);
@@ -764,7 +628,7 @@ vec4 pincel(vec2 uv, float t) {
 
 // ---- Familia «Estudio» -----------------------------------------------------------------------
 
-// 34. Recortes: fotos del nuevo, con marco blanco, caen girando sobre la mesa hasta cubrirla.
+// Recortes: fotos del nuevo, con marco blanco, caen girando sobre la mesa hasta cubrirla.
 vec4 recortes(vec2 uv, float t) {
     vec2 p = vec2(uv.x * aspecto, uv.y);
     vec4 col = viejo(uv);
@@ -794,36 +658,7 @@ vec4 recortes(vec2 uv, float t) {
     return mix(col, nuevo(uv), smoothstep(0.85, 1.0, t));
 }
 
-// 35. Lamas: lamas horizontales que giran en 3D y muestran el nuevo en su otra cara.
-vec4 lamas(vec2 uv, float t) {
-    float n = 14.0;
-    float i = floor(uv.y * n);
-    float f = fract(uv.y * n) - 0.5;
-    float l = clamp(t * 1.5 - i / n * 0.5, 0.0, 1.0);
-    float ang = l * PI;
-    float alto = abs(cos(ang));
-    if (abs(f) > alto * 0.5) return vec4(vec3(0.03), 1.0);
-    float y = (i + 0.5 + f / max(alto, 0.001)) / n;
-    vec4 col = ang < PI * 0.5 ? viejo(vec2(uv.x, y)) : nuevo(vec2(uv.x, y));
-    col.rgb *= 0.55 + 0.45 * alto;
-    return col;
-}
-
-// 36. Corazón de papel: un corazón recortado en el centro crece y deja ver el nuevo.
-vec4 corazon(vec2 uv, float t) {
-    vec2 p = vec2((uv.x - 0.5) * aspecto, 0.55 - uv.y) / (0.02 + t * t * 2.2);
-    p.y -= 0.25 * sqrt(abs(p.x)) - 0.1;
-    float d = length(p) - 1.0;
-    float dentro = 1.0 - smoothstep(-0.02, 0.02, d);
-    vec3 col = mix(viejo(uv).rgb, nuevo(uv).rgb, dentro);
-    // Borde de papel blanco con sombra.
-    float borde = exp(-pow((d + 0.0) * 25.0, 2.0)) * (1.0 - smoothstep(0.8, 1.0, t));
-    col = mix(col, vec3(0.98, 0.94, 0.95), borde * 0.9);
-    col *= 1.0 - 0.35 * smoothstep(0.0, 0.2, d) * exp(-d * 4.0) * (1.0 - t);
-    return vec4(col, 1.0);
-}
-
-// 37. Arcade: el viejo se apaga como un televisor de tubo y el nuevo enciende con líneas.
+// Arcade: el viejo se apaga como un televisor de tubo y el nuevo enciende con líneas.
 vec4 arcade(vec2 uv, float t) {
     vec2 c = uv - 0.5;
     if (t < 0.5) {
@@ -844,7 +679,7 @@ vec4 arcade(vec2 uv, float t) {
     return vec4(col * smoothstep(0.0, 0.15, b), 1.0);
 }
 
-// 38. Polaroid: el nuevo se revela como una foto instantánea, de blanco lechoso a color.
+// Polaroid: el nuevo se revela como una foto instantánea, de blanco lechoso a color.
 vec4 polaroid(vec2 uv, float t) {
     float marco = smoothstep(0.0, 0.25, t) * (1.0 - smoothstep(0.85, 1.0, t));
     vec2 m = vec2(0.04 / aspecto, 0.04) * marco;
@@ -865,7 +700,7 @@ vec4 polaroid(vec2 uv, float t) {
 
 // ---- Otros -----------------------------------------------------------------------------------
 
-// 39. Espiral: un barrido en espiral desde el centro.
+// Espiral: un barrido en espiral desde el centro.
 vec4 espiral(vec2 uv, float t) {
     vec2 p = vec2((uv.x - 0.5) * aspecto, uv.y - 0.5);
     float r = length(p) / (0.5 * length(vec2(aspecto, 1.0)));
@@ -878,7 +713,7 @@ vec4 espiral(vec2 uv, float t) {
     return vec4(col, 1.0);
 }
 
-// 40. Gota: una gota cae en un punto al azar y su onda trae el nuevo, que se aquieta.
+// Gota: una gota cae en un punto al azar y su onda trae el nuevo, que se aquieta.
 vec4 gota(vec2 uv, float t) {
     vec2 c = vec2(0.2 + 0.6 * azar(vec2(5.0)), 0.25 + 0.5 * azar(vec2(6.0)));
     vec2 p = vec2((uv.x - c.x) * aspecto, uv.y - c.y);
@@ -891,29 +726,7 @@ vec4 gota(vec2 uv, float t) {
     return vec4(col, 1.0);
 }
 
-// 41. Burbujas: burbujas que suben, crecen y al juntarse muestran el nuevo.
-vec4 burbujas(vec2 uv, float t) {
-    vec2 n = vec2(floor(8.0 * aspecto), 8.0);
-    vec2 p = uv * n;
-    float dentro = 0.0;
-    float brillo = 0.0;
-    for (int dy = -1; dy <= 1; dy++) {
-        for (int dx = -1; dx <= 1; dx++) {
-            vec2 celda = floor(p) + vec2(float(dx), float(dy));
-            vec2 centro = celda + 0.5 + 0.35 * (vec2(azar(celda), azar(celda + 9.0)) - 0.5);
-            centro.y -= t * 2.5 * azar(celda + 3.0);
-            float radio = clamp(t * 1.8 - 0.4 * azar(celda + 5.0), 0.0, 1.2);
-            float d = length(p - centro);
-            dentro = max(dentro, 1.0 - smoothstep(radio - 0.05, radio, d));
-            brillo = max(brillo, exp(-pow((d - radio) * 12.0, 2.0)) * step(0.01, radio));
-        }
-    }
-    vec3 col = mix(viejo(uv).rgb, nuevo(uv).rgb, dentro);
-    col += vec3(0.8, 0.9, 1.0) * brillo * 0.35 * (1.0 - t);
-    return vec4(col, 1.0);
-}
-
-// 42. Papel rasgado: el viejo se rasga en dos por un borde irregular y cada mitad se va.
+// Papel rasgado: el viejo se rasga en dos por un borde irregular y cada mitad se va.
 vec4 rasgado(vec2 uv, float t) {
     float corte = 0.5 + 0.08 * (fbm(vec2(uv.y * 8.0, semilla)) - 0.5) + 0.015 * (ruido(vec2(uv.y * 90.0, 1.0)) - 0.5);
     float e = t * t * 0.75;
@@ -932,18 +745,16 @@ vec4 rasgado(vec2 uv, float t) {
     return vec4(col, 1.0);
 }
 
-// 43. Telón: un telón de teatro se abre desde el centro con pliegues.
-vec4 telon(vec2 uv, float t) {
-    float abre = smoothstep(0.05, 1.0, t) * 0.5;
-    float x = abs(uv.x - 0.5);
-    if (x < abre) return nuevo(uv);
-    float tela = (x - abre) / (0.5 - abre + 1e-4);
-    float pliegue = 0.5 + 0.5 * sin(tela * 40.0 * (1.0 + abre * 2.0) + uv.y * 2.0);
-    vec3 col = viejo(uv).rgb;
-    vec3 rojo = vec3(0.45, 0.02, 0.05) * (0.55 + 0.45 * pliegue);
-    col = mix(col, rojo, smoothstep(0.0, 0.25, t));
-    col *= 1.0 - 0.5 * exp(-(x - abre) * 60.0) * step(0.001, abre);
-    return vec4(col, 1.0);
+// Círculo: el nuevo se abre en un círculo de borde suave desde el centro, con un filo de luz
+// que se apaga al final (como el «Circle» de las referencias).
+vec4 circulo(vec2 uv, float t) {
+    vec2 p = vec2((uv.x - 0.5) * aspecto, uv.y - 0.5);
+    float r = t * (0.5 * length(vec2(aspecto, 1.0)) + 0.03);
+    float x = length(p) - r;
+    float dentro = 1.0 - smoothstep(-0.012, 0.012, x);
+    vec4 col = mix(viejo(uv), nuevo(escalar(uv, 1.04 - 0.04 * t)), dentro);
+    col.rgb += vec3(1.0) * exp(-x * x * 4000.0) * 0.18 * (1.0 - t);
+    return col;
 }
 
 void main() {
@@ -957,43 +768,35 @@ void main() {
     else if (e == 4) col = grieta(uv, t);
     else if (e == 5) col = barrido(uv, t);
     else if (e == 6) col = carta(uv, t);
-    else if (e == 7) col = estrellas(uv, t);
-    else if (e == 8) col = onda(uv, t);
-    else if (e == 9) col = persianas(uv, t);
-    else if (e == 10) col = panal(uv, t);
-    else if (e == 11) col = pixeles(uv, t);
-    else if (e == 12) col = remolino(uv, t);
-    else if (e == 13) col = cubo(uv, t);
-    else if (e == 14) col = pagina(uv, t);
-    else if (e == 15) col = tinta(uv, t);
-    else if (e == 16) col = fuego(uv, t);
-    else if (e == 17) col = glitch(uv, t);
-    else if (e == 18) col = diafragma(uv, t);
-    else if (e == 19) col = lluvia(uv, t);
-    else if (e == 20) col = cuadros(uv, t);
-    else if (e == 21) col = caleidoscopio(uv, t);
-    else if (e == 22) col = luz(uv, t);
-    else if (e == 23) col = neon(uv, t);
-    else if (e == 24) col = arcoiris(uv, t);
-    else if (e == 25) col = zoom(uv, t);
-    else if (e == 26) col = deslizar(uv, t);
-    else if (e == 27) col = cartas(uv, t);
-    else if (e == 28) col = arena(uv, t);
-    else if (e == 29) col = duna(uv, t);
-    else if (e == 30) col = reloj(uv, t);
-    else if (e == 31) col = acuarela(uv, t);
-    else if (e == 32) col = carboncillo(uv, t);
-    else if (e == 33) col = pincel(uv, t);
-    else if (e == 34) col = recortes(uv, t);
-    else if (e == 35) col = lamas(uv, t);
-    else if (e == 36) col = corazon(uv, t);
-    else if (e == 37) col = arcade(uv, t);
-    else if (e == 38) col = polaroid(uv, t);
-    else if (e == 39) col = espiral(uv, t);
-    else if (e == 40) col = gota(uv, t);
-    else if (e == 41) col = burbujas(uv, t);
-    else if (e == 42) col = rasgado(uv, t);
-    else if (e == 43) col = telon(uv, t);
+    else if (e == 7) col = onda(uv, t);
+    else if (e == 8) col = persianas(uv, t);
+    else if (e == 9) col = panal(uv, t);
+    else if (e == 10) col = pixeles(uv, t);
+    else if (e == 11) col = remolino(uv, t);
+    else if (e == 12) col = cubo(uv, t);
+    else if (e == 13) col = pagina(uv, t);
+    else if (e == 14) col = tinta(uv, t);
+    else if (e == 15) col = fuego(uv, t);
+    else if (e == 16) col = glitch(uv, t);
+    else if (e == 17) col = diafragma(uv, t);
+    else if (e == 18) col = lluvia(uv, t);
+    else if (e == 19) col = luz(uv, t);
+    else if (e == 20) col = neon(uv, t);
+    else if (e == 21) col = zoom(uv, t);
+    else if (e == 22) col = deslizar(uv, t);
+    else if (e == 23) col = arena(uv, t);
+    else if (e == 24) col = duna(uv, t);
+    else if (e == 25) col = reloj(uv, t);
+    else if (e == 26) col = acuarela(uv, t);
+    else if (e == 27) col = carboncillo(uv, t);
+    else if (e == 28) col = pincel(uv, t);
+    else if (e == 29) col = recortes(uv, t);
+    else if (e == 30) col = arcade(uv, t);
+    else if (e == 31) col = polaroid(uv, t);
+    else if (e == 32) col = espiral(uv, t);
+    else if (e == 33) col = gota(uv, t);
+    else if (e == 34) col = rasgado(uv, t);
+    else if (e == 35) col = circulo(uv, t);
     else col = fundido(uv, t);
     // Los extremos exactos, sin restos de ningún efecto.
     if (t <= 0.0) col = viejo(uv);

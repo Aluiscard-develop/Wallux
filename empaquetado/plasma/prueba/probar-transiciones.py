@@ -13,11 +13,11 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow
 
 EFECTOS = [
-    "fundido", "prisma", "polvo", "boceto", "grieta", "barrido", "carta", "estrellas", "onda",
-    "persianas", "panal", "pixeles", "remolino", "cubo", "pagina", "tinta", "fuego", "glitch",
-    "diafragma", "lluvia", "cuadros", "caleidoscopio", "luz", "neon", "arcoiris", "zoom", "deslizar",
-    "cartas", "arena", "duna", "reloj", "acuarela", "carboncillo", "pincel",
-    "recortes", "lamas", "corazon", "arcade", "polaroid", "espiral", "gota", "burbujas", "rasgado", "telon",
+    "fundido", "prisma", "polvo", "boceto", "grieta", "barrido", "carta", "onda", "persianas",
+    "panal", "pixeles", "remolino", "cubo", "pagina", "tinta", "fuego", "glitch", "diafragma",
+    "lluvia", "luz", "neon", "zoom", "deslizar", "arena", "duna", "reloj", "acuarela",
+    "carboncillo", "pincel", "recortes", "arcade", "polaroid", "espiral", "gota", "rasgado",
+    "circulo",
 ]
 CUADROS = 10
 
