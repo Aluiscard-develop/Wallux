@@ -7,6 +7,11 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### Español
 
+- **El inicio de sesión se mueve**: el tema «wallux» de SDDM pone en cada pantalla el vídeo de su
+  fondo de vídeo, o la vista previa animada (GIF) de una escena o web, encima de la imagen quieta.
+  Sin QtMultimedia, o si el vídeo falla, queda la imagen. Los vídeos se enlazan en vez de copiarse
+  cuando se puede. `wallux inicio` avisa si el tema instalado es el de antes (solo imágenes):
+  hay que volver a ejecutar `wallux inicio --instalar`.
 - El selector gasta mucha menos CPU en Rebanadas (ya no anima el fondo que tapa el abanico) y no
   relanza la vista previa si el fondo elegido no cambió. `wallux reglas crear --pantalla N` avisa
   si esa pantalla no existe.
@@ -92,6 +97,11 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### English
 
+- **The login screen moves**: the «wallux» SDDM theme shows each screen's video wallpaper, or the
+  animated (GIF) preview of a scene or web wallpaper, on top of the still image. Without
+  QtMultimedia, or if the video fails, the image stays. Videos are hard-linked instead of copied
+  when possible. `wallux inicio` warns if the installed theme is the old one (images only): run
+  `wallux inicio --instalar` again.
 - The selector uses much less CPU in Slices (it no longer animates the background hidden by the
   fan) and does not restart the preview if the chosen wallpaper did not change. `wallux reglas
   crear --pantalla N` warns if that screen does not exist.

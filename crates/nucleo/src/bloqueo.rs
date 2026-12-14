@@ -76,6 +76,9 @@ pub struct Pantalla {
     /// URL de la imagen para el inicio de sesión (la pone `inicio`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub imagen: Option<String>,
+    /// URL del vídeo o GIF que va encima de la imagen en el inicio de sesión (la pone `inicio`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub animado: Option<String>,
 }
 
 impl Pantalla {
@@ -95,6 +98,7 @@ impl Pantalla {
             alto: tamano.map(|t| t.1),
             fuente: String::new(),
             imagen: None,
+            animado: None,
         }
     }
 }

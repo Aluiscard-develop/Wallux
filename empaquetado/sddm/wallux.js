@@ -1,4 +1,5 @@
-// Tema «wallux» de SDDM: Breeze con la imagen de cada pantalla. La lista la escribe Wallux en
+// Tema «wallux» de SDDM: Breeze con el fondo de cada pantalla (imagen quieta y, encima, el
+// vídeo o GIF que haya; ver WalluxAnimado.qml). La lista la escribe Wallux en
 // /var/lib/wallux/inicio/pantallas.js (en el tema es un enlace a ese archivo); la elección es la
 // misma que en la pantalla de bloqueo (pantalla.js, copiado del fondo «Wallux»).
 .pragma library
@@ -17,8 +18,8 @@ function imagen(nombre, g, defecto) {
     return e && e.imagen ? e.imagen : defecto;
 }
 
-// Con imagen de Wallux el fondo es de imagen aunque el tema diga color.
+// Con imagen (o fondo animado) de Wallux el fondo es de imagen aunque el tema diga color.
 function tipo(nombre, g, defecto) {
     const e = entrada(nombre, g);
-    return e && e.imagen ? "image" : defecto;
+    return e && (e.imagen || e.animado) ? "image" : defecto;
 }

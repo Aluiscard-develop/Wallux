@@ -641,9 +641,15 @@ fn inicio(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     if !nucleo::inicio::activo(carpeta) {
         println!(
             "El inicio de sesión no es de Wallux. «wallux inicio --instalar» pone en cada pantalla \
-             la vista previa de su último fondo."
+             su último fondo (el vídeo, la vista previa animada o la imagen)."
         );
         return Ok(());
+    }
+    if !nucleo::inicio::tema_al_dia(Path::new(nucleo::inicio::TEMA)) {
+        eprintln!(
+            "wallux: aviso: el tema de SDDM es de una versión anterior y solo muestra imágenes \
+             quietas; «wallux inicio --instalar» lo pone al día (vídeo y GIF)."
+        );
     }
     let mut s = servicio(rutas);
     let pantallas = s.pantallas_con_fondo()?;

@@ -82,7 +82,8 @@ package() {
   cp -r --no-preserve=ownership empaquetado/plasma/wallux-fondo/. "$fondo/"
   cp -r --no-preserve=ownership empaquetado/kwin/wallux-raton/. "$pkgdir/usr/share/kwin/scripts/wallux-raton/"
   install -Dm644 -t "$pkgdir/usr/share/wallux/sddm" empaquetado/sddm/inicio.sh \
-    empaquetado/sddm/wallux.js empaquetado/plasma/wallux-fondo/contents/ui/pantalla.js
+    empaquetado/sddm/wallux.js empaquetado/sddm/WalluxAnimado.qml empaquetado/sddm/WalluxVideo.qml \
+    empaquetado/plasma/wallux-fondo/contents/ui/pantalla.js
 
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" README.md README.en.md CHANGELOG.md

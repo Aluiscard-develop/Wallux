@@ -39,7 +39,11 @@ sesión: el último que tuvo esa pantalla. ADR 0005 pone uno solo para todas.
 
 - El rotador no carga nada nuevo. Solo si se pidió, al cambiar de fondo hace una llamada más a
   plasmashell, lanza `kscreen-doctor` y `kwriteconfig6` y copia una imagen.
-- SDDM muestra una imagen quieta (el primer cuadro de un GIF; Breeze usa `Image`).
+- ~~SDDM muestra una imagen quieta~~ (2026-12-14): encima de la imagen de Breeze,
+  `WalluxAnimado.qml` pone el vídeo del fondo (QtMultimedia, en bucle y sin sonido) o anima el GIF
+  de la vista previa. Las escenas no se renderizan en SDDM (el renderizador corre en la sesión del
+  usuario): van con su vista previa. El vídeo se enlaza (enlace duro) si es legible para todos y
+  está en el mismo disco; si no, se copia; nunca se cambian los permisos del original.
 - En X11 con NVIDIA, SDDM puede llamar a las salidas de otra forma que Wayland (`DP-0` frente a
   `DP-1`) y no aplicar la rotación de la pantalla vertical. Por eso `pantalla.js` prueba también
   posición y tamaño; si nada casa, sale el fondo de la primera pantalla.

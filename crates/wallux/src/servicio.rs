@@ -12,7 +12,7 @@ use nucleo::protocolo::{EstadoRotador, FondoActual, InfoReproduccion, Peticion};
 use nucleo::reglas::{self, Accion, Contexto, Leida, Necesita, Reglas};
 use nucleo::reproductor::{Azar, Posicion, Reproductor};
 use nucleo::rutas::Rutas;
-use nucleo::we::{self, Biblioteca, Fondo};
+use nucleo::we::{self, Biblioteca, Fondo, Tipo};
 use nucleo::{Error, Resultado};
 
 /// Reintento si un cambio programado falla (plasmashell reiniciándose, por ejemplo).
@@ -108,21 +108,34 @@ impl<S: Shell> Servicio<S> {
             .collect())
     }
 
-    /// Copia al inicio de sesión la vista previa del fondo de cada pantalla. `Ok(false)` si el
-    /// inicio de sesión no es de Wallux. Los avisos (pantallas sin vista previa) van a
-    /// [`Self::tomar_avisos`].
+    /// Pone en el inicio de sesión el fondo de cada pantalla: la vista previa quieta y, encima, el
+    /// vídeo (fondos de vídeo) o el GIF de la vista previa. `Ok(false)` si el inicio de sesión no
+    /// es de Wallux. Los avisos van a [`Self::tomar_avisos`].
     pub fn actualizar_inicio(&mut self, pantallas: &[(Pantalla, Fondo)]) -> Resultado<bool> {
-        let mut lista = Vec::with_capacity(pantallas.len());
+        let mut entradas = Vec::with_capacity(pantallas.len());
         for (p, f) in pantallas {
-            match &f.vista_previa {
-                Some(v) => lista.push((p.clone(), f.id.clone(), v.clone())),
-                None => self.avisos.push(format!(
+            let video = (f.tipo == Tipo::Video)
+                .then(|| f.ruta_archivo())
+                .filter(|r| r.is_file());
+            if f.vista_previa.is_none() && video.is_none() {
+                self.avisos.push(format!(
                     "inicio de sesión: «{}» (pantalla {}) no trae vista previa",
                     f.titulo, p.numero
-                )),
+                ));
+                continue;
             }
+            entradas.push(nucleo::inicio::Entrada {
+                pantalla: p.clone(),
+                id: f.id.clone(),
+                imagen: f.vista_previa.clone(),
+                video,
+            });
         }
-        nucleo::inicio::actualizar(&self.inicio, &lista)
+        let mut avisos = Vec::new();
+        let hecho = nucleo::inicio::actualizar(&self.inicio, &entradas, &mut avisos);
+        self.avisos
+            .extend(avisos.into_iter().map(|a| format!("inicio de sesión: {a}")));
+        hecho
     }
 
     /// Si la pantalla de bloqueo o el inicio de sesión llevan el fondo de cada pantalla, los pone

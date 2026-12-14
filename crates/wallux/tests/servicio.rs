@@ -841,6 +841,9 @@ fn bloqueo_e_inicio_llevan_el_ultimo_fondo_de_cada_pantalla() {
     assert_eq!(pantallas.len(), 1, "la 1 aún no tiene un fondo de Wallux");
     kde::bloqueo::poner_por_pantalla(&bloqueo, &respaldo, &pantallas).unwrap();
     std::fs::create_dir(&inicio).unwrap();
+    // El fondo de vídeo de la pantalla 0 no trae vista previa: va al inicio con su vídeo.
+    let video = s.biblioteca().por_id("222").unwrap().ruta_archivo();
+    std::fs::write(&video, "mp4").unwrap();
 
     let carpeta = s.biblioteca().por_id("333").unwrap().carpeta.clone();
     std::fs::write(carpeta.join("preview.gif"), "gif").unwrap();
@@ -861,14 +864,41 @@ fn bloqueo_e_inicio_llevan_el_ultimo_fondo_de_cada_pantalla() {
             .unwrap()
             .ends_with("/preview.gif+imagen")
     );
-    assert!(inicio.join("1-333.gif").is_file());
+    assert!(inicio.join("1-333-imagen.gif").is_file());
     let texto = std::fs::read_to_string(inicio.join("pantallas.js")).unwrap();
-    assert!(texto.contains("1-333.gif"));
+    let js: Value = serde_json::from_str(
+        texto
+            .split_once("var lista = ")
+            .unwrap()
+            .1
+            .trim_end()
+            .trim_end_matches(';'),
+    )
+    .unwrap();
+    // La web lleva su GIF quieto y animado; el vídeo sin vista previa va solo con el vídeo.
+    let gif = format!("file://{}", inicio.join("1-333-imagen.gif").display());
+    let web = js
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["numero"] == 1)
+        .unwrap();
+    assert_eq!(web["imagen"], gif.as_str());
+    assert_eq!(web["animado"], gif.as_str());
+    let video = js
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["numero"] == 0)
+        .unwrap();
+    assert!(video.get("imagen").is_none());
+    let animado = video["animado"].as_str().unwrap();
+    assert!(animado.starts_with(&format!("file://{}/0-222-video.", inicio.display())));
+    assert!(std::path::Path::new(animado.trim_start_matches("file://")).is_file());
+    let avisos = s.tomar_avisos();
     assert!(
-        s.tomar_avisos()
-            .iter()
-            .any(|a| a.contains("inicio de sesión") && a.contains("pantalla 0")),
-        "el vídeo sin vista previa no puede ir al inicio"
+        !avisos.iter().any(|a| a.contains("inicio de sesión")),
+        "{avisos:?}"
     );
 }
 
