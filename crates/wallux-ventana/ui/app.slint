@@ -527,6 +527,7 @@ export component Ventana inherits Window {
     in property <bool> vista-sonando;
     in-out property <int> vista-intervalo: 30;
     in-out property <int> vista-orden;
+    in-out property <bool> vista-al-terminar;
     // in-out: al elegir otro fondo se borra el aviso viejo para que se vea su nombre.
     in-out property <string> mensaje;
     in property <bool> mensaje-error;
@@ -609,7 +610,7 @@ export component Ventana inherits Window {
     callback renombrar-playlist(string);
     callback filtrar-playlist(string);
     callback borrar-playlist();
-    callback ajustar-playlist(int, int);
+    callback ajustar-playlist(int, int, bool);
     callback intervalo-original();
     callback abrir-pantallas();
     callback abrir-preferencias();
@@ -1728,7 +1729,7 @@ export component Ventana inherits Window {
                     maximum: 1440;
                     value <=> root.vista-intervalo;
                     accessible-label: @tr("Minutos por fondo");
-                    edited(v) => { root.ajustar-playlist(v, root.vista-orden); }
+                    edited(v) => { root.ajustar-playlist(v, root.vista-orden, root.vista-al-terminar); }
                 }
                 Text {
                     text: "min";
@@ -1740,7 +1741,13 @@ export component Ventana inherits Window {
                     model: [@tr("Aleatorio"), @tr("Secuencial")];
                     current-index <=> root.vista-orden;
                     accessible-label: @tr("Orden");
-                    selected => { root.ajustar-playlist(root.vista-intervalo, self.current-index); }
+                    selected => { root.ajustar-playlist(root.vista-intervalo, self.current-index, root.vista-al-terminar); }
+                }
+                CheckBox {
+                    text: @tr("Vídeos: hasta que terminen");
+                    checked <=> root.vista-al-terminar;
+                    accessible-label: @tr("Cambiar al terminar el vídeo");
+                    toggled => { root.ajustar-playlist(root.vista-intervalo, root.vista-orden, self.checked); }
                 }
                 if root.vista-ajustada: Button {
                     text: @tr("Usar el de Wallpaper Engine");

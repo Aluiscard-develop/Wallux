@@ -381,6 +381,7 @@ fn intervalo_propio_para_una_playlist_de_we_se_aplica_en_marcha() {
                 nucleo::we::Ajustes {
                     intervalo_min: minutos,
                     orden: nucleo::we::Orden::Secuencial,
+                    al_terminar: false,
                 },
             )
             .unwrap();
@@ -667,6 +668,7 @@ fn cada_pantalla_con_su_playlist_y_una_extendida_para_todas() {
         let ajustes = nucleo::we::Ajustes {
             intervalo_min: if nombre == "V" { 5 } else { 10 },
             orden: nucleo::we::Orden::Secuencial,
+            al_terminar: false,
         };
         propias.ajustar(nombre, ajustes).unwrap();
         propias.situar(nombre, pantalla, extender).unwrap();

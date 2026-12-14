@@ -18,6 +18,24 @@ use nucleo::{Error, Resultado};
 /// Reintento si un cambio programado falla (plasmashell reiniciándose, por ejemplo).
 const REINTENTO_S: u64 = 60;
 
+/// Lo más corto que dura un vídeo con «hasta que termine» (un bucle de 2 s no cambia cada 2 s).
+const VIDEO_MINIMO_S: u64 = 10;
+
+/// Segundos hasta el próximo cambio tras poner `id`: el intervalo de la playlist o, con
+/// [`nucleo::we::Ajustes::al_terminar`], lo que dura el vídeo (más un segundo de la transición).
+/// Solo lee la cabecera del MP4 de ese fondo.
+pub fn espera_de(biblioteca: &Biblioteca, ajustes: &nucleo::we::Ajustes, id: &str) -> u64 {
+    let intervalo = u64::from(ajustes.intervalo_min) * 60;
+    if !ajustes.al_terminar {
+        return intervalo;
+    }
+    biblioteca
+        .por_id(id)
+        .filter(|f| f.tipo == nucleo::we::Tipo::Video)
+        .and_then(|f| nucleo::metadatos::leer_archivo(f).3)
+        .map_or(intervalo, |ms| (ms.div_ceil(1000) + 1).max(VIDEO_MINIMO_S))
+}
+
 /// Si dos destinos (`None` = todas las pantallas) comparten alguna.
 fn se_pisan(a: Option<i32>, b: Option<i32>) -> bool {
     a.is_none() || b.is_none() || a == b
@@ -526,7 +544,7 @@ impl<S: Shell> Servicio<S> {
         self.guardar_posicion()
     }
 
-    /// Si cambió el intervalo de una playlist en curso, el próximo cambio se recalcula desde el
+    /// Si cambió el intervalo (o «hasta que termine») de una playlist en curso, el próximo cambio se recalcula desde el
     /// último: con un intervalo más corto que lo ya esperado, cambia en la siguiente vuelta.
     /// El orden nuevo se usa al volver a reproducirla (no se baraja a mitad de vuelta).
     fn actualizar_intervalo(&mut self, ahora: u64) {
@@ -538,14 +556,18 @@ impl<S: Shell> Servicio<S> {
             else {
                 continue;
             };
-            let antes_s = u64::from(e.playlist.ajustes.intervalo_min) * 60;
-            let ahora_s = u64::from(nueva.ajustes.intervalo_min) * 60;
-            if antes_s == ahora_s {
+            if e.playlist.ajustes.intervalo_min == nueva.ajustes.intervalo_min
+                && e.playlist.ajustes.al_terminar == nueva.ajustes.al_terminar
+            {
                 continue;
             }
+            let actual = e.reproductor.actual().unwrap_or_default().to_owned();
+            let antes_s = espera_de(&self.biblioteca, &e.playlist.ajustes, &actual);
+            let ahora_s = espera_de(&self.biblioteca, &nueva.ajustes, &actual);
             let ultimo_cambio = e.proximo.saturating_sub(antes_s);
             e.proximo = (ultimo_cambio + ahora_s).max(ahora);
             e.playlist.ajustes.intervalo_min = nueva.ajustes.intervalo_min;
+            e.playlist.ajustes.al_terminar = nueva.ajustes.al_terminar;
         }
     }
 
@@ -849,7 +871,7 @@ impl<S: Shell> Servicio<S> {
         for e in &mut self.en_curso {
             if se_pisan(e.pantalla, pantalla) {
                 e.reproductor.marcar_externo(id);
-                e.proximo = ahora + u64::from(e.playlist.ajustes.intervalo_min) * 60;
+                e.proximo = ahora + espera_de(&self.biblioteca, &e.playlist.ajustes, id);
                 cambio = true;
             }
         }
@@ -967,7 +989,7 @@ impl<S: Shell> Servicio<S> {
     ) -> Resultado<()> {
         let e = &mut self.en_curso[i];
         let id = paso(&mut e.reproductor, &mut *self.azar);
-        e.proximo = ahora + u64::from(e.playlist.ajustes.intervalo_min) * 60;
+        e.proximo = ahora + espera_de(&self.biblioteca, &e.playlist.ajustes, &id);
         let pantalla = e.pantalla;
         self.aplicar(&id, pantalla)
     }
@@ -1024,4 +1046,53 @@ pub fn resolver_filtros(playlists: &mut [Playlist], biblioteca: &we::Biblioteca,
     }
     let cache = nucleo::metadatos::Cache::leer(&rutas.cache_metadatos());
     propias::resolver_filtros(playlists, biblioteca, |f| Some(cache.o_leer(f)));
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use nucleo::we::{Ajustes, Fondo, Tipo};
+
+    fn caja(tipo: [u8; 4], contenido: &[u8]) -> Vec<u8> {
+        let mut v = u32::try_from(contenido.len() + 8)
+            .unwrap()
+            .to_be_bytes()
+            .to_vec();
+        v.extend_from_slice(&tipo);
+        v.extend_from_slice(contenido);
+        v
+    }
+
+    #[test]
+    fn hasta_que_termine_usa_lo_que_dura_el_video() {
+        let dir = std::env::temp_dir().join(format!("wallux-espera-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // moov > mvhd con escala 1000 y 42 500 ms.
+        let mut mvhd = vec![0u8; 12];
+        mvhd.extend_from_slice(&1000u32.to_be_bytes());
+        mvhd.extend_from_slice(&42_500u32.to_be_bytes());
+        mvhd.extend_from_slice(&[0u8; 80]);
+        std::fs::write(dir.join("v.mp4"), caja(*b"moov", &caja(*b"mvhd", &mvhd))).unwrap();
+        let fondo = |id: &str, tipo| Fondo {
+            id: id.into(),
+            titulo: id.into(),
+            tipo,
+            carpeta: dir.clone(),
+            archivo: "v.mp4".into(),
+            vista_previa: None,
+            etiquetas: Vec::new(),
+        };
+        let b = Biblioteca::nueva(vec![fondo("v", Tipo::Video), fondo("e", Tipo::Scene)]);
+        let mut a = Ajustes {
+            intervalo_min: 5,
+            ..Ajustes::default()
+        };
+        assert_eq!(espera_de(&b, &a, "v"), 300);
+        a.al_terminar = true;
+        assert_eq!(espera_de(&b, &a, "v"), 44);
+        // Una escena, o un fondo que no está, sigue con el intervalo.
+        assert_eq!(espera_de(&b, &a, "e"), 300);
+        assert_eq!(espera_de(&b, &a, "x"), 300);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

@@ -377,6 +377,7 @@ impl App {
             ui.set_vista_sonando(self.estado.suena(&p.nombre, p.origen));
             ui.set_vista_intervalo(i32::try_from(p.ajustes.intervalo_min).unwrap_or(30));
             ui.set_vista_orden(i32::from(p.ajustes.orden == Orden::Secuencial));
+            ui.set_vista_al_terminar(p.ajustes.al_terminar);
         } else {
             ui.set_vista_titulo(tr("Biblioteca").into());
             ui.set_vista_detalle(tr("Todos los fondos instalados de Wallpaper Engine").into());
@@ -1496,7 +1497,7 @@ fn conectar_playlists(ui: &Ventana) {
         });
     });
     let c = con_ui.clone();
-    ui.on_ajustar_playlist(move |intervalo, orden| {
+    ui.on_ajustar_playlist(move |intervalo, orden, al_terminar| {
         c(&|ui, app| {
             let ajustes = Ajustes {
                 intervalo_min: u32::try_from(intervalo).unwrap_or(30),
@@ -1505,6 +1506,7 @@ fn conectar_playlists(ui: &Ventana) {
                 } else {
                     Orden::Aleatorio
                 },
+                al_terminar,
             };
             let r = app.vista_playlist().and_then(|(nombre, origen)| {
                 app.editar_propias(|p| match origen {

@@ -53,7 +53,8 @@ Playlists (necesitan el rotador en marcha):
   wallux reproducir <playlist> [--we|--propia] [--pantalla N]
   wallux siguiente | anterior | detener | estado [--json]
   wallux ir <id>                           salta a un fondo de la playlist en curso
-  wallux intervalo <playlist> [MIN] [--orden aleatorio|secuencial] [--we|--propia]
+  wallux intervalo <playlist> [MIN] [--orden aleatorio|secuencial] [--al-terminar si|no]
+                   [--we|--propia]       --al-terminar: un vídeo dura hasta que termina
                                            cuánto dura cada fondo (1–1440 min); en las de
                                              Wallpaper Engine se guarda en Wallux, no en WE
   wallux intervalo <playlist> --original   la de Wallpaper Engine vuelve a su intervalo
@@ -68,6 +69,7 @@ Playlists propias:
                  (lo mismo que la búsqueda del selector: «color:azul forma:ancha -anime»);
                  --quitar la vuelve manual
   wallux propia ajustar <nombre> [--intervalo MIN] [--orden aleatorio|secuencial]
+                   [--al-terminar si|no]
                  [--pantalla N|todas|extendida]  dónde sale si no se dice otra cosa
 
 Comandos al poner un fondo (por ejemplo, sacar sus colores):
@@ -849,8 +851,10 @@ fn intervalo(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     let mut orden = None;
     let mut origen = None;
     let mut original = false;
+    let mut al_terminar = None;
     while let Some(arg) = args.next().map_err(error_args)? {
         match arg {
+            Long("al-terminar") => al_terminar = Some(si_no(&texto(args)?)?),
             Long("we") => origen = Some(Origen::We),
             Long("propia") => origen = Some(Origen::Propia),
             Long("orden") => orden = Some(orden_de(&texto(args)?)?),
@@ -866,7 +870,11 @@ fn intervalo(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     let ruta = rutas.playlists_propias();
     let mut propias = Propias::leer(&ruta)?;
     if original {
-        if playlist.origen != Origen::We || min.is_some() || orden.is_some() {
+        if playlist.origen != Origen::We
+            || min.is_some()
+            || orden.is_some()
+            || al_terminar.is_some()
+        {
             return Err(Error::usuario(
                 "--original va solo, y únicamente con playlists de Wallpaper Engine",
             ));
@@ -875,14 +883,19 @@ fn intervalo(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
             println!("«{}» ya usa lo que dice Wallpaper Engine.", playlist.nombre);
             return Ok(());
         }
-    } else if min.is_none() && orden.is_none() {
+    } else if min.is_none() && orden.is_none() && al_terminar.is_none() {
         let de_donde = if playlist.ajustada {
             " (ajustado en Wallux)"
         } else {
             ""
         };
+        let videos = if playlist.ajustes.al_terminar {
+            "; los vídeos, hasta que terminan"
+        } else {
+            ""
+        };
         println!(
-            "«{}»: cada {} min, {}{de_donde}",
+            "«{}»: cada {} min, {}{videos}{de_donde}",
             playlist.nombre,
             playlist.ajustes.intervalo_min,
             playlist.ajustes.orden.nombre()
@@ -892,6 +905,7 @@ fn intervalo(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
         let ajustes = Ajustes {
             intervalo_min: min.unwrap_or(playlist.ajustes.intervalo_min),
             orden: orden.unwrap_or(playlist.ajustes.orden),
+            al_terminar: al_terminar.unwrap_or(playlist.ajustes.al_terminar),
         };
         match playlist.origen {
             Origen::We => propias.ajustar_we(&playlist.nombre, ajustes)?,
@@ -1146,8 +1160,10 @@ fn propia(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     let mut orden = None;
     let mut donde = None;
     let mut quitar_filtro = false;
+    let mut al_terminar = None;
     while let Some(arg) = args.next().map_err(error_args)? {
         match arg {
+            Long("al-terminar") => al_terminar = Some(si_no(&texto(args)?)?),
             Long("pantalla") => donde = Some(texto(args)?),
             Long("quitar") => quitar_filtro = true,
             Long("intervalo") => intervalo = Some(minutos(&texto(args)?)?),
@@ -1210,6 +1226,7 @@ fn propia(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
             let ajustes = Ajustes {
                 intervalo_min: intervalo.unwrap_or(actual.intervalo_min),
                 orden: orden.unwrap_or(actual.orden),
+                al_terminar: al_terminar.unwrap_or(actual.al_terminar),
             };
             propias.ajustar(&nombre, ajustes)?;
             match donde.as_deref() {

@@ -29,6 +29,9 @@ pub struct PlaylistPropia {
     /// búsqueda, `crate::filtro`); entonces `fondos` no se usa.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filtro: Option<String>,
+    /// Ver [`Ajustes::al_terminar`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub al_terminar: bool,
 }
 
 /// Intervalo y orden propios para una playlist de Wallpaper Engine.
@@ -37,6 +40,8 @@ pub struct AjusteWe {
     pub nombre: String,
     pub intervalo_min: u32,
     pub orden: Orden,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub al_terminar: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -133,6 +138,7 @@ impl Propias {
             extender: false,
             fondos: Vec::new(),
             filtro: None,
+            al_terminar: false,
         });
         Ok(())
     }
@@ -180,6 +186,7 @@ impl Propias {
         let playlist = self.buscar_mut(nombre)?;
         playlist.intervalo_min = ajustes.intervalo_min;
         playlist.orden = ajustes.orden;
+        playlist.al_terminar = ajustes.al_terminar;
         Ok(())
     }
 
@@ -210,6 +217,7 @@ impl Propias {
             nombre: nombre.to_owned(),
             intervalo_min: ajustes.intervalo_min,
             orden: ajustes.orden,
+            al_terminar: ajustes.al_terminar,
         };
         match self.ajustes_we.iter_mut().find(|a| a.nombre == nombre) {
             Some(a) => *a = nuevo,
@@ -232,6 +240,7 @@ impl Propias {
             .map(|a| Ajustes {
                 intervalo_min: a.intervalo_min,
                 orden: a.orden,
+                al_terminar: a.al_terminar,
             })
     }
 }
@@ -314,6 +323,7 @@ pub fn todas(we: &[PlaylistWe], propias: &Propias) -> Vec<Playlist> {
         ajustes: Ajustes {
             intervalo_min: p.intervalo_min,
             orden: p.orden,
+            al_terminar: p.al_terminar,
         },
         ajustada: false,
         pantalla: p.pantalla,
@@ -376,6 +386,7 @@ mod pruebas {
             Ajustes {
                 intervalo_min: 5,
                 orden: Orden::Secuencial,
+                al_terminar: true,
             },
         )
         .unwrap();
@@ -384,7 +395,8 @@ mod pruebas {
                 "Noches",
                 Ajustes {
                     intervalo_min: 0,
-                    orden: Orden::Secuencial
+                    orden: Orden::Secuencial,
+                    al_terminar: false,
                 }
             )
             .is_err()
@@ -483,6 +495,7 @@ mod pruebas {
         let rapido = Ajustes {
             intervalo_min: 2,
             orden: Orden::Secuencial,
+            al_terminar: true,
         };
         assert!(
             propias

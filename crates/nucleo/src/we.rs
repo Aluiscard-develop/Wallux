@@ -83,6 +83,10 @@ impl Orden {
 pub struct Ajustes {
     pub intervalo_min: u32,
     pub orden: Orden,
+    /// Con un vídeo, cambia al terminar en vez de esperar el intervalo (los demás fondos y los
+    /// vídeos sin duración conocida siguen con el intervalo).
+    #[serde(default)]
+    pub al_terminar: bool,
 }
 
 impl Default for Ajustes {
@@ -90,6 +94,7 @@ impl Default for Ajustes {
         Self {
             intervalo_min: 30,
             orden: Orden::Aleatorio,
+            al_terminar: false,
         }
     }
 }
@@ -207,6 +212,7 @@ fn ajustes(datos: Option<&Value>) -> Ajustes {
     Ajustes {
         intervalo_min,
         orden,
+        al_terminar: false,
     }
 }
 
@@ -465,7 +471,8 @@ mod pruebas {
             playlists[0].ajustes,
             Ajustes {
                 intervalo_min: 15,
-                orden: Orden::Secuencial
+                orden: Orden::Secuencial,
+                al_terminar: false,
             }
         );
         assert_eq!(playlists[1].ajustes, Ajustes::default());

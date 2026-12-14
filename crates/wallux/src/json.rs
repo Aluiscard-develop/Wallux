@@ -128,6 +128,7 @@ mod pruebas {
             ajustes: Ajustes {
                 intervalo_min: 15,
                 orden: Orden::Secuencial,
+                al_terminar: false,
             },
             ajustada: false,
             pantalla: Some(1),

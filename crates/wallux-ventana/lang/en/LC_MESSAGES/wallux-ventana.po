@@ -164,6 +164,12 @@ msgstr "Each wallpaper lasts"
 msgid "Aleatorio"
 msgstr "Random"
 
+msgid "Vídeos: hasta que terminen"
+msgstr "Videos: until they end"
+
+msgid "Cambiar al terminar el vídeo"
+msgstr "Change when the video ends"
+
 msgid "Secuencial"
 msgstr "In order"
 
