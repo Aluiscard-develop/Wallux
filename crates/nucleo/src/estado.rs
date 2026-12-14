@@ -171,7 +171,50 @@ pub struct AjustesPantalla {
     /// Fondo quieto: no se anima ni suena (`Pausado`).
     #[serde(default)]
     pub pausa: bool,
+    /// Giro del fondo en esa pantalla, en grados: 0, 90, 180 o 270 (`Giro`; de waywallen).
+    #[serde(default)]
+    pub giro: u16,
+    /// Volteo del fondo en esa pantalla (`Voltear`).
+    #[serde(default)]
+    pub voltear: Volteo,
 }
+
+/// Espejo del fondo en una pantalla.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Volteo {
+    #[default]
+    No,
+    /// De izquierda a derecha.
+    H,
+    /// De arriba abajo.
+    V,
+    /// Las dos (igual que girar 180°).
+    Hv,
+}
+
+impl Volteo {
+    pub fn clave(self) -> &'static str {
+        match self {
+            Volteo::No => "",
+            Volteo::H => "h",
+            Volteo::V => "v",
+            Volteo::Hv => "hv",
+        }
+    }
+
+    pub fn desde_clave(texto: &str) -> Option<Self> {
+        match texto.trim().to_lowercase().as_str() {
+            "" | "no" => Some(Volteo::No),
+            "h" => Some(Volteo::H),
+            "v" => Some(Volteo::V),
+            "hv" | "vh" => Some(Volteo::Hv),
+            _ => None,
+        }
+    }
+}
+
+pub const GIROS: [u16; 4] = [0, 90, 180, 270];
 
 impl Default for AjustesPantalla {
     /// Los valores por defecto del plugin.
@@ -183,6 +226,8 @@ impl Default for AjustesPantalla {
             volumen: 100,
             extender: false,
             pausa: false,
+            giro: 0,
+            voltear: Volteo::No,
         }
     }
 }
@@ -205,6 +250,10 @@ pub struct CambioPantalla {
     pub extender: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pausa: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub giro: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voltear: Option<Volteo>,
 }
 
 impl CambioPantalla {
@@ -227,6 +276,11 @@ impl CambioPantalla {
         {
             return Err(Error::usuario("el volumen va de 0 a 100"));
         }
+        if let Some(g) = self.giro
+            && !GIROS.contains(&g)
+        {
+            return Err(Error::usuario("el giro es 0, 90, 180 o 270"));
+        }
         Ok(())
     }
 
@@ -239,6 +293,8 @@ impl CambioPantalla {
             volumen: self.volumen.unwrap_or(actuales.volumen),
             extender: self.extender.unwrap_or(actuales.extender),
             pausa: self.pausa.unwrap_or(actuales.pausa),
+            giro: self.giro.unwrap_or(actuales.giro),
+            voltear: self.voltear.unwrap_or(actuales.voltear),
         }
     }
 }

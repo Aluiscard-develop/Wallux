@@ -24,6 +24,9 @@ export struct ItemPantalla {
     volumen: int,
     // Lo que va «a todas las pantallas» no la cambia.
     fijada: bool,
+    // Giro (0–3: 0°, 90°, 180°, 270°) y volteo (0 no, 1 horizontal, 2 vertical, 3 los dos).
+    giro: int,
+    voltear: int,
 }
 
 // Una tecla configurable del selector, para «Ajustes».
@@ -154,6 +157,7 @@ component FilaPropiedad inherits Rectangle {
 component TarjetaPantalla inherits Rectangle {
     in property <ItemPantalla> datos;
     callback cambiar(int /* encaje */, int /* fps */, bool /* silencio */, int /* volumen */);
+    callback orientar(int /* giro */, int /* volteo */);
     callback fijar(bool);
     border-radius: 10px;
     background: Palette.alternate-background;
@@ -238,6 +242,22 @@ component TarjetaPantalla inherits Rectangle {
                     enabled: !root.datos.silencio;
                     value: root.datos.volumen;
                     edited(v) => { root.cambiar(root.datos.encaje, root.datos.fps, root.datos.silencio, v); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { text: @tr("Girar"); vertical-alignment: center; width: 70px; color: Palette.foreground; }
+                ComboBox {
+                    model: ["0°", "90°", "180°", "270°"];
+                    current-index: root.datos.giro;
+                    accessible-label: @tr("{} giro", root.datos.titulo);
+                    selected => { root.orientar(self.current-index, root.datos.voltear); }
+                }
+                ComboBox {
+                    model: [@tr("Sin voltear"), @tr("Voltear ↔"), @tr("Voltear ↕"), @tr("Voltear los dos")];
+                    current-index: root.datos.voltear;
+                    accessible-label: @tr("{} volteo", root.datos.titulo);
+                    selected => { root.orientar(root.datos.giro, self.current-index); }
                 }
             }
             CheckBox {
@@ -621,6 +641,7 @@ export component Ventana inherits Window {
     // Mezclador: volumen y silencio de una pantalla (-1 = todas) sin tocar lo demás.
     callback mezclar(int /* pantalla */, bool /* silencio */, int /* volumen */);
     callback ajustar-pantalla(int /* pantalla */, int /* encaje */, int /* fps */, bool /* silencio */, int /* volumen */);
+    callback orientar-pantalla(int /* pantalla */, int /* giro 0–3 */, int /* volteo 0–3 */);
     callback extender(bool);
     callback fijar-pantalla(int, bool);
     // Pantalla de bloqueo: qué tiene, si sigue a la principal y si es de Wallux.
@@ -921,6 +942,7 @@ export component Ventana inherits Window {
                     TituloGrupo { text: @tr("Cada pantalla"); }
                     for p in root.lista-pantallas: TarjetaPantalla {
                         datos: p;
+                        orientar(giro, volteo) => { root.orientar-pantalla(p.pantalla, giro, volteo); }
                         cambiar(encaje, fps, silencio, volumen) => {
                             root.ajustar-pantalla(p.pantalla, encaje, fps, silencio, volumen);
                         }

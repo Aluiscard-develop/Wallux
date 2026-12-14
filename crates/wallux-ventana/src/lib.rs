@@ -26,7 +26,7 @@ use std::time::Duration;
 
 use kde::atajo::{self, GlobalAccel};
 use kde::{Plasma, Shell};
-use nucleo::estado::{CambioPantalla, Encaje};
+use nucleo::estado::{CambioPantalla, Encaje, Volteo};
 use nucleo::filtro::Filtro;
 use nucleo::propias::{self, Origen, Playlist, Propias};
 use nucleo::protocolo::{EstadoRotador, Peticion};
@@ -742,6 +742,13 @@ impl App {
                 silencio: a.silencio,
                 volumen: i32::try_from(a.volumen).unwrap_or(100),
                 fijada: self.estado.fijadas.contains(&e.pantalla),
+                giro: i32::from(a.giro / 90),
+                voltear: match a.voltear {
+                    Volteo::No => 0,
+                    Volteo::H => 1,
+                    Volteo::V => 2,
+                    Volteo::Hv => 3,
+                },
             });
         }
         ui.set_extendido(
@@ -944,8 +951,34 @@ fn conectar_mezclador(ui: &Ventana) {
     });
 }
 
+/// Girar y voltear el fondo de una pantalla (de waywallen).
+fn conectar_orientacion(ui: &Ventana) {
+    let c = con_ui(ui);
+    ui.on_orientar_pantalla(move |pantalla, giro, volteo| {
+        c(&|ui, app| {
+            let cambio = CambioPantalla {
+                giro: u16::try_from(giro.clamp(0, 3) * 90).ok(),
+                voltear: Some(match volteo {
+                    1 => Volteo::H,
+                    2 => Volteo::V,
+                    3 => Volteo::Hv,
+                    _ => Volteo::No,
+                }),
+                ..CambioPantalla::default()
+            };
+            let r = app.pedir(Peticion::Ajustar {
+                pantalla: Some(pantalla),
+                cambio,
+            });
+            let r = r.and_then(|()| app.pintar_pantallas(ui));
+            mostrar(ui, r.map(|()| trf("Pantalla {} ajustada.", &[&pantalla])));
+        });
+    });
+}
+
 fn conectar_pantallas(ui: &Ventana) {
     conectar_mezclador(ui);
+    conectar_orientacion(ui);
     conectar_bloqueo(ui);
     let c = con_ui(ui);
     ui.on_abrir_pantallas(move || {
@@ -1002,8 +1035,7 @@ fn conectar_pantallas(ui: &Ventana) {
                 fps: u32::try_from(fps).ok(),
                 silencio: Some(silencio),
                 volumen: u32::try_from(volumen).ok(),
-                extender: None,
-                pausa: None,
+                ..CambioPantalla::default()
             };
             let r = app.pedir(Peticion::Ajustar {
                 pantalla: Some(pantalla),

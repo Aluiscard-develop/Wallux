@@ -127,6 +127,19 @@ fn escritorio_kwin() -> zbus::Result<Option<u32>> {
     })
 }
 
+/// `"x,y,ancho,alto;…"` de las pantallas de un lienzo, en el espacio del escritorio (lo lee
+/// `main.qml` del fondo «Wallux» para saber qué rectángulo cubre el fondo).
+pub fn texto_de_lienzo(pantallas: &[&Escritorio]) -> String {
+    pantallas
+        .iter()
+        .filter_map(|e| {
+            let ((x, y), (w, h)) = (e.posicion?, e.tamano?);
+            Some(format!("{x},{y},{w},{h}"))
+        })
+        .collect::<Vec<_>>()
+        .join(";")
+}
+
 /// Ritmo de cuadros de `wallux-render` (`Ritmo` por D-Bus): JSON por escritorio, o error si no
 /// está en marcha.
 pub fn ritmo_render() -> Resultado<String> {
@@ -363,6 +376,7 @@ pub fn script_leer() -> String {
          silencio:String(d.readConfig(\"MuteAudio\",true)),volumen:Number(d.readConfig(\"Volume\",100)),\
          extender:String(d.readConfig(\"SpanScreens\",false)),\
          pausa:String(d.readConfig(\"Pausado\",false)),\
+         giro:Number(d.readConfig(\"Giro\",0)),voltear:String(d.readConfig(\"Voltear\",\"\")),\
          tam:(d.screen>=0&&d.screen<screenCount)?[screenGeometry(d.screen).width,screenGeometry(d.screen).height]:null,\
          pos:(d.screen>=0&&d.screen<screenCount)?[screenGeometry(d.screen).x,screenGeometry(d.screen).y]:null}})}});\
          print(JSON.stringify(r));"
@@ -409,6 +423,15 @@ fn ajustes_de(d: &Value) -> Option<AjustesPantalla> {
         volumen: numero("volumen")?.max(0.0) as u32,
         extender: si("extender")?,
         pausa: si("pausa").unwrap_or(false),
+        giro: numero("giro")
+            .map(|g| g as u16)
+            .filter(|g| nucleo::estado::GIROS.contains(g))
+            .unwrap_or(0),
+        voltear: d
+            .get("voltear")
+            .and_then(Value::as_str)
+            .and_then(nucleo::estado::Volteo::desde_clave)
+            .unwrap_or_default(),
     })
 }
 
@@ -421,6 +444,8 @@ pub fn claves_de_ajustes(a: &AjustesPantalla) -> Value {
         "Volume": a.volumen,
         "SpanScreens": a.extender,
         "Pausado": a.pausa,
+        "Giro": a.giro,
+        "Voltear": a.voltear.clave(),
     })
 }
 
@@ -744,6 +769,38 @@ impl<S: Shell> Plasma<S> {
         pantalla_de(&salida, &kscreen, &geometrias)
     }
 
+    /// Lienzo (idea de waywallen): un mismo fondo repartido solo entre las pantallas elegidas.
+    /// Las demás dejan de extender. Vacío: ninguna extiende. Devuelve cuántas quedan juntas.
+    pub fn lienzo(&self, pantallas: &[i32]) -> Resultado<usize> {
+        let destinos = self.destinos(None)?;
+        if pantallas.len() == 1 {
+            return Err(Error::usuario("un lienzo junta al menos dos pantallas"));
+        }
+        if let Some(p) = pantallas
+            .iter()
+            .find(|p| !destinos.iter().any(|e| e.pantalla == **p))
+        {
+            return Err(Error::usuario(format!(
+                "la pantalla {p} no tiene un fondo de Wallux"
+            )));
+        }
+        let elegidas: Vec<&Escritorio> = destinos
+            .iter()
+            .filter(|e| pantallas.contains(&e.pantalla))
+            .collect();
+        let cajas = texto_de_lienzo(&elegidas);
+        let cambios: BTreeMap<i64, Value> = destinos
+            .iter()
+            .map(|e| {
+                let dentro = pantallas.contains(&e.pantalla);
+                let lienzo = if dentro { cajas.as_str() } else { "" };
+                (e.id, json!({ "SpanScreens": dentro, "Lienzo": lienzo }))
+            })
+            .collect();
+        self.shell.evaluar(&script_escribir(&cambios))?;
+        Ok(elegidas.len())
+    }
+
     /// Aplica un cambio parcial de ajustes a cada destino, sobre lo que ya tiene.
     pub fn ajustar(&self, cambio: &CambioPantalla, destinos: &[Escritorio]) -> Resultado<()> {
         cambio.validar()?;
@@ -894,6 +951,30 @@ mod pruebas {
     const SALIDA: &str = r#"[{"id":500,"pantalla":0,"plugin":"com.github.catsout.wallpaperEngineKde","fuente":"file:$HOME/x/1/scene.json+scene","workshop":"1","aleatorio":"true"},{"id":501,"pantalla":1,"plugin":"org.kde.image","fuente":"","workshop":"","aleatorio":"false"}]"#;
 
     #[test]
+    fn lienzo_y_giro_se_leen_y_se_escriben() {
+        let mut lista = interpretar_escritorios(SALIDA).unwrap();
+        lista[0].posicion = Some((0, 0));
+        lista[0].tamano = Some((1920, 1080));
+        lista[1].posicion = Some((1920, -420));
+        lista[1].tamano = Some((1080, 1920));
+        let refs: Vec<&Escritorio> = lista.iter().collect();
+        assert_eq!(texto_de_lienzo(&refs), "0,0,1920,1080;1920,-420,1080,1920");
+        let d = json!({"modo": 3, "fps": 30, "silencio": "true", "volumen": 50,
+                       "extender": "false", "giro": 90, "voltear": "h"});
+        let a = ajustes_de(&d).unwrap();
+        assert_eq!((a.giro, a.voltear), (90, nucleo::estado::Volteo::H));
+        let claves = claves_de_ajustes(&a);
+        assert_eq!(
+            (claves["Giro"].clone(), claves["Voltear"].clone()),
+            (json!(90), json!("h"))
+        );
+        // Un giro raro se lee como 0.
+        let d = json!({"modo": 1, "fps": 30, "silencio": "true", "volumen": 50,
+                       "extender": "false", "giro": 45});
+        assert_eq!(ajustes_de(&d).unwrap().giro, 0);
+    }
+
+    #[test]
     fn fuente_codifica_como_el_plugin() {
         assert_eq!(
             fuente_para(&fondo()),
@@ -1021,7 +1102,7 @@ mod pruebas {
         );
         assert!(
             scripts[0].contains(
-                r#""DisplayMode":1,"Fps":60,"MuteAudio":false,"Pausado":false,"SpanScreens":false,"Volume":40"#
+                r#""DisplayMode":1,"Fps":60,"Giro":0,"MuteAudio":false,"Pausado":false,"SpanScreens":false,"Voltear":"","Volume":40"#
             ),
             "solo cambia lo pedido: {}",
             scripts[0]

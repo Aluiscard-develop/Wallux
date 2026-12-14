@@ -78,6 +78,12 @@ pub fn pedidos(escritorios: &[Escritorio]) -> BTreeMap<i64, Pedido> {
                 .and_then(|(w, h)| Some([u32::try_from(w).ok()?, u32::try_from(h).ok()?]))
                 .filter(|[w, h]| *w > 0 && *h > 0)
                 .unwrap_or([1920, 1080]);
+            // Girada 90° o 270° (`Giro`), el fondo de Plasma gira la imagen: se pinta tumbada.
+            let tam = if e.ajustes.is_some_and(|a| a.giro % 180 == 90) {
+                [tam[1], tam[0]]
+            } else {
+                tam
+            };
             Some((
                 e.id,
                 Pedido {

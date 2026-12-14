@@ -28,6 +28,7 @@ Biblioteca:
                                              defecto la primera, en tu carpeta de imágenes)
   wallux ajustar [--pantalla N] [--encaje auto|ajustar|recortar|estirar] [--fps 5-60]
                  [--silencio si|no] [--volumen 0-100] [--extender si|no] [--pausa si|no]
+                 [--giro 0|90|180|270] [--voltear no|h|v|hv]
   wallux pausar | reanudar [--pantalla N]  para el fondo (ni se anima ni suena) o lo sigue
   wallux pausa [--pantalla N]              alterna entre las dos (para un atajo de teclado)
   wallux propiedades <id>                  los ajustes del fondo (colores, deslizadores…)
@@ -81,6 +82,10 @@ Comandos al poner un fondo (por ejemplo, sacar sus colores):
                                            comillas)
   wallux comandos quitar <n>
   wallux rgb [si|no]                       luces RGB (OpenRGB) con el color de cada fondo
+
+Lienzo (un fondo repartido entre las pantallas que elijas):
+  wallux lienzo <pantalla> <pantalla>…     las demás quedan con su fondo
+  wallux lienzo --quitar
 
 Estado:
   wallux salud [--json] [--sin-red]        servicios, memoria, ritmo de cuadros, registros y
@@ -343,6 +348,7 @@ fn ejecutar() -> Resultado<()> {
         "rgb" => rgb(&rutas, &mut args),
         "salvapantallas" => salvapantallas(&rutas, &mut args),
         "salud" => salud(&mut args),
+        "lienzo" => lienzo(&rutas, &mut args),
         "rotador" => sin_argumentos(&mut args, || {
             let escucha = rotador::abrir_socket(&rutas.socket())?;
             eprintln!("wallux rotador escuchando en {}", rutas.socket().display());
@@ -1053,6 +1059,32 @@ fn captura(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     Ok(())
 }
 
+/// `wallux lienzo <pantalla> <pantalla>… | --quitar`.
+fn lienzo(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
+    let mut elegidas = Vec::new();
+    let mut quitar = false;
+    while let Some(arg) = args.next().map_err(error_args)? {
+        match arg {
+            Long("quitar") => quitar = true,
+            Value(v) => elegidas.push(pantalla(v)?),
+            otro => return Err(error_args(otro.unexpected())),
+        }
+    }
+    if quitar != elegidas.is_empty() {
+        return Err(Error::usuario(
+            "usa: wallux lienzo <pantalla> <pantalla>… o wallux lienzo --quitar",
+        ));
+    }
+    let n = plasma_en(rutas).lienzo(&elegidas)?;
+    let _ = cliente::pedir(&rutas.socket(), Peticion::Recargar);
+    if n == 0 {
+        println!("Ninguna pantalla comparte el fondo.");
+    } else {
+        println!("Lienzo de {n} pantallas: el fondo se reparte entre ellas.");
+    }
+    Ok(())
+}
+
 /// `wallux salud [--json] [--sin-red] [--reiniciar-render]`.
 fn salud(args: &mut lexopt::Parser) -> Resultado<()> {
     let (mut json, mut red, mut reiniciar) = (false, true, false);
@@ -1367,13 +1399,19 @@ fn pantallas(rutas: &Rutas, json: bool) -> Resultado<()> {
         };
         let extender = if a.extender { " · extendido" } else { "" };
         let pausa = if a.pausa { " · en pausa" } else { "" };
+        let giro = match (a.giro, a.voltear.clave()) {
+            (0, "") => String::new(),
+            (g, "") => format!(" · girada {g}°"),
+            (0, v) => format!(" · volteada {v}"),
+            (g, v) => format!(" · girada {g}° y volteada {v}"),
+        };
         let fijada = if fijadas.contains(&e.pantalla) {
             " · fijada"
         } else {
             ""
         };
         println!(
-            "Pantalla {}  {tamano}  {} · {} FPS · {audio}{extender}{pausa}{fijada}\n  {fondo}",
+            "Pantalla {}  {tamano}  {} · {} FPS · {audio}{extender}{pausa}{giro}{fijada}\n  {fondo}",
             e.pantalla,
             a.encaje.nombre(),
             a.fps
@@ -1418,6 +1456,18 @@ fn ajustar(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
             "silencio" => cambio.silencio = Some(si_no(&v)?),
             "extender" => cambio.extender = Some(si_no(&v)?),
             "pausa" => cambio.pausa = Some(si_no(&v)?),
+            "giro" => {
+                cambio.giro = Some(
+                    u16::try_from(numero(&v)?)
+                        .map_err(|_| Error::usuario("el giro es 0, 90, 180 o 270"))?,
+                );
+            }
+            "voltear" => {
+                cambio.voltear =
+                    Some(nucleo::estado::Volteo::desde_clave(&v).ok_or_else(|| {
+                        Error::usuario(format!("voltear «{v}»: usa no, h, v o hv"))
+                    })?);
+            }
             otra => {
                 return Err(Error::usuario(format!(
                     "opción --{otra} desconocida (mira: wallux --ayuda)"

@@ -35,6 +35,11 @@
     <entry name="ConJuego" type="String"><default>nada</default></entry>
     <!-- Si otra app suena (MPRIS): nada, pausar o silenciar; y las apps que no cuentan (id del
          .desktop o nombre, separados por comas; * vale todo). -->
+    <!-- Giro (0, 90, 180, 270) y volteo («», h, v, hv) del fondo en esta pantalla. -->
+    <entry name="Giro" type="Int"><default>0</default></entry>
+    <entry name="Voltear" type="String"><default></default></entry>
+    <!-- Lienzo: «x,y,ancho,alto;…» de las pantallas que comparten el fondo extendido (vacío: todas). -->
+    <entry name="Lienzo" type="String"><default></default></entry>
     <entry name="AlSonar" type="String"><default>nada</default></entry>
     <entry name="SonidoExcluido" type="String"><default></default></entry>
     <!-- Cuánto espera a seguir cuando desaparece la causa (ms). -->
