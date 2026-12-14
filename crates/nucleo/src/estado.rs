@@ -62,27 +62,71 @@ impl Motor {
     }
 }
 
-/// Cómo encaja el fondo en la pantalla (`DisplayMode` del plugin: 0, 1, 2).
+/// Cómo encaja el fondo en la pantalla (`DisplayMode` del plugin: 0, 1, 2, 3).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Encaje {
     /// Entero, con bandas si la proporción no coincide.
-    #[default]
     Ajustar,
     /// Llena la pantalla recortando lo que sobra.
     Recortar,
     /// Llena la pantalla deformando.
     Estirar,
+    /// Wallux elige para cada fondo: recorta si se pierde poco y, si no (un fondo ancho en una
+    /// pantalla vertical), lo pone entero sobre una copia suya agrandada y desenfocada. Siempre
+    /// cubre la pantalla. Con el plugin de Wallpaper Engine equivale a `Recortar`.
+    #[default]
+    Auto,
+}
+
+/// Qué parte de la imagen se puede perder al recortar antes de preferir el fondo desenfocado.
+/// Igual que `LIMITE` en `contents/ui/encaje.js` del fondo de Plasma.
+pub const PERDIDA_MAXIMA: f64 = 0.4;
+
+/// Lo que decide `Encaje::Auto` para un fondo concreto.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Eleccion {
+    /// Llena la pantalla recortando poco.
+    Recortar,
+    /// Entero, con el hueco relleno por él mismo agrandado y desenfocado.
+    Desenfocado,
+}
+
+/// Parte de la imagen que se pierde al recortar un fondo `fuente` (ancho, alto) para cubrir
+/// una pantalla `pantalla`: 0 si la proporción es la misma.
+pub fn perdida_al_recortar(fuente: [f64; 2], pantalla: [f64; 2]) -> f64 {
+    let [fa, fh] = fuente;
+    let [pa, ph] = pantalla;
+    if fa <= 0.0 || fh <= 0.0 || pa <= 0.0 || ph <= 0.0 {
+        return 0.0;
+    }
+    let (f, p) = (fa / fh, pa / ph);
+    1.0 - (f / p).min(p / f)
+}
+
+/// La elección de `Encaje::Auto`. Sin medidas conocidas, recorta.
+pub fn elegir_encaje(fuente: [f64; 2], pantalla: [f64; 2]) -> Eleccion {
+    if perdida_al_recortar(fuente, pantalla) <= PERDIDA_MAXIMA {
+        Eleccion::Recortar
+    } else {
+        Eleccion::Desenfocado
+    }
 }
 
 impl Encaje {
-    pub const TODOS: [Encaje; 3] = [Encaje::Ajustar, Encaje::Recortar, Encaje::Estirar];
+    pub const TODOS: [Encaje; 4] = [
+        Encaje::Ajustar,
+        Encaje::Recortar,
+        Encaje::Estirar,
+        Encaje::Auto,
+    ];
 
     pub fn modo(self) -> i64 {
         match self {
             Encaje::Ajustar => 0,
             Encaje::Recortar => 1,
             Encaje::Estirar => 2,
+            Encaje::Auto => 3,
         }
     }
 
@@ -90,6 +134,7 @@ impl Encaje {
         match modo {
             1 => Encaje::Recortar,
             2 => Encaje::Estirar,
+            3 => Encaje::Auto,
             _ => Encaje::Ajustar,
         }
     }
@@ -99,6 +144,7 @@ impl Encaje {
             Encaje::Ajustar => "Ajustar",
             Encaje::Recortar => "Rellenar (recorta)",
             Encaje::Estirar => "Estirar",
+            Encaje::Auto => "Automático",
         }
     }
 
@@ -107,6 +153,7 @@ impl Encaje {
             "ajustar" => Some(Encaje::Ajustar),
             "recortar" | "rellenar" => Some(Encaje::Recortar),
             "estirar" => Some(Encaje::Estirar),
+            "auto" | "automatico" | "automático" => Some(Encaje::Auto),
             _ => None,
         }
     }
@@ -130,7 +177,7 @@ impl Default for AjustesPantalla {
     /// Los valores por defecto del plugin.
     fn default() -> Self {
         Self {
-            encaje: Encaje::Ajustar,
+            encaje: Encaje::Auto,
             fps: 15,
             silencio: true,
             volumen: 100,
@@ -274,6 +321,23 @@ mod pruebas {
             assert_eq!(Encaje::desde_modo(e.modo()), e);
         }
         assert_eq!(Encaje::desde_clave("Rellenar"), Some(Encaje::Recortar));
+        assert_eq!(Encaje::desde_clave("auto"), Some(Encaje::Auto));
+    }
+
+    #[test]
+    fn el_encaje_automatico_recorta_poco_y_si_no_desenfoca() {
+        let ancha = [1920.0, 1080.0];
+        // Misma proporción o parecida (21:9 en 16:9): recorta.
+        assert_eq!(elegir_encaje(ancha, [2560.0, 1440.0]), Eleccion::Recortar);
+        assert_eq!(elegir_encaje([3440.0, 1440.0], ancha), Eleccion::Recortar);
+        // Ancha en la pantalla vertical: se perdería el 68 %.
+        assert!((perdida_al_recortar(ancha, [1080.0, 1920.0]) - 0.684).abs() < 0.001);
+        assert_eq!(
+            elegir_encaje(ancha, [1080.0, 1920.0]),
+            Eleccion::Desenfocado
+        );
+        // Sin medidas, recorta.
+        assert_eq!(elegir_encaje([0.0, 0.0], ancha), Eleccion::Recortar);
     }
 
     #[test]

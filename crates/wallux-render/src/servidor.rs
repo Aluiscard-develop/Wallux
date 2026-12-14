@@ -86,7 +86,7 @@ pub fn pedidos(escritorios: &[Escritorio]) -> BTreeMap<i64, Pedido> {
                     archivo: ruta.file_name()?.to_string_lossy().into_owned(),
                     tam,
                     // Extendido no hay bandas: las dos pantallas tienen que casar.
-                    encaje: if trozo.is_some() && encaje == Encaje::Ajustar {
+                    encaje: if trozo.is_some() && matches!(encaje, Encaje::Ajustar | Encaje::Auto) {
                         Encaje::Recortar
                     } else {
                         encaje

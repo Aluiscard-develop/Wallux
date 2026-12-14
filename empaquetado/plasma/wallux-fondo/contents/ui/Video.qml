@@ -1,6 +1,7 @@
 // Vídeo en bucle con QtMultimedia (decodifica por hardware si el sistema puede).
 import QtQuick
 import QtMultimedia
+import "encaje.js" as Encaje
 
 Item {
     id: raiz
@@ -16,9 +17,13 @@ Item {
     // Extendido por todas las pantallas no hay bandas: cada una pinta su trozo del mismo vídeo.
     readonly property bool extendido: configuracion ? configuracion.SpanScreens === true : false
     readonly property int modo: {
-        const m = configuracion ? configuracion.DisplayMode : 1;
-        return extendido && m === 0 ? 1 : m;
+        const m = configuracion ? configuracion.DisplayMode : 3;
+        return extendido && (m === 0 || m === 3) ? 1 : m;
     }
+    // Con el encaje automático, según la proporción del vídeo y la de la pantalla.
+    readonly property var encaje: Encaje.elegir(modo,
+        salida.sourceRect.height > 0 ? salida.sourceRect.width / salida.sourceRect.height : 0,
+        height > 0 ? width / height : 0)
 
     // El vídeo nuevo ya pinta (para la transición de main.qml).
     signal listo()
@@ -70,10 +75,17 @@ Item {
         onTriggered: raiz.listo()
     }
 
+    Difuso {
+        anchors.fill: parent
+        fuente: salida
+        zona: salida.contentRect
+        activo: raiz.encaje.difuso
+    }
+
     VideoOutput {
         id: salida
         anchors.fill: parent
-        fillMode: raiz.modo === 1 ? VideoOutput.PreserveAspectCrop
-                : raiz.modo === 2 ? VideoOutput.Stretch : VideoOutput.PreserveAspectFit
+        fillMode: raiz.encaje.modo === 1 ? VideoOutput.PreserveAspectCrop
+                : raiz.encaje.modo === 2 ? VideoOutput.Stretch : VideoOutput.PreserveAspectFit
     }
 }

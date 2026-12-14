@@ -355,7 +355,9 @@ pub fn script_leer() -> String {
 pub const CAMBIAR_PLUGIN: &str = "_plugin";
 
 /// Escribe claves solo en los escritorios indicados que usan uno de nuestros plugins (o que pasan
-/// a usarlo con [`CAMBIAR_PLUGIN`]), en el grupo de configuración de su plugin.
+/// a usarlo con [`CAMBIAR_PLUGIN`]), en el grupo de configuración de su plugin. El encaje
+/// automático (`DisplayMode` 3) solo lo entiende el fondo «Wallux»; al plugin de Wallpaper Engine
+/// se le escribe «recortar» (1), que también cubre la pantalla.
 pub fn script_escribir(cambios: &BTreeMap<i64, Value>) -> String {
     let datos: serde_json::Map<String, Value> = cambios
         .iter()
@@ -367,7 +369,9 @@ pub fn script_escribir(cambios: &BTreeMap<i64, Value>) -> String {
          if(q&&d.wallpaperPlugin!==q&&(P.indexOf(q)>=0||P.indexOf(d.wallpaperPlugin)>=0))\
          d.wallpaperPlugin=q;\
          if(P.indexOf(d.wallpaperPlugin)<0)return;d.currentConfigGroup={GRUPO_JS};\
-         for(var k in c){{if(k!==\"{CAMBIAR_PLUGIN}\")d.writeConfig(k,c[k]);}}n++;}});print(n);",
+         for(var k in c){{if(k===\"{CAMBIAR_PLUGIN}\")continue;var v=c[k];\
+         if(k===\"DisplayMode\"&&v===3&&d.wallpaperPlugin!==\"{PLUGIN_WALLUX}\")v=1;\
+         d.writeConfig(k,v);}}n++;}});print(n);",
         json!(PLUGINS),
         Value::Object(datos),
     )
@@ -822,6 +826,15 @@ impl<S: Shell> Plasma<S> {
 #[cfg(test)]
 mod pruebas {
     #[test]
+    fn el_encaje_automatico_llega_como_recortar_al_plugin_de_we() {
+        let cambios = BTreeMap::from([(1, json!({ "DisplayMode": 3 }))]);
+        let script = script_escribir(&cambios);
+        assert!(script.contains(&format!(
+            "v===3&&d.wallpaperPlugin!==\"{PLUGIN_WALLUX}\")v=1"
+        )));
+    }
+
+    #[test]
     fn posicion_del_escritorio_virtual() {
         let lista = vec![
             (0, "a1".to_owned(), "Uno".to_owned()),
@@ -1067,7 +1080,7 @@ mod pruebas {
             scripts[0]
         );
         assert!(scripts[0].contains("file:/home/u/x/1/scene.json+scene"));
-        assert!(scripts[0].contains(r#""DisplayMode":0"#));
+        assert!(scripts[0].contains(r#""DisplayMode":3"#));
         drop(scripts);
 
         plasma.restaurar(std::slice::from_ref(&e)).unwrap();

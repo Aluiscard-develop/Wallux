@@ -176,7 +176,7 @@ component TarjetaPantalla inherits Rectangle {
                     width: parent.width;
                     height: parent.height;
                     source: root.datos.vista-previa;
-                    image-fit: root.datos.encaje == 0 ? contain : root.datos.encaje == 1 ? cover : fill;
+                    image-fit: root.datos.encaje == 0 ? contain : root.datos.encaje == 2 ? fill : cover;
                 }
                 Rectangle {
                     border-radius: 4px;
@@ -207,7 +207,7 @@ component TarjetaPantalla inherits Rectangle {
                 spacing: 8px;
                 Text { text: @tr("Encaje"); vertical-alignment: center; width: 70px; color: Palette.foreground; }
                 ComboBox {
-                    model: [@tr("Ajustar"), @tr("Rellenar (recorta)"), @tr("Estirar")];
+                    model: [@tr("Ajustar"), @tr("Rellenar (recorta)"), @tr("Estirar"), @tr("Automático")];
                     current-index: root.datos.encaje;
                     accessible-label: @tr("{} encaje", root.datos.titulo);
                     selected => { root.cambiar(self.current-index, root.datos.fps, root.datos.silencio, root.datos.volumen); }

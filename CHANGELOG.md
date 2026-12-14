@@ -7,6 +7,10 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### Español
 
+- **Encaje automático** (nuevo por defecto): cada fondo cubre la pantalla y se ve bien. Si al
+  recortarlo se pierde poco, se recorta; si no (un vídeo ancho en la pantalla vertical), va entero
+  sobre una copia suya agrandada y desenfocada. Las escenas se recortan, como en Wallpaper Engine.
+  `wallux ajustar --encaje auto` o «Automático» en Pantallas.
 - **Ideas de otros 10 proyectos** (Wallpaper Engine, Lively, linux-wallpaperengine, Hidamari,
   Komorebi, Plash, swww, mpvpaper, Smart Video Wallpaper y el plugin de KDE; ver
   `doc/10-ideas-de-otros-proyectos.md`):
@@ -129,6 +133,10 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### English
 
+- **Automatic fit** (new default): every wallpaper covers the screen and looks good. If cropping
+  loses little, it crops; otherwise (a wide video on the vertical screen) it is shown whole over a
+  blurred, enlarged copy of itself. Scenes are cropped, as in Wallpaper Engine.
+  `wallux ajustar --encaje auto` or «Automatic» in Screens.
 - **Ideas from 10 other projects** (`doc/10-ideas-de-otros-proyectos.md`): scenes react to clicks
   and know what music is playing (SceneScript); new rules `program:`, `desktop:` (wallpaper per
   virtual desktop) and `theme:dark|light`; shader wallpapers (`wallux agregar waves.frag`); slow

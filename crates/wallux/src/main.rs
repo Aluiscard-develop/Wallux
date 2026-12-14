@@ -26,7 +26,7 @@ Biblioteca:
   wallux captura [--pantalla N] [archivo.png]
                                            guarda como imagen el fondo de esa pantalla (por
                                              defecto la primera, en tu carpeta de imágenes)
-  wallux ajustar [--pantalla N] [--encaje ajustar|recortar|estirar] [--fps 5-60]
+  wallux ajustar [--pantalla N] [--encaje auto|ajustar|recortar|estirar] [--fps 5-60]
                  [--silencio si|no] [--volumen 0-100] [--extender si|no] [--pausa si|no]
   wallux pausar | reanudar [--pantalla N]  para el fondo (ni se anima ni suena) o lo sigue
   wallux pausa [--pantalla N]              alterna entre las dos (para un atajo de teclado)
@@ -1352,7 +1352,9 @@ fn ajustar(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
             "pantalla" => en = Some(pantalla(v.into())?),
             "encaje" => {
                 cambio.encaje = Some(Encaje::desde_clave(&v).ok_or_else(|| {
-                    Error::usuario(format!("encaje «{v}»: usa ajustar, recortar o estirar"))
+                    Error::usuario(format!(
+                        "encaje «{v}»: usa auto, ajustar, recortar o estirar"
+                    ))
                 })?);
             }
             "fps" => cambio.fps = Some(numero(&v)?),

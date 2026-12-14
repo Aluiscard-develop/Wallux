@@ -20,6 +20,9 @@ msgstr "Fit"
 msgid "Rellenar (recorta)"
 msgstr "Fill (crop)"
 
+msgid "Automático"
+msgstr "Automatic"
+
 msgid "Estirar"
 msgstr "Stretch"
 

@@ -9,7 +9,7 @@
     <entry name="WallpaperSource" type="String"><default></default></entry>
     <entry name="WallpaperWorkShopId" type="String"><default></default></entry>
     <entry name="RandomizeWallpaper" type="Bool"><default>false</default></entry>
-    <entry name="DisplayMode" type="Int"><default>1</default></entry>
+    <entry name="DisplayMode" type="Int"><default>3</default></entry>
     <entry name="Fps" type="Int"><default>30</default></entry>
     <entry name="MuteAudio" type="Bool"><default>true</default></entry>
     <entry name="Volume" type="Int"><default>100</default></entry>
