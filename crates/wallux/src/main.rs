@@ -311,15 +311,7 @@ fn ejecutar() -> Resultado<()> {
         "atajo" => atajo(&mut args),
         "propia" => propia(&rutas, &mut args),
         accion @ ("fijar" | "soltar") => fijar(&rutas, &mut args, accion == "fijar"),
-        "reglas" => wallux::reglas_cli::ejecutar(&rutas, &mut args, || {
-            plasma_en(&rutas).escritorios().ok().map(|lista| {
-                lista
-                    .iter()
-                    .map(|e| e.pantalla)
-                    .filter(|p| *p >= 0)
-                    .collect()
-            })
-        }),
+        "reglas" => wallux::reglas_cli::ejecutar(&rutas, &mut args, || pantallas_de(&rutas)),
         "comandos" => comandos(&rutas, &mut args),
         "rotador" => sin_argumentos(&mut args, || {
             let escucha = rotador::abrir_socket(&rutas.socket())?;
@@ -1043,6 +1035,18 @@ fn poner(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
         },
     )?);
     Ok(())
+}
+
+/// Los números de pantalla que tiene Plasma (`None` si no responde).
+fn pantallas_de(rutas: &Rutas) -> Option<Vec<i32>> {
+    let lista = plasma_en(rutas).escritorios().ok()?;
+    Some(
+        lista
+            .iter()
+            .map(|e| e.pantalla)
+            .filter(|p| *p >= 0)
+            .collect(),
+    )
 }
 
 fn pantallas(rutas: &Rutas, json: bool) -> Resultado<()> {

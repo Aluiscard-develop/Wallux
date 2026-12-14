@@ -811,7 +811,8 @@ impl Estado {
         );
         self.agrupar();
         self.actual = elegido
-            .and_then(|id| self.visibles.iter().position(|v| *v == id))
+            .as_ref()
+            .and_then(|id| self.visibles.iter().position(|v| v == id))
             .unwrap_or(0);
         self.volteada = false;
         self.pintar_lista(ui);
