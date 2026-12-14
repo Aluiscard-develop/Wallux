@@ -683,3 +683,51 @@ msgstr "Flip both"
 
 msgid "{} volteo"
 msgstr "{} flip"
+
+msgid "Abrir en Steam"
+msgstr "Open in Steam"
+
+msgid "Buscar en el Workshop (vacío: lo más popular)"
+msgstr "Search the Workshop (empty: most popular)"
+
+msgid "Escenas"
+msgstr "Scenes"
+
+msgid "Vídeos"
+msgstr "Videos"
+
+msgid "Popular esta semana"
+msgstr "Popular this week"
+
+msgid "Recientes"
+msgstr "Most recent"
+
+msgid "Mejor valorados"
+msgstr "Top rated"
+
+msgid "Más suscritos"
+msgstr "Most subscribed"
+
+msgid "Buscando…"
+msgstr "Searching…"
+
+msgid "Buscar"
+msgstr "Search"
+
+msgid "Ya lo tienes"
+msgstr "Already installed"
+
+msgid "Suscribirse"
+msgstr "Subscribe"
+
+msgid "Suscribirse a {}"
+msgstr "Subscribe to {}"
+
+msgid "← Anterior"
+msgstr "← Previous"
+
+msgid "Página {}"
+msgstr "Page {}"
+
+msgid "Siguiente →"
+msgstr "Next →"

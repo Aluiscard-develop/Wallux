@@ -13,6 +13,7 @@ const AYUDA: &str = "\
 wallux-ventana                      abre el gestor de fondos
 wallux-ventana --pantallas          abre el gestor en la sección «Pantallas»
 wallux-ventana --ajustes            abre el gestor en la sección «Ajustes»
+wallux-ventana --workshop           abre el buscador del Workshop de Steam
 wallux-ventana --selector [--pantalla N]
                                       selector a pantalla completa para la pantalla activa
 wallux-ventana --tema <id> [--claro]  pone los colores de ese fondo como esquema de Plasma
@@ -52,6 +53,7 @@ fn ejecutar() -> Result<(), Box<dyn std::error::Error>> {
             "--selector" => selector = true,
             "--pantallas" => seccion = Some(wallux_ventana::Ventana::invoke_abrir_pantallas),
             "--ajustes" => seccion = Some(wallux_ventana::Ventana::invoke_abrir_preferencias),
+            "--workshop" => seccion = Some(wallux_ventana::Ventana::invoke_abrir_workshop),
             "--tema" => tema = Some(args.next().ok_or("--tema espera el id de un fondo")?),
             "--claro" => claro = true,
             "--pantalla" => {

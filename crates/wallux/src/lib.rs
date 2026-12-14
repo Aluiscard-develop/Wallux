@@ -11,6 +11,7 @@ pub mod rotador;
 pub mod salud;
 pub mod sensores;
 pub mod servicio;
+pub mod workshop;
 
 pub use servicio::Servicio;
 

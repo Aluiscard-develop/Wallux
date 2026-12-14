@@ -92,6 +92,12 @@ Estado:
                                              si hay versión nueva
   wallux salud --reiniciar-render          vuelve a arrancar el renderizador
 
+Workshop de Steam (sin cuenta; suscribirse lo hace Steam):
+  wallux workshop buscar [TEXTO] [--tipo escena|video|web]
+         [--orden tendencia|recientes|valorados|suscritos] [--pagina N] [--todo-publico] [--json]
+  wallux workshop ver <id>… [--json]       título, tipo, tamaño, suscripciones, si ya lo tienes
+  wallux workshop suscribir <id>           abre su página en Steam para suscribirte
+
 Salvapantallas (lo lleva el rotador):
   wallux salvapantallas [MIN|no]           tras MIN minutos sin tocar nada esconde las ventanas
                                              y deja ver el fondo animado; al volver, regresan
@@ -310,15 +316,6 @@ fn ejecutar() -> Resultado<()> {
         "mostrar" => mostrar(&rutas, &mut args),
         "agregar" => agregar(&rutas, &mut args),
         "optimizar" => optimizar(&rutas, &mut args),
-        "workshop" => sin_argumentos(&mut args, || {
-            use wallux::desinstalar::Sistema;
-            wallux::desinstalar::SistemaReal.abrir(wallux::desinstalar::WORKSHOP)?;
-            println!(
-                "Abriendo el Workshop en Steam. Lo que suscribas se descarga solo y sale en \
-                 «wallux fondos»."
-            );
-            Ok(())
-        }),
         "reproducir" => reproducir(&rutas, &mut args),
         "siguiente" => sin_argumentos(&mut args, || {
             describir(&pedir_rotador(&rutas, Peticion::Siguiente)?);
@@ -348,6 +345,7 @@ fn ejecutar() -> Resultado<()> {
         "rgb" => rgb(&rutas, &mut args),
         "salvapantallas" => salvapantallas(&rutas, &mut args),
         "salud" => salud(&mut args),
+        "workshop" => workshop(&rutas, &mut args),
         "lienzo" => lienzo(&rutas, &mut args),
         "rotador" => sin_argumentos(&mut args, || {
             let escucha = rotador::abrir_socket(&rutas.socket())?;
@@ -1109,6 +1107,110 @@ fn salud(args: &mut lexopt::Parser) -> Resultado<()> {
         );
     } else {
         print!("{}", wallux::salud::en_texto(&s));
+    }
+    Ok(())
+}
+
+/// `wallux workshop buscar|ver|suscribir`: explorar el Workshop sin salir de Wallux.
+fn workshop(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
+    use wallux::workshop::{self, Busqueda, Orden};
+    let Ok(accion) = texto(args) else {
+        use wallux::desinstalar::Sistema;
+        wallux::desinstalar::SistemaReal.abrir(wallux::desinstalar::WORKSHOP)?;
+        println!(
+            "Abriendo el Workshop en Steam. Lo que suscribas se descarga solo y sale en \
+             «wallux fondos»."
+        );
+        return Ok(());
+    };
+    let mut b = Busqueda {
+        pagina: 1,
+        ..Busqueda::default()
+    };
+    let (mut json, mut libres) = (false, Vec::<String>::new());
+    while let Some(arg) = args.next().map_err(error_args)? {
+        match arg {
+            Long("json") => json = true,
+            Long("todo-publico") => b.todo_publico = true,
+            Long("tipo") => {
+                let t = args
+                    .value()
+                    .map_err(error_args)?
+                    .string()
+                    .map_err(error_args)?;
+                if workshop::etiqueta_de_tipo(&t).is_none() {
+                    return Err(Error::usuario(format!(
+                        "tipo «{t}» desconocido (escena, video o web)"
+                    )));
+                }
+                b.tipo = Some(t);
+            }
+            Long("orden") => {
+                let o = args
+                    .value()
+                    .map_err(error_args)?
+                    .string()
+                    .map_err(error_args)?;
+                b.orden = Orden::desde_texto(&o).ok_or_else(|| {
+                    Error::usuario(format!(
+                        "orden «{o}» desconocido ({})",
+                        Orden::NOMBRES.join(", ")
+                    ))
+                })?;
+            }
+            Long("pagina") => {
+                let n = args
+                    .value()
+                    .map_err(error_args)?
+                    .string()
+                    .map_err(error_args)?;
+                b.pagina = n
+                    .parse()
+                    .map_err(|_| Error::usuario(format!("página «{n}» no es un número")))?;
+            }
+            Value(v) => libres.push(v.string().map_err(error_args)?),
+            otro => return Err(error_args(otro.unexpected())),
+        }
+    }
+    let articulos = match accion.as_str() {
+        "buscar" => {
+            b.texto = libres.join(" ");
+            workshop::buscar(rutas, &b)?
+        }
+        "ver" if !libres.is_empty() => workshop::detalles(rutas, &libres)?,
+        "suscribir" if libres.len() == 1 => {
+            workshop::abrir_en_steam(&libres[0])?;
+            println!(
+                "Página abierta en Steam: pulsa «Suscribirse» y Steam lo descarga; Wallux lo \
+                 muestra solo al terminar."
+            );
+            return Ok(());
+        }
+        _ => {
+            return Err(Error::usuario(
+                "uso: wallux workshop buscar [TEXTO] | ver <id>… | suscribir <id>",
+            ));
+        }
+    };
+    if json {
+        imprimir_json(
+            &serde_json::to_value(&articulos).map_err(|e| Error::sistema(e.to_string()))?,
+        );
+        return Ok(());
+    }
+    if articulos.is_empty() {
+        println!("No se encontró nada.");
+    }
+    for a in &articulos {
+        let marca = if a.instalado { " · ya lo tienes" } else { "" };
+        println!(
+            "{}  {} ({}, {}, {} suscripciones){marca}",
+            a.id,
+            a.titulo,
+            if a.tipo.is_empty() { "?" } else { &a.tipo },
+            workshop::tamano(a.bytes),
+            workshop::miles(a.suscripciones)
+        );
     }
     Ok(())
 }

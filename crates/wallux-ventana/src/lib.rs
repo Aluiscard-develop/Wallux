@@ -15,6 +15,7 @@ mod selector;
 pub mod tema;
 mod vigilar;
 mod vivo;
+mod workshop;
 
 pub use selector::{OpcionesSelector, montar_selector};
 
@@ -103,6 +104,8 @@ enum Seccion {
     Pantallas,
     /// Ajustes generales de Wallux: atajo, transparencia y pantalla de bloqueo.
     Preferencias,
+    /// Buscar en el Workshop de Steam.
+    Workshop,
 }
 
 struct App {
@@ -343,6 +346,8 @@ impl App {
             -2
         } else if self.seccion == Seccion::Preferencias {
             -4
+        } else if self.seccion == Seccion::Workshop {
+            -7
         } else {
             vista.map_or(-1, |_| i32::try_from(self.vista.unwrap_or(0)).unwrap_or(-1))
         };
@@ -1281,7 +1286,7 @@ fn conectar_agregar(ui: &Ventana) {
         });
     });
     let c = con_ui(ui);
-    ui.on_abrir_workshop(move || {
+    ui.on_abrir_workshop_steam(move || {
         c(&|ui, app| {
             let r = app.sistema.abrir(desinstalar::WORKSHOP).map(|()| {
                 "Workshop abierto en Steam: lo que suscribas se descarga y sale aquí al volver a \
@@ -1290,6 +1295,49 @@ fn conectar_agregar(ui: &Ventana) {
             });
             mostrar(ui, r);
         });
+    });
+    let c = con_ui(ui);
+    ui.on_abrir_workshop(move || {
+        c(&|ui, app| {
+            app.seccion = Seccion::Workshop;
+            app.ajustes_de = None;
+            app.estudio = None;
+            ui.set_mensaje("".into());
+            app.pintar(ui);
+            // No busca solo: la red se toca cuando se pulsa «Buscar».
+            if ui.get_ws_resultados().row_count() == 0 && !ui.get_ws_buscando() {
+                ui.set_ws_aviso(
+                    tr(
+                        "Escribe qué buscas, o pulsa «Buscar» con la caja vacía para ver lo más \
+                        popular. No hace falta cuenta de Steam.",
+                    )
+                    .into(),
+                );
+            }
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_buscar_workshop(move |texto, tipo, orden, pagina| {
+        c(&|ui, app| {
+            workshop::buscar(
+                ui,
+                app.rutas.clone(),
+                workshop::busqueda(&texto, tipo, orden, pagina),
+            );
+        });
+    });
+    let debil = ui.as_weak();
+    ui.on_suscribir_workshop(move |id| {
+        let ui_mensaje = wallux::workshop::abrir_en_steam(&id).map(|()| {
+            tr(
+                "Página abierta en Steam: pulsa «Suscribirse» allí. Al descargarse sale sola en la \
+                Biblioteca.",
+            )
+            .to_owned()
+        });
+        if let Some(ui) = debil.upgrade() {
+            mostrar(&ui, ui_mensaje);
+        }
     });
 }
 

@@ -688,10 +688,18 @@ fn recorrido_por_la_ventana() {
         .next()
         .unwrap()
         .invoke_accessible_default_action();
+    // «Workshop» abre el buscador (sin tocar la red hasta pulsar «Buscar»)…
+    assert_eq!(ui.get_vista(), -7);
+    assert!(!ui.get_ws_buscando());
+    assert!(ui.get_ws_aviso().contains("Buscar"));
+    // …y desde allí, «Abrir en Steam» abre el Workshop en el cliente.
+    ui.invoke_abrir_workshop_steam();
     assert_eq!(
         sistema.0.borrow().last().unwrap(),
         "steam://url/SteamWorkshopPage/431960"
     );
+    ui.invoke_abrir_vista(-1);
+    assert_eq!(ui.get_vista(), -1);
     ui.hide().unwrap();
 
     // Estudio: efectos apilados, guardar como fondo nuevo y colores del tema.

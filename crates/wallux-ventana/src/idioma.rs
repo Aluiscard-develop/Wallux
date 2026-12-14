@@ -468,6 +468,22 @@ const INGLES_DE: &[(&str, &str)] = &[
     ("oscuro", "dark"),
     ("claro", "light"),
     ("no hay ningún fondo elegido", "no wallpaper is selected"),
+    ("Web", "Web"),
+    ("{} · {} · {} suscripciones", "{} · {} · {} subscriptions"),
+    ("Buscando en el Workshop…", "Searching the Workshop…"),
+    ("No se encontró nada.", "Nothing found."),
+    (
+        "Escribe qué buscas, o pulsa «Buscar» con la caja vacía para ver lo más popular. No hace falta cuenta de Steam.",
+        "Type what you are looking for, or press “Search” with an empty box to see the most popular. No Steam account needed.",
+    ),
+    (
+        "{} fondos. «Suscribirse» abre su página en Steam; al descargarse sale solo en la Biblioteca.",
+        "{} wallpapers. “Subscribe” opens its page in Steam; once downloaded it shows up in the Library.",
+    ),
+    (
+        "Página abierta en Steam: pulsa «Suscribirse» allí. Al descargarse sale sola en la Biblioteca.",
+        "Page opened in Steam: press “Subscribe” there. Once downloaded it shows up in the Library.",
+    ),
 ];
 
 #[cfg(test)]

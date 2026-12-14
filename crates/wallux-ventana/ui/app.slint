@@ -292,6 +292,15 @@ export struct ItemPerfil {
     activo: bool,
 }
 
+// Un fondo encontrado en el Workshop de Steam.
+export struct ItemWorkshop {
+    id: string,
+    titulo: string,
+    detalle: string,
+    instalado: bool,
+    imagen: image,
+}
+
 export struct ItemPlaylist {
     nombre: string,
     detalle: string,
@@ -655,6 +664,17 @@ export component Ventana inherits Window {
     callback quitar-atajo();
     callback agregar-fondo();
     callback abrir-workshop();
+    // Vista Workshop (-7): buscar sin cuenta, suscribirse en Steam.
+    callback abrir-workshop-steam();
+    callback buscar-workshop(string, int, int, int);
+    callback suscribir-workshop(string);
+    in-out property <[ItemWorkshop]> ws-resultados;
+    in-out property <bool> ws-buscando;
+    in-out property <string> ws-aviso;
+    in-out property <int> ws-pagina: 1;
+    in-out property <int> ws-tipo;
+    in-out property <int> ws-orden;
+    in-out property <string> ws-texto;
     in property <string> ajustes-titulo;
     in property <[ItemPropiedad]> lista-propiedades;
     callback abrir-ajustes(string);
@@ -745,7 +765,7 @@ export component Ventana inherits Window {
                     titulo: @tr("Biblioteca");
                     detalle: @tr("{n} fondo instalado" | "{n} fondos instalados" % root.total);
                     // Propiedades (-3) y Estudio (-6) se abren desde la Biblioteca.
-                    activa: root.vista == -1 || root.vista == -3 || root.vista == -6;
+                    activa: root.vista == -1 || root.vista == -3 || root.vista == -6 || root.vista == -7;
                     pulsada => { root.abrir-vista(-1); }
                 }
                 EntradaLateral {
@@ -1479,6 +1499,143 @@ export component Ventana inherits Window {
                 text: root.mensaje;
                 color: root.mensaje != "" && root.mensaje-error ? root.rojo : Palette.foreground;
                 wrap: word-wrap;
+            }
+        }
+
+        // --- Workshop de Steam: buscar y suscribirse ------------------------------------------
+        if root.vista == -7: VerticalLayout {
+            padding: 16px;
+            spacing: 10px;
+            horizontal-stretch: 1;
+            HorizontalLayout {
+                spacing: 10px;
+                Button {
+                    text: @tr("← Volver");
+                    clicked => { root.abrir-vista(-1); }
+                }
+                Text {
+                    text: "Workshop";
+                    font-size: 20px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    color: Palette.foreground;
+                }
+                Button {
+                    text: @tr("Abrir en Steam");
+                    clicked => { root.abrir-workshop-steam(); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                ws-busqueda := LineEdit {
+                    horizontal-stretch: 1;
+                    text <=> root.ws-texto;
+                    placeholder-text: @tr("Buscar en el Workshop (vacío: lo más popular)");
+                    init => { self.focus(); }
+                    accepted => {
+                        root.ws-pagina = 1;
+                        root.buscar-workshop(root.ws-texto, root.ws-tipo, root.ws-orden, 1);
+                    }
+                }
+                ComboBox {
+                    width: 120px;
+                    model: [@tr("Todos"), @tr("Escenas"), @tr("Vídeos"), @tr("Web")];
+                    current-index <=> root.ws-tipo;
+                    accessible-label: @tr("Tipo");
+                }
+                ComboBox {
+                    width: 160px;
+                    model: [@tr("Popular esta semana"), @tr("Recientes"), @tr("Mejor valorados"), @tr("Más suscritos")];
+                    current-index <=> root.ws-orden;
+                    accessible-label: @tr("Orden");
+                }
+                Button {
+                    text: root.ws-buscando ? @tr("Buscando…") : @tr("Buscar");
+                    enabled: !root.ws-buscando;
+                    primary: true;
+                    clicked => {
+                        root.ws-pagina = 1;
+                        root.buscar-workshop(root.ws-texto, root.ws-tipo, root.ws-orden, 1);
+                    }
+                }
+            }
+            Text {
+                text: root.ws-aviso;
+                wrap: word-wrap;
+                color: Palette.foreground.transparentize(0.3);
+            }
+            ListView {
+                vertical-stretch: 1;
+                for a in root.ws-resultados: Rectangle {
+                    height: 92px;
+                    HorizontalLayout {
+                        padding: 6px;
+                        spacing: 12px;
+                        Rectangle {
+                            width: 142px;
+                            background: #000;
+                            border-radius: 6px;
+                            clip: true;
+                            Image {
+                                width: parent.width;
+                                height: parent.height;
+                                source: a.imagen;
+                                image-fit: cover;
+                            }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 4px;
+                            Text {
+                                text: a.titulo;
+                                font-weight: 600;
+                                overflow: elide;
+                                color: Palette.foreground;
+                            }
+                            Text {
+                                text: a.detalle;
+                                overflow: elide;
+                                color: Palette.foreground.transparentize(0.35);
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Button {
+                                text: a.instalado ? @tr("Ya lo tienes") : @tr("Suscribirse");
+                                enabled: !a.instalado;
+                                accessible-label: @tr("Suscribirse a {}", a.titulo);
+                                clicked => { root.suscribir-workshop(a.id); }
+                            }
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: center;
+                Button {
+                    text: @tr("← Anterior");
+                    enabled: root.ws-pagina > 1 && !root.ws-buscando;
+                    clicked => {
+                        root.ws-pagina -= 1;
+                        root.buscar-workshop(root.ws-texto, root.ws-tipo, root.ws-orden, root.ws-pagina);
+                    }
+                }
+                Text {
+                    text: @tr("Página {}", root.ws-pagina);
+                    vertical-alignment: center;
+                    color: Palette.foreground;
+                }
+                Button {
+                    text: @tr("Siguiente →");
+                    enabled: root.ws-resultados.length > 0 && !root.ws-buscando;
+                    clicked => {
+                        root.ws-pagina += 1;
+                        root.buscar-workshop(root.ws-texto, root.ws-tipo, root.ws-orden, root.ws-pagina);
+                    }
+                }
             }
         }
 
