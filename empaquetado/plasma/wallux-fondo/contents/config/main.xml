@@ -34,6 +34,12 @@
     <entry name="ConJuego" type="String"><default>nada</default></entry>
     <!-- Cuánto espera a seguir cuando desaparece la causa (ms). -->
     <entry name="RetardoReanudar" type="Int"><default>1000</default></entry>
+    <!-- Velocidad de los vídeos y las escenas, en % (100 = normal). -->
+    <entry name="Velocidad" type="Int"><default>100</default></entry>
+    <!-- Cuando la pausa automática pararía un fondo que se ve (ventana maximizada, batería,
+         GameMode): pausar, o lento (vídeos y escenas siguen a VelocidadLenta %). -->
+    <entry name="EnVezDePausa" type="String"><default>pausar</default></entry>
+    <entry name="VelocidadLenta" type="Int"><default>25</default></entry>
     <!-- Desenfoque de la foto mientras está en pausa (0 = nada, 100 = máximo). -->
     <entry name="DesenfoquePausa" type="Int"><default>0</default></entry>
     <!-- Solo en la pantalla de bloqueo (wallux bloqueo --por-pantalla): JSON con el fondo de cada

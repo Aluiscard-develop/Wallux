@@ -1,6 +1,7 @@
 //! Espectro del audio para los fondos web (`wallpaperRegisterAudioListener` de Wallpaper Engine)
 //! y, en `/raton`, la posición global del cursor (la que manda el script de KWin): así un fondo web
-//! sigue al ratón aunque haya ventanas encima, como en Wallpaper Engine.
+//! sigue al ratón aunque haya ventanas encima, como en Wallpaper Engine. En `/sistema`, una vez
+//! por segundo, el uso de CPU, gráfica, memoria y red (`sistema.rs`, para `livelySystemInformation`).
 //!
 //! La página no puede escuchar el sonido del equipo por sí sola (el navegador no ofrece los
 //! «monitores» de `PipeWire`), así que se lo damos nosotros: un servidor HTTP mínimo en
@@ -31,6 +32,7 @@ const PERIODO_RATON: Duration = Duration::from_millis(16);
 pub enum Flujo {
     Espectro,
     Raton,
+    Sistema,
 }
 
 /// Abre el servidor en su hilo y anota dónde está en `anotacion`.
@@ -93,6 +95,8 @@ fn anotar(ruta: &Path, puerto: u16, clave: &str) -> Result<(), String> {
 pub fn pide_bien(linea: &str, clave: &str) -> Option<Flujo> {
     let (flujo, resto) = if let Some(r) = linea.strip_prefix("GET /espectro?clave=") {
         (Flujo::Espectro, r)
+    } else if let Some(r) = linea.strip_prefix("GET /sistema?clave=") {
+        (Flujo::Sistema, r)
     } else {
         (Flujo::Raton, linea.strip_prefix("GET /raton?clave=")?)
     };
@@ -134,6 +138,10 @@ fn atender(flujo: &TcpStream, audio: &Audio, raton: &Raton, clave: &str) {
         mandar_raton(escritura, raton);
         return;
     }
+    if pedido == Flujo::Sistema {
+        mandar_sistema(escritura);
+        return;
+    }
     audio.oyentes.fetch_add(1, Ordering::Relaxed);
     loop {
         let e = audio.leer();
@@ -146,6 +154,19 @@ fn atender(flujo: &TcpStream, audio: &Audio, raton: &Raton, clave: &str) {
         std::thread::sleep(PERIODO);
     }
     audio.oyentes.fetch_sub(1, Ordering::Relaxed);
+}
+
+/// Una medida del sistema por segundo, hasta que la página se va.
+fn mandar_sistema(mut escritura: &TcpStream) {
+    let mut medidor = crate::sistema::Medidor::nuevo();
+    loop {
+        let m = medidor.medir();
+        let texto = format!("data: {}\n\n", crate::sistema::json(&m, &medidor));
+        if escritura.write_all(texto.as_bytes()).is_err() {
+            return;
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
 }
 
 /// `x y` globales cada vez que el cursor se mueve; si no, un comentario cada 2 s para notar que
@@ -192,6 +213,10 @@ mod pruebas {
         );
         assert_eq!(bien("GET /espectro?clave=abd HTTP/1.1\r\n"), None);
         assert_eq!(bien("GET /raton?clave=abcd HTTP/1.1\r\n"), None);
+        assert_eq!(
+            bien("GET /sistema?clave=abc HTTP/1.1\r\n"),
+            Some(Flujo::Sistema)
+        );
         assert_eq!(bien("GET / HTTP/1.1\r\n"), None);
         let mut izquierda = [0.0; BANDAS];
         izquierda[0] = 0.5;

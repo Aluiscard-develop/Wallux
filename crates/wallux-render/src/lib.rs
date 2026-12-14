@@ -16,6 +16,7 @@ pub mod particulas;
 pub mod raton;
 pub mod salida;
 pub mod servidor;
+pub mod sistema;
 mod sonido;
 pub mod trozos;
 pub mod video;

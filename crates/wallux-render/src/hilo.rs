@@ -54,6 +54,12 @@ pub enum Orden {
         id: i64,
         si: bool,
     },
+    /// Velocidad del reloj de la escena de esa pantalla (1 = normal; cámara lenta en la pausa
+    /// automática o la velocidad elegida para el fondo).
+    Velocidad {
+        id: i64,
+        v: f32,
+    },
     /// `PipeWire` negoció el formato de la pantalla: `dmabuf` o memoria compartida.
     Modo {
         id: i64,
@@ -102,6 +108,10 @@ struct Activa {
     lienzo: Lienzo,
     sonidos: Option<Sonidos>,
     inicio: Instant,
+    /// Reloj de la escena: `base` segundos en el instante `desde`, y avanza a `velocidad`.
+    base: f32,
+    desde: Instant,
+    velocidad: f32,
     proximo: Instant,
     mirando: bool,
     silencio: bool,
@@ -118,6 +128,15 @@ impl Activa {
         if let Some(s) = &self.sonidos {
             s.pausar(!self.mirando || self.silencio);
         }
+    }
+
+    /// Segundos de la escena ahora. A velocidad normal, desde `inicio` (así las partes de un
+    /// fondo extendido casan).
+    fn segundos(&self) -> f32 {
+        if (self.velocidad - 1.0).abs() < f32::EPSILON && self.base == 0.0 {
+            return self.inicio.elapsed().as_secs_f32();
+        }
+        self.base + self.desde.elapsed().as_secs_f32() * self.velocidad
     }
 
     fn pendiente(&self) -> Option<Instant> {
@@ -197,6 +216,13 @@ impl Hilo<'_> {
                     a.mirando = si;
                     a.callar();
                     a.proximo = Instant::now();
+                }
+            }
+            Orden::Velocidad { id, v } => {
+                if let Some(a) = self.activas.get_mut(&id) {
+                    a.base = a.segundos();
+                    a.desde = Instant::now();
+                    a.velocidad = v;
                 }
             }
             Orden::Silencio { id, si } => {
@@ -324,6 +350,9 @@ impl Hilo<'_> {
             lienzo,
             sonidos,
             inicio,
+            base: 0.0,
+            desde: ahora,
+            velocidad: 1.0,
             proximo: ahora,
             mirando: true,
             silencio: false,
@@ -380,7 +409,7 @@ fn crear_anillo(gpu: &Gpu, tam: [u32; 2]) -> Result<Anillo, String> {
 }
 
 fn pintar(gpu: &Gpu, a: &mut Activa) -> Option<Envio> {
-    let t = a.inicio.elapsed().as_secs_f32();
+    let t = a.segundos();
     let pintado = a
         .escena
         .pintar(gpu, &a.lienzo.vista, a.pedido.tam, a.pedido.encaje, t);

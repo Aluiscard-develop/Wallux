@@ -1,5 +1,6 @@
 //! `wallux reglas …`: ver, crear y quitar reglas de automatización (`nucleo::reglas`).
 
+use kde::Shell as _;
 use lexopt::prelude::*;
 use nucleo::protocolo::Peticion;
 use nucleo::reglas::{self, Dia, Regla, Reglas, hora_texto};
@@ -163,10 +164,13 @@ fn listar(archivo: &Reglas) {
         );
         return;
     }
-    let contexto = crate::sensores::contexto(nucleo::reglas::Necesita {
+    let mut contexto = crate::sensores::contexto(nucleo::reglas::Necesita {
         bateria: true,
-        pantallas: false,
+        programas: true,
+        tema: true,
+        ..Default::default()
     });
+    contexto.escritorio = kde::PlasmaDbus.escritorio_virtual().unwrap_or(0);
     let sol = archivo.sol(&contexto);
     match sol {
         Some(Dia::Normal { salida, puesta }) => println!(

@@ -101,6 +101,11 @@ impl Rutas {
         self.config.join("agregar.toml")
     }
 
+    /// Salvapantallas (`nucleo::salvapantallas`).
+    pub fn salvapantallas(&self) -> PathBuf {
+        self.config.join("salvapantallas.toml")
+    }
+
     pub fn comandos(&self) -> PathBuf {
         self.config.join("comandos.toml")
     }
@@ -136,6 +141,11 @@ impl Rutas {
 
     pub fn archivo_estado(&self) -> PathBuf {
         self.estado.join("estado.json")
+    }
+
+    /// Colores del último tema para otros programas (`colors.sh`, `colors.json`…, como pywal).
+    pub fn colores_externos(&self) -> PathBuf {
+        self.cache.join("colores")
     }
 
     pub fn miniaturas(&self) -> PathBuf {

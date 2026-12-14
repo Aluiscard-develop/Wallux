@@ -23,6 +23,9 @@ Biblioteca:
   wallux poner <id> [--pantalla N]        pone un fondo (todas las pantallas por defecto)
   wallux restaurar                         vuelve al fondo, ajustes y colores de antes de wallux
   wallux pantallas [--json]                resolución, fondo y ajustes de cada pantalla
+  wallux captura [--pantalla N] [archivo.png]
+                                           guarda como imagen el fondo de esa pantalla (por
+                                             defecto la primera, en tu carpeta de imágenes)
   wallux ajustar [--pantalla N] [--encaje ajustar|recortar|estirar] [--fps 5-60]
                  [--silencio si|no] [--volumen 0-100] [--extender si|no] [--pausa si|no]
   wallux pausar | reanudar [--pantalla N]  para el fondo (ni se anima ni suena) o lo sigue
@@ -38,7 +41,8 @@ Biblioteca:
                                              proyecto propio: a la papelera (pide --si)
   wallux mostrar <id>                      vuelve a mostrar un fondo oculto
   wallux agregar <ruta> [--titulo T] [--etiqueta E]... [--sin-optimizar]
-                                           copia a Wallux una imagen, un vídeo, una carpeta web
+                                           copia a Wallux una imagen, un vídeo, un shader GLSL
+                                             (.glsl/.frag, estilo Shadertoy), una carpeta web
                                              (con index.html) o un proyecto (con project.json)
   wallux optimizar [si|no] [--lado N] [--calidad N]
                                            cómo se reducen las imágenes al agregarlas
@@ -69,8 +73,14 @@ Playlists propias:
 Comandos al poner un fondo (por ejemplo, sacar sus colores):
   wallux comandos                          los que hay, numerados
   wallux comandos anadir «comando»         marcadores: %ruta% %imagen% %carpeta% %id%
-                                           %nombre% %tipo% %pantalla% (ya van entre comillas)
+                                           %nombre% %tipo% %pantalla% %color% (ya van entre
+                                           comillas)
   wallux comandos quitar <n>
+  wallux rgb [si|no]                       luces RGB (OpenRGB) con el color de cada fondo
+
+Salvapantallas (lo lleva el rotador):
+  wallux salvapantallas [MIN|no]           tras MIN minutos sin tocar nada esconde las ventanas
+                                             y deja ver el fondo animado; al volver, regresan
 
 Pantallas fijadas:
   wallux fijar <pantalla>                  lo que va a todas las pantallas no la cambia
@@ -80,11 +90,13 @@ Reglas (el rotador las mira cada minuto y actúa al empezar a cumplirse una):
   wallux reglas                            las reglas, cuál manda ahora y el sol de hoy
   wallux reglas crear <nombre> --cuando «condición» --hacer «acción» [--pantalla N]
                  condición: hora:20-6  dia:lun-vie  fecha:12-01..12-31  sol:noche
-                            bateria:<20  enchufado:no  pantallas:>=2  (espacio = y, a|b = o,
-                            -x = no; repetir --cuando = cualquiera de ellas)
+                            bateria:<20  enchufado:no  pantallas:>=2  programa:krita
+                            escritorio:2  tema:oscuro  (espacio = y, a|b = o, -x = no;
+                            repetir --cuando = cualquiera de ellas)
                  acción: playlist:<nombre>  fondo:<id>  azar  detener  pausar  reanudar
                  (ahorro con batería: --cuando enchufado:no --hacer pausar, y otra
-                  --cuando enchufado:si --hacer reanudar)
+                  --cuando enchufado:si --hacer reanudar; fondo por escritorio virtual:
+                  una regla --cuando escritorio:N --hacer fondo:<id> por escritorio)
   wallux reglas borrar|activar|desactivar <nombre>
   wallux reglas lugar <latitud> <longitud> para sol:… (--quitar lo borra)
 
@@ -270,6 +282,7 @@ fn ejecutar() -> Resultado<()> {
         "bloqueo" => bloqueo(&rutas, &mut args),
         "inicio" => inicio(&rutas, &mut args),
         "pantallas" => pantallas(&rutas, solo_json(&mut args)?),
+        "captura" => captura(&rutas, &mut args),
         "ajustar" => ajustar(&rutas, &mut args),
         "pausar" => pausar(&rutas, &mut args, Some(true)),
         "reanudar" => pausar(&rutas, &mut args, Some(false)),
@@ -315,6 +328,8 @@ fn ejecutar() -> Resultado<()> {
         accion @ ("fijar" | "soltar") => fijar(&rutas, &mut args, accion == "fijar"),
         "reglas" => wallux::reglas_cli::ejecutar(&rutas, &mut args, || pantallas_de(&rutas)),
         "comandos" => comandos(&rutas, &mut args),
+        "rgb" => rgb(&rutas, &mut args),
+        "salvapantallas" => salvapantallas(&rutas, &mut args),
         "rotador" => sin_argumentos(&mut args, || {
             let escucha = rotador::abrir_socket(&rutas.socket())?;
             eprintln!("wallux rotador escuchando en {}", rutas.socket().display());
@@ -963,6 +978,164 @@ fn comandos(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     lista.guardar(&ruta)?;
     let _ = cliente::pedir(&rutas.socket(), Peticion::Recargar);
     println!("{hecho}");
+    Ok(())
+}
+
+/// `wallux captura [--pantalla N] [archivo.png]`.
+fn captura(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
+    let mut pantalla = None;
+    let mut salida = None;
+    while let Some(arg) = args.next().map_err(error_args)? {
+        match arg {
+            Long("pantalla") => pantalla = Some(i32::try_from(numero(&texto(args)?)?).unwrap_or(0)),
+            Value(v) if salida.is_none() => {
+                salida = Some(std::path::PathBuf::from(v));
+            }
+            otro => return Err(error_args(otro.unexpected())),
+        }
+    }
+    let lista = servicio(rutas).pantallas_con_fondo()?;
+    let (p, fondo) = match pantalla {
+        Some(n) => lista
+            .into_iter()
+            .find(|(p, _)| p.numero == n)
+            .ok_or_else(|| {
+                Error::usuario(format!(
+                    "la pantalla {n} no tiene un fondo de Wallux (mira «wallux pantallas»)"
+                ))
+            })?,
+        None => lista
+            .into_iter()
+            .min_by_key(|(p, _)| p.numero)
+            .ok_or_else(|| Error::usuario("ninguna pantalla tiene un fondo de Wallux"))?,
+    };
+    let tam = match (p.ancho, p.alto) {
+        (Some(a), Some(h)) if a > 0 && h > 0 => [a.unsigned_abs(), h.unsigned_abs()],
+        _ => [1920, 1080],
+    };
+    let salida = salida.unwrap_or_else(|| {
+        wallux::captura::carpeta_imagenes().join(wallux::captura::nombre_por_defecto(&fondo))
+    });
+    let hecha = wallux::captura::capturar(&fondo, tam, &salida)?;
+    println!(
+        "«{}» (pantalla {}, {}×{}) guardado en {}",
+        fondo.titulo,
+        p.numero,
+        tam[0],
+        tam[1],
+        hecha.display()
+    );
+    Ok(())
+}
+
+/// `wallux salvapantallas [MIN|no]` (y `vigilar MIN`, el proceso que lanza el rotador).
+fn salvapantallas(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
+    use nucleo::salvapantallas::Salvapantallas;
+    let mut valores: Vec<String> = Vec::new();
+    while let Some(arg) = args.next().map_err(error_args)? {
+        match arg {
+            Value(v) => valores.push(v.string().map_err(error_args)?),
+            otro => return Err(error_args(otro.unexpected())),
+        }
+    }
+    let ruta = rutas.salvapantallas();
+    let mut ajustes = Salvapantallas::leer(&ruta)?;
+    match valores.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        [] => {
+            if ajustes.activo() {
+                println!(
+                    "Salvapantallas: a los {} min sin tocar nada.",
+                    ajustes.minutos
+                );
+            } else {
+                println!("Salvapantallas: apagado (enciéndelo con «wallux salvapantallas 5»).");
+            }
+            return Ok(());
+        }
+        ["vigilar", minutos] => {
+            return wallux::inactividad::vigilar(&PlasmaDbus, numero(minutos)?);
+        }
+        ["no" | "off" | "0"] => ajustes.minutos = 0,
+        [minutos] => {
+            let m = numero(minutos)?;
+            if !(1..=240).contains(&m) {
+                return Err(Error::usuario("los minutos van de 1 a 240"));
+            }
+            ajustes.minutos = m;
+        }
+        _ => return Err(Error::usuario("uso: wallux salvapantallas [MIN|no]")),
+    }
+    ajustes.guardar(&ruta)?;
+    let rotador = cliente::pedir(&rutas.socket(), Peticion::Recargar)
+        .ok()
+        .flatten()
+        .is_some();
+    if ajustes.activo() {
+        println!(
+            "Listo: a los {} min sin tocar nada se verá el fondo.{}",
+            ajustes.minutos,
+            if rotador {
+                ""
+            } else {
+                "\nOjo: el rotador no está en marcha (systemctl --user enable --now wallux)."
+            }
+        );
+    } else {
+        println!("Salvapantallas apagado.");
+    }
+    Ok(())
+}
+
+/// `wallux rgb [si|no]`: las luces de `OpenRGB` con el color de cada fondo que se pone (un
+/// comando más de `comandos.toml`).
+fn rgb(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
+    use nucleo::comandos::{Comandos, OPENRGB};
+    let valor = match args.next().map_err(error_args)? {
+        None => None,
+        Some(Value(v)) => Some(v.string().map_err(error_args)?),
+        Some(otro) => return Err(error_args(otro.unexpected())),
+    };
+    let ruta = rutas.comandos();
+    let mut lista = Comandos::leer(&ruta)?;
+    let activo = lista.al_poner.iter().any(|c| c == OPENRGB);
+    let quiere = match valor.as_deref().map(nucleo::filtro::normalizar).as_deref() {
+        None => {
+            println!(
+                "Luces RGB con el color del fondo: {}",
+                if activo { "sí" } else { "no" }
+            );
+            return Ok(());
+        }
+        Some("si" | "yes" | "on") => true,
+        Some("no" | "off") => false,
+        Some(_) => return Err(Error::usuario("uso: wallux rgb [si|no]")),
+    };
+    if quiere == activo {
+        println!("Ya estaba así.");
+        return Ok(());
+    }
+    if quiere {
+        lista.anadir(OPENRGB)?;
+    } else {
+        lista.al_poner.retain(|c| c != OPENRGB);
+    }
+    lista.guardar(&ruta)?;
+    let _ = cliente::pedir(&rutas.socket(), Peticion::Recargar);
+    if quiere {
+        let hay = std::env::var_os("PATH")
+            .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join("openrgb").is_file()));
+        println!(
+            "Listo: al poner un fondo, las luces toman su color ({OPENRGB}).{}",
+            if hay {
+                ""
+            } else {
+                "\nOjo: no encuentro «openrgb»; instálalo (y deja su servidor en marcha si lo usas)."
+            }
+        );
+        println!("El color sale de la ventana de Wallux: ábrela una vez para que lo calcule.");
+    } else {
+        println!("Listo: las luces ya no cambian con el fondo.");
+    }
     Ok(())
 }
 

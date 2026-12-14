@@ -432,8 +432,8 @@ msgstr "Apply filter"
 msgid "Reglas"
 msgstr "Rules"
 
-msgid "Cuando se cumple una regla, el rotador hace su acción una vez (lo que cambies a mano después se respeta). Condiciones: hora:20-6, dia:lun-vie, fecha:12-24, sol:noche, bateria:<20, enchufado:no, pantallas:>=2; espacio = y, a|b = o, -x = no, «;» = otra opción. Acciones: playlist:Nombre, fondo:id, azar, detener, pausar, reanudar (con enchufado:no → pausar ahorras batería)."
-msgstr "When a rule starts to match, the rotator does its action once (what you change by hand afterwards is kept). Conditions: time:20-6, day:mon-fri, date:12-24, sun:night, battery:<20, plugged:no, screens:>=2; space = and, a|b = or, -x = not, «;» = another option. Actions: playlist:Name, wallpaper:id, random, stop, pause, resume (plugged:no → pause saves battery)."
+msgid "Cuando se cumple una regla, el rotador hace su acción una vez (lo que cambies a mano después se respeta). Condiciones: hora:20-6, dia:lun-vie, fecha:12-24, sol:noche, bateria:<20, enchufado:no, pantallas:>=2, programa:krita, escritorio:2, tema:oscuro; espacio = y, a|b = o, -x = no, «;» = otra opción. Acciones: playlist:Nombre, fondo:id, azar, detener, pausar, reanudar (con enchufado:no → pausar ahorras batería)."
+msgstr "When a rule starts to match, the rotator does its action once (what you change by hand afterwards is kept). Conditions: time:20-6, day:mon-fri, date:12-24, sun:night, battery:<20, plugged:no, screens:>=2, app:krita, desktop:2, theme:dark; space = and, a|b = or, -x = not, «;» = another option. Actions: playlist:Name, wallpaper:id, random, stop, pause, resume (plugged:no → pause saves battery)."
 
 msgid "Regla activa"
 msgstr "Rule on"

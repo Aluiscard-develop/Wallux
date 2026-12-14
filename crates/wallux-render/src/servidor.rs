@@ -116,6 +116,8 @@ struct Pantalla {
     nodo_anotado: Option<u32>,
     mirando: bool,
     silencio: bool,
+    /// Velocidad del reloj de la escena (1 = normal).
+    velocidad: f32,
 }
 
 pub struct Servidor<S: Shell> {
@@ -167,6 +169,14 @@ impl<S: Shell> Servidor<S> {
                 let _ = self.hilo.send(Orden::Mirando {
                     id: *id,
                     si: mirando,
+                });
+            }
+            let velocidad = p.nodo_anotado.map_or(1.0, |n| self.silencios.velocidad(n));
+            if (velocidad - p.velocidad).abs() > f32::EPSILON {
+                p.velocidad = velocidad;
+                let _ = self.hilo.send(Orden::Velocidad {
+                    id: *id,
+                    v: velocidad,
                 });
             }
             let silencio = p.nodo_anotado.is_some_and(|n| self.silencios.tiene(n));
@@ -241,6 +251,7 @@ impl<S: Shell> Servidor<S> {
                     nodo_anotado: None,
                     mirando: true,
                     silencio: false,
+                    velocidad: 1.0,
                 },
             );
         }

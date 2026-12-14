@@ -15,11 +15,16 @@
 //! `cuando` usa la misma forma que la búsqueda: los términos separados por espacios se cumplen
 //! todos, `a|b` basta con uno y `-` niega. Términos (en español o en inglés): `hora:20:00-06:00`,
 //! `dia:lun-vie` (`dia:sab,dom`), `fecha:12-01..12-31`, `sol:dia|noche|amanecer|atardecer`,
-//! `bateria:<20`, `enchufado:si|no` y `pantallas:>=2`. Con varios textos en `cuando`, la regla
-//! vale si se cumple cualquiera de ellos (así caben grupos de «todas» dentro de «alguna»).
+//! `bateria:<20`, `enchufado:si|no`, `pantallas:>=2`, `programa:krita` (un programa abierto, por
+//! el nombre de su proceso), `escritorio:2` (el escritorio virtual de KWin, desde 1) y
+//! `tema:oscuro|claro` (los colores de Plasma). Con varios textos en `cuando`, la regla vale si se
+//! cumple cualquiera de ellos (así caben grupos de «todas» dentro de «alguna»).
 //!
-//! Este módulo es puro: el rotador le pasa la hora, la batería y las pantallas en un
-//! [`Contexto`].
+//! Las de programa, escritorio y tema se miran cada pocos segundos (no cada minuto): un juego o
+//! un cambio de escritorio no esperan.
+//!
+//! Este módulo es puro: el rotador le pasa la hora, la batería, las pantallas, los programas, el
+//! escritorio y el tema en un [`Contexto`].
 
 use std::path::Path;
 
@@ -161,10 +166,16 @@ pub enum Condicion {
     Bateria(Rango),
     Enchufado(bool),
     Pantallas(Rango),
+    /// Nombre del programa, ya normalizado (sin tildes, en minúsculas).
+    Programa(String),
+    /// Escritorio virtual, desde 1.
+    Escritorio(u32),
+    /// `true` = tema oscuro.
+    Tema(bool),
 }
 
 /// Lo que el rotador sabe ahora mismo.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Contexto {
     /// Minuto del día, hora local (0–1439).
     pub minuto: u16,
@@ -181,13 +192,39 @@ pub struct Contexto {
     /// Sin batería se cuenta como enchufado.
     pub enchufado: bool,
     pub pantallas: u32,
+    /// Nombres de los procesos en marcha, normalizados (solo si alguna regla los usa).
+    pub programas: Vec<String>,
+    /// Escritorio virtual, desde 1 (0 = no se sabe).
+    pub escritorio: u32,
+    /// Tema de Plasma oscuro (`None` = no se sabe).
+    pub oscuro: Option<bool>,
 }
 
 /// Qué sensores hacen falta (leer la batería o preguntar las pantallas cuesta).
+// Un interruptor por sensor: son independientes, no un estado.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Necesita {
     pub bateria: bool,
     pub pantallas: bool,
+    pub programas: bool,
+    pub escritorio: bool,
+    pub tema: bool,
+}
+
+impl Necesita {
+    /// Alguna regla depende de algo que cambia en cualquier momento: se mira cada pocos
+    /// segundos en vez de cada minuto.
+    pub fn deprisa(self) -> bool {
+        self.programas || self.escritorio || self.tema
+    }
+}
+
+/// Si el proceso `nombre` (como en `/proc/<pid>/comm`, que corta a 15 letras, o el nombre de su
+/// ejecutable) es el programa `buscado` (ya normalizado). Se aceptan los dos cortes.
+pub fn es_programa(nombre: &str, buscado: &str) -> bool {
+    let nombre = crate::filtro::normalizar(nombre);
+    nombre == buscado || (nombre.len() == 15 && buscado.starts_with(&nombre))
 }
 
 const DIAS: [[&str; 3]; 7] = [
@@ -281,6 +318,21 @@ impl Condicion {
             "bateria" | "battery" => Condicion::Bateria(Rango::leer(valor, numero)?),
             "enchufado" | "plugged" => Condicion::Enchufado(si_no(valor)?),
             "pantallas" | "screens" => Condicion::Pantallas(Rango::leer(valor, numero)?),
+            "programa" | "app" | "program" => {
+                let nombre = crate::filtro::normalizar(valor.trim());
+                if nombre.is_empty() {
+                    return None;
+                }
+                Condicion::Programa(nombre)
+            }
+            "escritorio" | "desktop" => {
+                Condicion::Escritorio(valor.trim().parse().ok().filter(|n| *n > 0)?)
+            }
+            "tema" | "theme" => Condicion::Tema(match crate::filtro::normalizar(valor).as_str() {
+                "oscuro" | "dark" => true,
+                "claro" | "light" => false,
+                _ => return None,
+            }),
             _ => return None,
         };
         Some(condicion)
@@ -310,6 +362,9 @@ impl Condicion {
             Condicion::Bateria(r) => c.bateria.is_some_and(|b| r.contiene(f64::from(b))),
             Condicion::Enchufado(si) => c.enchufado == si,
             Condicion::Pantallas(r) => r.contiene(f64::from(c.pantallas)),
+            Condicion::Programa(ref buscado) => c.programas.iter().any(|p| es_programa(p, buscado)),
+            Condicion::Escritorio(n) => c.escritorio == n,
+            Condicion::Tema(oscuro) => c.oscuro == Some(oscuro),
         }
     }
 }
@@ -337,7 +392,7 @@ impl Grupo {
                 let condicion = Condicion::leer(&t).ok_or_else(|| {
                     Error::usuario(format!(
                         "condición no válida «{t}»: usa hora:, dia:, fecha:, sol:, bateria:, \
-                         enchufado: o pantallas:"
+                         enchufado:, pantallas:, programa:, escritorio: o tema:"
                     ))
                 })?;
                 alternativas.push(condicion);
@@ -474,6 +529,9 @@ pub fn necesita(reglas: &[Leida]) -> Necesita {
         match c {
             Condicion::Bateria(_) | Condicion::Enchufado(_) => n.bateria = true,
             Condicion::Pantallas(_) => n.pantallas = true,
+            Condicion::Programa(_) => n.programas = true,
+            Condicion::Escritorio(_) => n.escritorio = true,
+            Condicion::Tema(_) => n.tema = true,
             _ => {}
         }
     }
@@ -582,6 +640,7 @@ mod pruebas {
             bateria: None,
             enchufado: true,
             pantallas: 2,
+            ..Contexto::default()
         }
     }
 
@@ -616,7 +675,7 @@ mod pruebas {
         let con_bateria = Contexto {
             bateria: Some(15),
             enchufado: false,
-            ..noche
+            ..noche.clone()
         };
         assert!(g("bateria:<20 enchufado:no", &con_bateria));
         assert!(!g("bateria:20..", &con_bateria));
@@ -629,6 +688,39 @@ mod pruebas {
         );
         assert_eq!(Accion::leer("pause").unwrap(), Accion::Pausar);
         assert_eq!(Accion::leer("reanudar").unwrap().texto(), "reanudar");
+    }
+
+    #[test]
+    fn programas_escritorio_y_tema() {
+        let g = |t: &str, c: &Contexto| Grupo::leer(t).unwrap().cumple(c, None);
+        let c = Contexto {
+            programas: vec![
+                "krita".into(),
+                "steamwebhelper".into(),
+                "cyberpunk2077.e".into(),
+            ],
+            escritorio: 2,
+            oscuro: Some(true),
+            ..ctx("10:00", 0)
+        };
+        assert!(g("programa:Krita", &c));
+        assert!(g("app:gimp|krita", &c));
+        assert!(!g("programa:gimp", &c));
+        assert!(!g("-programa:krita", &c));
+        // `comm` corta a 15 letras: el nombre completo también vale.
+        assert!(g("programa:cyberpunk2077.exe", &c));
+        assert!(g("escritorio:2", &c) && !g("escritorio:1", &c));
+        assert!(g("tema:oscuro", &c) && g("theme:dark", &c) && !g("tema:claro", &c));
+        assert!(!g("tema:oscuro", &ctx("10:00", 0)));
+        assert!(Grupo::leer("escritorio:0").is_err());
+        assert!(Grupo::leer("tema:gris").is_err());
+        let leidas = vec![
+            regla("Juego", &["programa:steam"], "pausar", None)
+                .leer()
+                .unwrap(),
+        ];
+        let n = necesita(&leidas);
+        assert!(n.programas && n.deprisa() && !n.bateria && !n.escritorio);
     }
 
     #[test]

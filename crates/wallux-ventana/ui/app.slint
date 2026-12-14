@@ -1218,7 +1218,7 @@ export component Ventana inherits Window {
                         spacing: 8px;
                         TituloGrupo { text: @tr("Reglas"); }
                         Apoyo {
-                            text: @tr("Cuando se cumple una regla, el rotador hace su acción una vez (lo que cambies a mano después se respeta). Condiciones: hora:20-6, dia:lun-vie, fecha:12-24, sol:noche, bateria:<20, enchufado:no, pantallas:>=2; espacio = y, a|b = o, -x = no, «;» = otra opción. Acciones: playlist:Nombre, fondo:id, azar, detener, pausar, reanudar (con enchufado:no → pausar ahorras batería).");
+                            text: @tr("Cuando se cumple una regla, el rotador hace su acción una vez (lo que cambies a mano después se respeta). Condiciones: hora:20-6, dia:lun-vie, fecha:12-24, sol:noche, bateria:<20, enchufado:no, pantallas:>=2, programa:krita, escritorio:2, tema:oscuro; espacio = y, a|b = o, -x = no, «;» = otra opción. Acciones: playlist:Nombre, fondo:id, azar, detener, pausar, reanudar (con enchufado:no → pausar ahorras batería).");
                         }
                         for r in root.reglas: HorizontalLayout {
                             spacing: 8px;

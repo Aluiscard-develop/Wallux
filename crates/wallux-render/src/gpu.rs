@@ -18,11 +18,11 @@ use wgpu::util::DeviceExt as _;
 use crate::audio::{Audio, Espectro};
 use crate::efectos::{self, EfectosGpu, Entorno, Salidas};
 use crate::geometria::{Trozo, Vista, esquinas};
-use crate::guiones::{Cambio, Guiones, Marco};
+use crate::guiones::{Cambio, Evento, Guiones, Marco};
 use crate::mips::{self, Mipmaps};
 use crate::mundo::{self, MundoGpu};
 use crate::particulas::ParticulasGpu;
-use crate::raton::Raton;
+use crate::raton::{Aviso, Raton};
 use crate::trozos::Rejilla;
 use crate::video::Video;
 use escena::guion::Propiedad;
@@ -987,6 +987,8 @@ pub struct EscenaGpu {
     puntero_anterior: [f32; 2],
     /// Último punto conocido del ratón en esta pantalla: hacia donde va `puntero`.
     puntero_meta: [f32; 2],
+    /// Número del último clic o cambio de música que vieron los guiones; `None` = ninguno.
+    visto_avisos: Option<u64>,
 }
 
 impl EscenaGpu {
@@ -1066,6 +1068,7 @@ impl EscenaGpu {
             puntero: [0.5, 0.5],
             puntero_anterior: [0.5, 0.5],
             puntero_meta: [0.5, 0.5],
+            visto_avisos: None,
         }
     }
 
@@ -1291,6 +1294,19 @@ impl EscenaGpu {
         let Some(g) = &mut self.guiones else {
             return movido && self.usa_raton();
         };
+        let mut avisos = Vec::new();
+        if let Some((raton, origen)) = &self.raton {
+            let (nuevos, ultimo) = raton.avisos_desde(self.visto_avisos);
+            self.visto_avisos = Some(ultimo);
+            avisos = nuevos
+                .into_iter()
+                .filter_map(|a| match a {
+                    Aviso::Boton { abajo, x, y } => crate::raton::relativo([x, y], *origen, tam)
+                        .map(|punto| Evento::Boton { abajo, punto }),
+                    Aviso::Medio { tipo, datos } => Some(Evento::Medio { tipo, datos }),
+                })
+                .collect();
+        }
         let cambios = g.cuadro(&Marco {
             segundos,
             dt,
@@ -1299,6 +1315,7 @@ impl EscenaGpu {
             escena: [self.escena.ancho, self.escena.alto],
             puntero: self.puntero,
             audio,
+            avisos: &avisos,
         });
         for aviso in g.avisos.drain(..) {
             eprintln!("wallux-render: {aviso}");

@@ -131,6 +131,125 @@ fn tono_dominante(pixeles: impl IntoIterator<Item = [u8; 3]>) -> Option<(f32, f3
     (w > 0.0).then(|| (suma[mejor].0 / w, suma[mejor].1 / w, w))
 }
 
+/// Los 16 colores de terminal de la paleta (como pywal): 0–7 normales y 8–15 brillantes, con
+/// los tonos de siempre (rojo, verde, amarillo…) un poco llevados hacia el acento; el fondo y
+/// el texto, los de las listas.
+pub fn terminal(p: &Paleta) -> [Rgb; 16] {
+    let (acento, _, _) = p.acento.a_hsl();
+    // Rojo, verde, amarillo, azul, magenta, cian.
+    let tonos = [5.0f32, 120.0, 48.0, 215.0, 300.0, 185.0];
+    let acercar = |h: f32| {
+        let d = (acento - h + 540.0).rem_euclid(360.0) - 180.0;
+        (h + d * 0.15).rem_euclid(360.0)
+    };
+    let (luz, brillo) = if p.oscuro { (0.62, 0.72) } else { (0.40, 0.32) };
+    let mut c = [Rgb(0, 0, 0); 16];
+    c[0] = if p.oscuro { p.ventana } else { p.texto };
+    c[7] = if p.oscuro { p.texto_tenue } else { p.boton };
+    c[8] = p.texto_tenue;
+    c[15] = if p.oscuro { p.texto } else { p.vista };
+    for (i, &h) in tonos.iter().enumerate() {
+        c[i + 1] = Rgb::de_hsl(acercar(h), 0.55, luz);
+        c[i + 9] = Rgb::de_hsl(acercar(h), 0.65, brillo);
+    }
+    c
+}
+
+/// Archivos con los colores para otros programas, como los deja pywal en `~/.cache/wal`:
+/// `colors.json`, `colors.sh`, `colors.css`, `colors-kitty.conf` y `Wallux.colorscheme` (Konsole).
+pub fn archivos_externos(p: &Paleta) -> Vec<(&'static str, String)> {
+    use std::fmt::Write as _;
+    let t = terminal(p);
+    let (fondo, texto) = (p.vista, p.texto);
+    let h = |c: Rgb| format!("#{}", c.hex());
+
+    let mut json = format!(
+        "{{\n  \"special\": {{\"background\": \"{}\", \"foreground\": \"{}\", \"cursor\": \"{}\"}},\n  \"colors\": {{",
+        h(fondo),
+        h(texto),
+        h(p.acento)
+    );
+    for (i, c) in t.iter().enumerate() {
+        let coma = if i < 15 { "," } else { "" };
+        let _ = write!(json, "\n    \"color{i}\": \"{}\"{coma}", h(*c));
+    }
+    json.push_str("\n  },\n  \"wallux\": {\"accent\": \"");
+    json.push_str(&h(p.acento));
+    json.push_str("\"}\n}\n");
+
+    let mut sh = format!(
+        "# Colores de Wallux (como pywal). Úsalos con: . ~/.cache/wallux/colores/colors.sh\nbackground='{}'\nforeground='{}'\ncursor='{}'\naccent='{}'\n",
+        h(fondo),
+        h(texto),
+        h(p.acento),
+        h(p.acento)
+    );
+    let mut css = format!(
+        ":root {{\n  --background: {};\n  --foreground: {};\n  --accent: {};\n",
+        h(fondo),
+        h(texto),
+        h(p.acento)
+    );
+    let mut kitty = format!(
+        "# Colores de Wallux: include ~/.cache/wallux/colores/colors-kitty.conf\nbackground {}\nforeground {}\ncursor {}\nselection_background {}\n",
+        h(fondo),
+        h(texto),
+        h(p.acento),
+        h(p.acento)
+    );
+    for (i, c) in t.iter().enumerate() {
+        let _ = writeln!(sh, "color{i}='{}'", h(*c));
+        let _ = writeln!(css, "  --color{i}: {};", h(*c));
+        let _ = writeln!(kitty, "color{i} {}", h(*c));
+    }
+    css.push_str("}\n");
+
+    let mut konsole = String::new();
+    let mut seccion = |nombre: &str, c: Rgb| {
+        let _ = write!(konsole, "[{nombre}]\nColor={}\n\n", c.kde());
+    };
+    seccion("Background", fondo);
+    seccion("BackgroundFaint", fondo);
+    seccion("BackgroundIntense", p.ventana);
+    seccion("Foreground", texto);
+    seccion("ForegroundFaint", p.texto_tenue);
+    seccion("ForegroundIntense", texto);
+    for i in 0..8 {
+        seccion(&format!("Color{i}"), t[i]);
+        seccion(&format!("Color{i}Faint"), t[i]);
+        seccion(&format!("Color{i}Intense"), t[i + 8]);
+    }
+    konsole.push_str("[General]\nDescription=Wallux\nOpacity=1\n");
+
+    vec![
+        ("colors.json", json),
+        ("colors.sh", sh),
+        ("colors.css", css),
+        ("colors-kitty.conf", kitty),
+        ("Wallux.colorscheme", konsole),
+    ]
+}
+
+/// Un color vivo para la clave de color de un fondo ([`clave_color`]): su tono, bien saturado;
+/// los grises, un blanco o gris según su luz. Para luces RGB (`%color%` en `comandos.toml`).
+pub fn color_de_clave(clave: u16) -> Rgb {
+    if clave < 360 {
+        Rgb::de_hsl(f32::from(clave), 0.85, 0.5)
+    } else if (400..=500).contains(&clave) {
+        let luz = 1.0 - f32::from(clave - 400) / 100.0;
+        Rgb::de_hsl(0.0, 0.0, 0.3 + luz * 0.6)
+    } else {
+        Rgb(255, 255, 255)
+    }
+}
+
+impl Rgb {
+    /// `rrggbb`, sin almohadilla.
+    pub fn hex(self) -> String {
+        format!("{:02x}{:02x}{:02x}", self.0, self.1, self.2)
+    }
+}
+
 /// Saca la paleta de los píxeles de un fondo (basta una miniatura de unos 64×64).
 ///
 /// El acento es el tono (en 24 sectores) con más peso entre los píxeles con color, pesando más
@@ -346,6 +465,35 @@ impl RespaldoTema {
 
 #[cfg(test)]
 mod pruebas {
+    #[test]
+    fn colores_para_otros_programas() {
+        let p = paleta([[200u8, 30, 30]; 64], true);
+        let t = terminal(&p);
+        assert_eq!(t[0], p.ventana);
+        assert_eq!(t[15], p.texto);
+        // El rojo sigue siendo rojo y el brillante tiene más luz.
+        let (h, _, l) = t[1].a_hsl();
+        let (_, _, lb) = t[9].a_hsl();
+        assert!(!(20.0..340.0).contains(&h), "{h}");
+        assert!(lb > l);
+        let archivos = archivos_externos(&p);
+        let nombres: Vec<&str> = archivos.iter().map(|(n, _)| *n).collect();
+        assert_eq!(
+            nombres,
+            [
+                "colors.json",
+                "colors.sh",
+                "colors.css",
+                "colors-kitty.conf",
+                "Wallux.colorscheme"
+            ]
+        );
+        let json: serde_json::Value = serde_json::from_str(&archivos[0].1).unwrap();
+        assert_eq!(json["colors"]["color15"], format!("#{}", p.texto.hex()));
+        assert!(archivos[4].1.contains("[Color1Intense]\nColor="));
+        assert!(archivos[1].1.contains("color7='#"));
+    }
+
     use super::*;
 
     #[test]

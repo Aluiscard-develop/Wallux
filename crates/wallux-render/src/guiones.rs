@@ -49,6 +49,35 @@ pub struct Marco<'a> {
     /// Ratón en la pantalla, de 0 a 1 con `y` hacia abajo.
     pub puntero: [f32; 2],
     pub audio: &'a Espectro,
+    /// Clics y música desde el cuadro anterior.
+    pub avisos: &'a [Evento],
+}
+
+/// Lo que se cuenta a los guiones además del cuadro.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Evento {
+    /// Botón izquierdo apretado o suelto en un punto de la pantalla (0 a 1, `y` hacia abajo).
+    Boton { abajo: bool, punto: [f32; 2] },
+    /// Música (`mediaPlaybackChanged` y compañía): tipo de Wallpaper Engine y objeto en JSON.
+    Medio { tipo: String, datos: String },
+}
+
+/// Los avisos como los lee el preludio: `["boton", abajo, x, y]` o `["medio", tipo, objeto]`.
+fn avisos_en_json(avisos: &[Evento]) -> String {
+    let lista: Vec<serde_json::Value> = avisos
+        .iter()
+        .map(|a| match a {
+            Evento::Boton { abajo, punto } => {
+                serde_json::json!(["boton", abajo, punto[0], punto[1]])
+            }
+            Evento::Medio { tipo, datos } => {
+                let objeto: serde_json::Value =
+                    serde_json::from_str(datos).unwrap_or(serde_json::Value::Null);
+                serde_json::json!(["medio", tipo, objeto])
+            }
+        })
+        .collect();
+    serde_json::Value::Array(lista).to_string()
 }
 
 pub struct Guiones {
@@ -223,6 +252,7 @@ impl Guiones {
                     medidas.to_vec(),
                     izquierda,
                     derecha,
+                    avisos_en_json(m.avisos),
                 ))
             })();
             let cuadro = match resultado {
@@ -417,6 +447,7 @@ mod pruebas {
             escena: [1920.0, 1080.0],
             puntero: [0.25, 0.5],
             audio,
+            avisos: &[],
         }
     }
 
@@ -533,6 +564,124 @@ mod pruebas {
         assert_eq!(
             cambios,
             [(0, Propiedad::Origen, Cambio::Vector([480.0, 540.0, 0.0]))]
+        );
+    }
+
+    #[test]
+    fn los_guiones_reciben_clics_en_su_capa() {
+        // Capa de 100×100 en el centro de una escena de 1920×1080.
+        let mut boton = capa(
+            "botón",
+            vec![guion(
+                Propiedad::Texto,
+                "let n = 0; let d = '';
+                 export function cursorDown(e) { d += 'd'; }
+                 export function cursorUp(e) { d += 'u'; }
+                 export function cursorClick(e) { n++; d += 'c' + Math.round(e.localPosition.x); }
+                 export function update(v) { return n + d; }",
+                json!(null),
+            )],
+        );
+        boton.centro = [960.0, 540.0];
+        boton.tam = [100.0, 100.0];
+        let mut g = Guiones::nuevos(&escena(&[boton])).unwrap();
+        let e = Espectro::default();
+        let centro = [0.5 + 10.0 / 1920.0, 0.5];
+        let fuera = [0.1, 0.1];
+        let mut con = |avisos: &[Evento]| {
+            let m = Marco {
+                avisos,
+                ..marco(0.0, &e)
+            };
+            g.cuadro(&m)
+        };
+        con(&[]);
+        // Apretar y soltar encima: clic, con la posición respecto a la capa.
+        let cambios = con(&[
+            Evento::Boton {
+                abajo: true,
+                punto: centro,
+            },
+            Evento::Boton {
+                abajo: false,
+                punto: centro,
+            },
+        ]);
+        assert_eq!(
+            cambios,
+            [(0, Propiedad::Texto, Cambio::Texto("1duc10".into()))]
+        );
+        // Fuera de la capa no le llega nada.
+        let cambios = con(&[
+            Evento::Boton {
+                abajo: true,
+                punto: fuera,
+            },
+            Evento::Boton {
+                abajo: false,
+                punto: fuera,
+            },
+        ]);
+        assert_eq!(cambios, []);
+        // Apretar encima y soltar fuera: arriba sí (es donde empezó), clic no.
+        let cambios = con(&[
+            Evento::Boton {
+                abajo: true,
+                punto: centro,
+            },
+            Evento::Boton {
+                abajo: false,
+                punto: fuera,
+            },
+        ]);
+        assert_eq!(
+            cambios,
+            [(0, Propiedad::Texto, Cambio::Texto("1duc10du".into()))]
+        );
+    }
+
+    #[test]
+    fn los_guiones_saben_que_musica_suena() {
+        let capas = vec![capa(
+            "título",
+            vec![guion(
+                Propiedad::Texto,
+                "let t = ''; let s = 0; let c = 0;
+                 export function mediaPropertiesChanged(e) { t = e.artist + ' - ' + e.title; }
+                 export function mediaPlaybackChanged(e) {
+                   s = e.state === MediaPlaybackEvent.PLAYBACK_PLAYING ? 1 : 0; }
+                 export function mediaThumbnailChanged(e) { c = e.primaryColor.x; }
+                 export function update(v) { return t + ' ' + s + ' ' + c; }",
+                json!(null),
+            )],
+        )];
+        let mut g = Guiones::nuevos(&escena(&capas)).unwrap();
+        let e = Espectro::default();
+        let avisos = [
+            Evento::Medio {
+                tipo: "properties".into(),
+                datos: r#"{"title":"Canción","artist":"Grupo"}"#.into(),
+            },
+            Evento::Medio {
+                tipo: "playback".into(),
+                datos: r#"{"state":1}"#.into(),
+            },
+            Evento::Medio {
+                tipo: "thumbnail".into(),
+                datos: r#"{"hasThumbnail":true,"primaryColor":[0.5,0,0]}"#.into(),
+            },
+        ];
+        let cambios = g.cuadro(&Marco {
+            avisos: &avisos,
+            ..marco(0.0, &e)
+        });
+        assert_eq!(
+            cambios,
+            [(
+                0,
+                Propiedad::Texto,
+                Cambio::Texto("Grupo - Canción 1 0.5".into())
+            )]
         );
     }
 

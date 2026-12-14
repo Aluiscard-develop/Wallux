@@ -7,6 +7,23 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### Español
 
+- **Ideas de otros 10 proyectos** (Wallpaper Engine, Lively, linux-wallpaperengine, Hidamari,
+  Komorebi, Plash, swww, mpvpaper, Smart Video Wallpaper y el plugin de KDE; ver
+  `doc/10-ideas-de-otros-proyectos.md`):
+  - Las **escenas responden al clic** y **saben qué música suena** (SceneScript: `cursorClick`,
+    `mediaPropertiesChanged`…), como ya hacían los fondos web.
+  - **Reglas nuevas**: `programa:krita` (un programa abierto), `escritorio:2` (fondo por
+    escritorio virtual) y `tema:oscuro|claro`; se miran cada 2 s.
+  - **Fondos de shader**: `wallux agregar ondas.frag` (estilo Shadertoy o GLSL Sandbox).
+  - **Cámara lenta en vez de pausa** y **velocidad** de vídeos y escenas (configuración del fondo).
+  - **Datos del sistema** para fondos web (CPU, RAM, red, gráfica, temperatura), compatibles con
+    los fondos de Lively.
+  - **`wallux captura`** guarda el fondo de una pantalla como imagen.
+  - **Colores en otras apps**: el tema deja `colors.sh`, `colors.json`, CSS, kitty y un esquema de
+    Konsole en `~/.cache/wallux/colores`.
+  - **Luces RGB**: `wallux rgb si` pone OpenRGB del color de cada fondo (`%color%` en comandos).
+  - **Salvapantallas**: `wallux salvapantallas 5` esconde las ventanas tras 5 min sin tocar nada.
+
 - **El inicio de sesión se mueve**: el tema «wallux» de SDDM pone en cada pantalla el vídeo de su
   fondo de vídeo, o la vista previa animada (GIF) de una escena o web, encima de la imagen quieta.
   Sin QtMultimedia, o si el vídeo falla, queda la imagen. Los vídeos se enlazan en vez de copiarse
@@ -112,6 +129,13 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### English
 
+- **Ideas from 10 other projects** (`doc/10-ideas-de-otros-proyectos.md`): scenes react to clicks
+  and know what music is playing (SceneScript); new rules `program:`, `desktop:` (wallpaper per
+  virtual desktop) and `theme:dark|light`; shader wallpapers (`wallux agregar waves.frag`); slow
+  motion instead of pausing and playback speed; system info for web wallpapers (Lively
+  compatible); `wallux captura` saves a screen's wallpaper as an image; theme colours for other
+  apps (pywal-style files and a Konsole scheme); RGB lights with OpenRGB (`wallux rgb si`); a
+  screensaver (`wallux salvapantallas 5`).
 - **The login screen moves**: the «wallux» SDDM theme shows each screen's video wallpaper, or the
   animated (GIF) preview of a scene or web wallpaper, on top of the still image. Without
   QtMultimedia, or if the video fails, the image stays. Videos are hard-linked instead of copied

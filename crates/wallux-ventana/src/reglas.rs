@@ -49,9 +49,12 @@ pub(crate) fn pintar(ui: &Ventana, rutas: &Rutas) {
         Ok(r) => (r, String::new()),
         Err(e) => (Reglas::default(), e.to_string()),
     };
+    // El escritorio virtual no se pregunta aquí (otra llamada a KWin al pintar).
     let contexto = wallux::sensores::contexto(reglas::Necesita {
         bateria: true,
-        pantallas: false,
+        programas: true,
+        tema: true,
+        ..Default::default()
     });
     let sol = archivo.sol(&contexto);
     let leidas = archivo.leidas().unwrap_or_default();

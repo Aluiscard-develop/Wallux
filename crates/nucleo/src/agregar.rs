@@ -5,6 +5,9 @@
 //!
 //! Una imagen se envuelve en una página web con la imagen incrustada (`data:`), porque el plugin
 //! no tiene tipo «imagen» y así no depende de que la página pueda leer otros archivos locales.
+//!
+//! Un shader (`.glsl`, `.frag`), igual: una página que lo pinta con WebGL a pantalla completa
+//! (estilo Shadertoy o GLSL Sandbox), con tamaño y velocidad en sus propiedades.
 
 use std::path::{Path, PathBuf};
 
@@ -21,6 +24,8 @@ pub const PREFIJO: &str = "wallux-";
 
 const VIDEOS: [&str; 6] = ["mp4", "webm", "mkv", "mov", "avi", "m4v"];
 const IMAGENES: [&str; 6] = ["png", "jpg", "jpeg", "webp", "gif", "bmp"];
+const SHADERS: [&str; 4] = ["glsl", "frag", "fs", "shader"];
+const PLANTILLA_SHADER: &str = include_str!("plantillas/shader.html");
 
 /// Cómo se optimizan las imágenes al agregarlas (`agregar.toml`, idea de skwd-wall): se reducen a
 /// `lado_maximo` y se guardan en JPEG (o PNG si tienen transparencia) solo si así ocupan menos o
@@ -79,6 +84,8 @@ pub enum Clase {
     Web,
     /// Carpeta con su propio `project.json` (un fondo de Wallpaper Engine copiado o exportado).
     Proyecto,
+    /// Un sombreador de fragmentos GLSL.
+    Shader,
 }
 
 fn extension(ruta: &Path) -> String {
@@ -123,18 +130,22 @@ pub fn clasificar(origen: &Path) -> Resultado<Clase> {
         Ok(Clase::Video)
     } else if IMAGENES.contains(&ext.as_str()) {
         Ok(Clase::Imagen)
+    } else if SHADERS.contains(&ext.as_str()) {
+        Ok(Clase::Shader)
     } else if ext == "html" || ext == "htm" {
         Err(Error::usuario(
             "para un fondo web elige la carpeta que contiene el index.html (con sus scripts e imágenes)",
         ))
     } else {
         Err(Error::usuario(format!(
-            "no sé usar «{}» como fondo: elige una imagen ({}), un vídeo ({}) o una carpeta web",
+            "no sé usar «{}» como fondo: elige una imagen ({}), un vídeo ({}), un shader ({}) \
+             o una carpeta web",
             origen
                 .file_name()
                 .map_or_else(Default::default, |n| n.to_string_lossy()),
             IMAGENES.join(", "),
-            VIDEOS.join(", ")
+            VIDEOS.join(", "),
+            SHADERS.join(", ")
         )))
     }
 }
@@ -239,6 +250,25 @@ pub fn pagina_de_imagen(datos: &[u8], ext: &str) -> String {
     )
 }
 
+/// Página que pinta el shader `codigo` en toda la pantalla. `None` si el texto no puede ir dentro
+/// de la página tal cual (no es texto o cierra la etiqueta `<script>`).
+pub fn pagina_de_shader(codigo: &str) -> Option<String> {
+    if codigo.to_ascii_lowercase().contains("</script") || codigo.contains('\0') {
+        return None;
+    }
+    Some(PLANTILLA_SHADER.replace("/*WALLUX_SHADER*/", codigo))
+}
+
+/// Propiedades de un fondo de shader: tamaño de la imagen (menos = más ligero) y velocidad.
+fn propiedades_de_shader() -> Value {
+    json!({
+        "escala": {"type": "slider", "text": "Tamaño de la imagen (%)", "value": 100,
+                   "min": 25, "max": 100, "step": 5, "order": 0},
+        "velocidad": {"type": "slider", "text": "Velocidad (%)", "value": 100,
+                      "min": 0, "max": 300, "step": 10, "order": 1},
+    })
+}
+
 /// Copia una carpeta entera (solo archivos y carpetas normales; los enlaces simbólicos se saltan
 /// para no sacar nada de fuera).
 fn copiar_carpeta(origen: &Path, destino: &Path) -> Resultado<()> {
@@ -326,6 +356,19 @@ fn preparar(
             std::fs::write(&pagina, pagina_de_imagen(&datos, &ext))
                 .map_err(|e| Error::io(&pagina, &e))?;
             json!({"type": "web", "file": "index.html", "preview": previa})
+        }
+        Clase::Shader => {
+            std::fs::create_dir_all(temporal).map_err(|e| Error::io(temporal, &e))?;
+            let codigo = std::fs::read_to_string(origen).map_err(|e| Error::io(origen, &e))?;
+            let pagina = pagina_de_shader(&codigo).ok_or_else(|| {
+                Error::usuario(format!("{} no parece un shader GLSL", origen.display()))
+            })?;
+            let ruta = temporal.join("index.html");
+            std::fs::write(&ruta, pagina).map_err(|e| Error::io(&ruta, &e))?;
+            let copia = temporal.join(format!("shader.{}", extension(origen)));
+            copiar(origen, &copia)?;
+            json!({"type": "web", "file": "index.html",
+                   "general": {"properties": propiedades_de_shader()}})
         }
     };
     if !proyecto.is_object() {
@@ -464,6 +507,29 @@ mod pruebas {
         assert!(clasificar(&d.0).is_err(), "carpeta sin index.html");
         assert_eq!(clasificar(&web.join("index.html")).unwrap(), Clase::Web);
         assert_eq!(normalizar(&web.join("index.html")), web);
+    }
+
+    #[test]
+    fn agrega_un_shader_como_pagina_web() {
+        let d = Dir::nuevo("shader");
+        let origen = d.0.join("ondas.frag");
+        let codigo = "void mainImage(out vec4 c, in vec2 p) { c = vec4(p / iResolution.xy, \
+                      0.5 + 0.5 * sin(iTime), 1.0); }";
+        std::fs::write(&origen, codigo).unwrap();
+        assert_eq!(clasificar(&origen).unwrap(), Clase::Shader);
+        let destino = d.0.join("fondos");
+        let fondo = agregar(&origen, &destino, None, &[]).unwrap();
+        assert_eq!(fondo.tipo, Tipo::Web);
+        let html = std::fs::read_to_string(fondo.ruta_archivo()).unwrap();
+        assert!(html.contains(codigo) && !html.contains("/*WALLUX_SHADER*/"));
+        assert!(destino.join(&fondo.id).join("shader.frag").is_file());
+        let proyecto: Value = serde_json::from_str(
+            &std::fs::read_to_string(destino.join(&fondo.id).join("project.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(proyecto["general"]["properties"]["escala"]["value"], 100);
+        // Lo que cerraría la etiqueta de la página no entra.
+        assert_eq!(pagina_de_shader("x </SCRIPT> y"), None);
     }
 
     #[test]

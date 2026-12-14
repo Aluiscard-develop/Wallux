@@ -1,7 +1,9 @@
 //! Lo que comparten la CLI, el rotador y la ventana.
 
+pub mod captura;
 pub mod cliente;
 pub mod desinstalar;
+pub mod inactividad;
 pub mod json;
 pub mod optimizar;
 pub mod reglas_cli;

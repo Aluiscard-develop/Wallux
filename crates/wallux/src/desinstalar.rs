@@ -24,6 +24,7 @@ pub trait Sistema {
 pub const WORKSHOP: &str = "steam://url/SteamWorkshopPage/431960";
 
 const FILTRO: &str = "*.png *.jpg *.jpeg *.webp *.gif *.bmp *.mp4 *.webm *.mkv *.mov *.avi *.m4v \
+                      *.glsl *.frag *.fs *.shader \
                       project.json index.html";
 
 /// Lanza un diálogo y devuelve lo que escribió en la salida; `None` si no existe el programa o

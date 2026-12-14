@@ -21,6 +21,7 @@ pub mod protocolo;
 pub mod reglas;
 pub mod reproductor;
 pub mod rutas;
+pub mod salvapantallas;
 pub mod selector;
 pub mod steam;
 pub mod teclas;

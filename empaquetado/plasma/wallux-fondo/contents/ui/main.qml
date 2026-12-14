@@ -90,7 +90,9 @@ WallpaperItem {
         excluidas: raiz.configuration.Excluidas || "",
         bloqueo: raiz.configuration.AlBloquear || "pausar",
         bateria: raiz.configuration.ConBateria || "nada",
-        juego: raiz.configuration.ConJuego || "nada"
+        juego: raiz.configuration.ConJuego || "nada",
+        // La cámara lenta solo la saben hacer los vídeos y las escenas.
+        lento: raiz.configuration.EnVezDePausa === "lento" && (tipo === "video" || tipo === "scene")
     })
     readonly property var deseo: Pausa.decidir(reglas, {
         ventanas: vigia.status === Loader.Ready ? vigia.item.ventanas : [],
@@ -99,7 +101,13 @@ WallpaperItem {
         juego: sistema.status === Loader.Ready && sistema.item.juego
     })
     // Lo que se aplica: va detrás de `deseo` el tiempo del retardo al soltar.
-    property var auto: ({ pausar: false, oculto: false, silenciar: false })
+    property var auto: ({ pausar: false, oculto: false, silenciar: false, lento: false })
+    // Velocidad de vídeos y escenas: la del fondo y, en cámara lenta, además la lenta.
+    readonly property real velocidad: {
+        const normal = raiz.configuration.Velocidad === undefined ? 100 : raiz.configuration.Velocidad;
+        const lenta = raiz.configuration.VelocidadLenta === undefined ? 25 : raiz.configuration.VelocidadLenta;
+        return Math.max(0, Math.min(400, normal)) / 100 * (auto.lento ? Math.max(0, Math.min(100, lenta)) / 100 : 1);
+    }
     readonly property bool tapado: auto.pausar && auto.oculto
     readonly property bool parada: pausado || (auto.pausar && !auto.oculto)
     // Ya hay foto encima: el fondo puede pararse.
@@ -126,7 +134,7 @@ WallpaperItem {
     function ponerAuto() {
         // De parado sin foto a parado con foto: antes se deja pintar, o la foto saldría negra.
         if (tapado && deseo.pausar && !deseo.oculto) {
-            auto = { pausar: false, oculto: false, silenciar: false };
+            auto = { pausar: false, oculto: false, silenciar: false, lento: false };
             repintar.restart();
             return;
         }
@@ -256,6 +264,8 @@ WallpaperItem {
                 item.quieto = Qt.binding(() => raiz.quieto);
                 if ("silenciado" in item)
                     item.silenciado = Qt.binding(() => raiz.auto.silenciar);
+                if ("velocidad" in item)
+                    item.velocidad = Qt.binding(() => raiz.velocidad);
             }
             onStatusChanged: if (status === Loader.Error)
                 console.warn("wallux: no se pudo cargar", source, "(¿falta un módulo de Qt?)")

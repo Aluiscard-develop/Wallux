@@ -23,12 +23,12 @@ TestCase {
     }
 
     function test_sin_nada_no_para() {
-        compare(P.decidir(cfg(), hechos()), { pausar: false, oculto: false, silenciar: false });
+        compare(P.decidir(cfg(), hechos()), { pausar: false, oculto: false, silenciar: false, lento: false });
     }
 
     function test_pantalla_completa_para_sin_foto() {
         const r = P.decidir(cfg(), hechos({ ventanas: [ventana({ completa: true })] }));
-        compare(r, { pausar: true, oculto: true, silenciar: false });
+        compare(r, { pausar: true, oculto: true, silenciar: false, lento: false });
     }
 
     function test_minimizada_no_cuenta() {
@@ -46,7 +46,7 @@ TestCase {
         const normal = [ventana()];
         verify(!P.decidir(cfg(), hechos({ ventanas: max })).pausar);
         compare(P.decidir(cfg({ ventanas: "maximizada" }), hechos({ ventanas: max })),
-                { pausar: true, oculto: false, silenciar: false });
+                { pausar: true, oculto: false, silenciar: false, lento: false });
         verify(!P.decidir(cfg({ ventanas: "maximizada" }), hechos({ ventanas: normal })).pausar);
         verify(P.decidir(cfg({ ventanas: "cualquiera" }), hechos({ ventanas: normal })).pausar);
     }
@@ -59,7 +59,7 @@ TestCase {
     function test_completa_tapa_aunque_haya_otras() {
         const r = P.decidir(cfg({ ventanas: "cualquiera" }),
                             hechos({ ventanas: [ventana(), ventana({ completa: true })] }));
-        compare(r, { pausar: true, oculto: true, silenciar: false });
+        compare(r, { pausar: true, oculto: true, silenciar: false, lento: false });
     }
 
     function test_excluidas_por_app_o_titulo_con_comodin() {
@@ -74,15 +74,15 @@ TestCase {
 
     function test_bloqueo() {
         compare(P.decidir(cfg(), hechos({ bloqueado: true })),
-                { pausar: true, oculto: true, silenciar: false });
+                { pausar: true, oculto: true, silenciar: false, lento: false });
         verify(!P.decidir(cfg({ bloqueo: "nada" }), hechos({ bloqueado: true })).pausar);
     }
 
     function test_bateria_y_juego() {
         compare(P.decidir(cfg({ bateria: "pausar" }), hechos({ bateria: true })),
-                { pausar: true, oculto: false, silenciar: false });
+                { pausar: true, oculto: false, silenciar: false, lento: false });
         compare(P.decidir(cfg({ juego: "silenciar" }), hechos({ juego: true })),
-                { pausar: false, oculto: false, silenciar: true });
+                { pausar: false, oculto: false, silenciar: true, lento: false });
         verify(!P.decidir(cfg({ bateria: "pausar" }), hechos()).pausar);
     }
 
@@ -91,25 +91,43 @@ TestCase {
         // fondo sigue parado con su foto, sin pasar por negro.
         const r = P.decidir(cfg({ bateria: "pausar" }),
                             hechos({ bateria: true, ventanas: [ventana({ completa: true })] }));
-        compare(r, { pausar: true, oculto: false, silenciar: false });
+        compare(r, { pausar: true, oculto: false, silenciar: false, lento: false });
     }
 
     function test_parado_no_se_silencia() {
         const r = P.decidir(cfg({ bateria: "silenciar" }),
                             hechos({ bateria: true, ventanas: [ventana({ completa: true })] }));
-        compare(r, { pausar: true, oculto: true, silenciar: false });
+        compare(r, { pausar: true, oculto: true, silenciar: false, lento: false });
     }
 
     function test_soltar_espera_y_parar_no() {
-        const nada = { pausar: false, oculto: false, silenciar: false };
-        const oculto = { pausar: true, oculto: true, silenciar: false };
-        const visible = { pausar: true, oculto: false, silenciar: false };
-        const mudo = { pausar: false, oculto: false, silenciar: true };
+        const nada = { pausar: false, oculto: false, silenciar: false, lento: false };
+        const oculto = { pausar: true, oculto: true, silenciar: false, lento: false };
+        const visible = { pausar: true, oculto: false, silenciar: false, lento: false };
+        const mudo = { pausar: false, oculto: false, silenciar: true, lento: false };
         verify(!P.suelta(nada, oculto));
         verify(!P.suelta(nada, mudo));
         verify(!P.suelta(visible, oculto));
         verify(P.suelta(oculto, nada));
         verify(P.suelta(mudo, nada));
         verify(P.suelta(oculto, visible));
+    }
+
+    function test_camara_lenta_en_vez_de_pausa() {
+        const max = [ventana({ maximizada: true })];
+        compare(P.decidir(cfg({ ventanas: "maximizada", lento: true }), hechos({ ventanas: max })),
+                { pausar: false, oculto: false, silenciar: false, lento: true });
+        compare(P.decidir(cfg({ bateria: "pausar", lento: true }), hechos({ bateria: true })),
+                { pausar: false, oculto: false, silenciar: false, lento: true });
+        // Lo que no se ve se para igual: no hay nada que mirar a cámara lenta.
+        compare(P.decidir(cfg({ lento: true }), hechos({ ventanas: [ventana({ completa: true })] })),
+                { pausar: true, oculto: true, silenciar: false, lento: false });
+        compare(P.decidir(cfg({ lento: true }), hechos({ bloqueado: true })),
+                { pausar: true, oculto: true, silenciar: false, lento: false });
+        // Volver a la velocidad normal espera el retardo, como seguir tras una pausa.
+        const lento = { pausar: false, oculto: false, silenciar: false, lento: true };
+        const nada = { pausar: false, oculto: false, silenciar: false, lento: false };
+        verify(P.suelta(lento, nada));
+        verify(!P.suelta(nada, lento));
     }
 }

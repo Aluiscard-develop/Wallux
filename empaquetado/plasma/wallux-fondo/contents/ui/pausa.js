@@ -50,26 +50,31 @@ function porVentanas(ventanas, cual, excluidas) {
     return r;
 }
 
-// cfg: { ventanas, excluidas, bloqueo: "nada"|"pausar", bateria, juego: una de ACCIONES }
+// cfg: { ventanas, excluidas, bloqueo: "nada"|"pausar", bateria, juego: una de ACCIONES,
+//        lento: cámara lenta en vez de pausa (solo vídeos y escenas, lo decide main.qml) }
 // hechos: { ventanas, bloqueado, bateria, juego }
-// → { pausar, oculto, silenciar }. `oculto`: el fondo no se ve (pantalla completa o bloqueo), así
-// que se para sin foto encima; si no, main.qml deja una foto mientras está parado.
+// → { pausar, oculto, silenciar, lento }. `oculto`: el fondo no se ve (pantalla completa o
+// bloqueo), así que se para sin foto encima; si no, main.qml deja una foto mientras está parado.
+// `lento`: en vez de esa pausa con foto, el fondo sigue moviéndose despacio (idea de Smart Video
+// Wallpaper). Lo que no se ve se para igual.
 function decidir(cfg, hechos) {
     var v = porVentanas(hechos.ventanas, cfg.ventanas, cfg.excluidas);
     var bloqueo = !!hechos.bloqueado && cfg.bloqueo === "pausar";
     var bateria = !!hechos.bateria ? cfg.bateria : "nada";
     var juego = !!hechos.juego ? cfg.juego : "nada";
     var visible = (v.otra && !v.completa) || bateria === "pausar" || juego === "pausar";
-    var pausar = visible || v.completa || bloqueo;
+    var lento = visible && !v.completa && !bloqueo && !!cfg.lento;
+    var pausar = !lento && (visible || v.completa || bloqueo);
     return {
         pausar: pausar,
         oculto: pausar && !visible,
-        silenciar: !pausar && (bateria === "silenciar" || juego === "silenciar")
+        silenciar: !pausar && (bateria === "silenciar" || juego === "silenciar"),
+        lento: lento
     };
 }
 
 // ¿Pasar de `antes` a `ahora` suelta algo? Eso espera el retardo; parar o silenciar va al momento.
 function suelta(antes, ahora) {
     return (antes.pausar && !ahora.pausar) || (antes.silenciar && !ahora.silenciar)
-        || (antes.pausar && antes.oculto && !ahora.oculto);
+        || (antes.pausar && antes.oculto && !ahora.oculto) || (!!antes.lento && !ahora.lento);
 }
