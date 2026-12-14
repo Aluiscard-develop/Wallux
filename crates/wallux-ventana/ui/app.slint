@@ -527,7 +527,8 @@ export component Ventana inherits Window {
     in property <bool> vista-sonando;
     in-out property <int> vista-intervalo: 30;
     in-out property <int> vista-orden;
-    in property <string> mensaje;
+    // in-out: al elegir otro fondo se borra el aviso viejo para que se vea su nombre.
+    in-out property <string> mensaje;
     in property <bool> mensaje-error;
     in property <bool> rotador-activo;
     in property <string> estado-titulo;
@@ -712,7 +713,8 @@ export component Ventana inherits Window {
                 EntradaLateral {
                     titulo: @tr("Biblioteca");
                     detalle: @tr("{n} fondo instalado" | "{n} fondos instalados" % root.total);
-                    activa: root.vista == -1;
+                    // Propiedades (-3) y Estudio (-6) se abren desde la Biblioteca.
+                    activa: root.vista == -1 || root.vista == -3 || root.vista == -6;
                     pulsada => { root.abrir-vista(-1); }
                 }
                 EntradaLateral {
@@ -918,7 +920,7 @@ export component Ventana inherits Window {
             }
             Text {
                 text: root.mensaje;
-                color: root.mensaje-error ? root.rojo : Palette.foreground;
+                color: root.mensaje != "" && root.mensaje-error ? root.rojo : Palette.foreground;
                 wrap: word-wrap;
             }
         }
@@ -1416,7 +1418,7 @@ export component Ventana inherits Window {
             }
             Text {
                 text: root.mensaje;
-                color: root.mensaje-error ? root.rojo : Palette.foreground;
+                color: root.mensaje != "" && root.mensaje-error ? root.rojo : Palette.foreground;
                 wrap: word-wrap;
             }
         }
@@ -1604,7 +1606,7 @@ export component Ventana inherits Window {
             }
             Text {
                 text: root.mensaje;
-                color: root.mensaje-error ? root.rojo : Palette.foreground.transparentize(0.3);
+                color: root.mensaje != "" && root.mensaje-error ? root.rojo : Palette.foreground.transparentize(0.3);
                 overflow: elide;
             }
         }
@@ -1656,7 +1658,7 @@ export component Ventana inherits Window {
             }
             Text {
                 text: root.mensaje;
-                color: root.mensaje-error ? root.rojo : Palette.foreground;
+                color: root.mensaje != "" && root.mensaje-error ? root.rojo : Palette.foreground;
                 wrap: word-wrap;
             }
         }
@@ -1699,7 +1701,7 @@ export component Ventana inherits Window {
                 if root.vista >= 0: Button {
                     text: root.vista-sonando ? @tr("Reproduciendo") : @tr("Reproducir");
                     primary: !root.vista-sonando;
-                    enabled: !root.vista-sonando;
+                    enabled: !root.vista-sonando && root.tarjetas.length > 0;
                     clicked => { root.reproducir(); }
                 }
             }
@@ -1869,6 +1871,9 @@ export component Ventana inherits Window {
                     }
                     let actual = root.seleccion == "" ? -paso : min(root.indice-foco, n - 1);
                     root.indice-foco = max(0, min(n - 1, actual + paso));
+                    if root.seleccion != root.tarjetas[root.indice-foco].id {
+                        root.mensaje = "";
+                    }
                     root.seleccion = root.tarjetas[root.indice-foco].id;
                     root.confirmar-desinstalar = false;
                     // Que la tarjeta quede a la vista.
@@ -1928,6 +1933,9 @@ export component Ventana inherits Window {
                             vivo: root.vivo-imagen;
                             pasar(dentro) => { root.pasar-por(self.datos.id, dentro); }
                             elegir => {
+                                if root.seleccion != self.datos.id {
+                                    root.mensaje = "";
+                                }
                                 root.seleccion = self.datos.id;
                                 root.indice-foco = self.indice;
                                 root.confirmar-desinstalar = false;
@@ -1961,7 +1969,7 @@ export component Ventana inherits Window {
                     vertical-alignment: center;
                     overflow: elide;
                     horizontal-stretch: 1;
-                    color: root.mensaje-error ? root.rojo : Palette.foreground;
+                    color: root.mensaje != "" && root.mensaje-error ? root.rojo : Palette.foreground;
                 }
                 if root.seleccion != "" && root.confirmar-desinstalar: Button {
                     text: @tr("Cancelar");

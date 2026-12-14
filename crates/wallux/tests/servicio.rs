@@ -1048,3 +1048,45 @@ fn lanza_los_comandos_al_poner_un_fondo() {
     std::thread::sleep(std::time::Duration::from_millis(50));
     s.recoger_comandos();
 }
+
+/// Colores de Plasma de mentira: anota lo que se aplica.
+#[derive(Clone, Default)]
+struct ColoresFalsos(Arc<Mutex<Vec<String>>>);
+
+impl kde::colores::Colores for ColoresFalsos {
+    fn actual(&self) -> Resultado<Option<String>> {
+        Ok(self.0.lock().unwrap().last().cloned())
+    }
+    fn instalar(&self, _nombre: &str, _contenido: &str) -> Resultado<()> {
+        Ok(())
+    }
+    fn aplicar(&self, nombre: &str) -> Resultado<()> {
+        self.0.lock().unwrap().push(nombre.to_owned());
+        Ok(())
+    }
+}
+
+#[test]
+fn restaurar_devuelve_tambien_los_colores_de_plasma() {
+    let e = Entorno::nuevo();
+    let colores = ColoresFalsos::default();
+    let mut s = e.servicio().con_colores(Box::new(colores.clone()));
+    // Sin fondo ni colores cambiados no hay nada que restaurar.
+    assert!(s.atender(Peticion::Restaurar, 0).is_err());
+
+    // El Estudio (o la tecla T) cambió los colores; el fondo no se ha tocado.
+    std::fs::create_dir_all(e.rutas.respaldo_tema().parent().unwrap()).unwrap();
+    nucleo::tema::RespaldoTema {
+        esquema: "BreezeDark".into(),
+    }
+    .guardar(&e.rutas.respaldo_tema())
+    .unwrap();
+    let mut s = e.servicio().con_colores(Box::new(colores.clone()));
+    let estado = s.atender(Peticion::Estado, 0).unwrap();
+    assert!(estado.hay_respaldo, "el botón «Restaurar» debe verse");
+    s.atender(Peticion::Restaurar, 0).unwrap();
+    assert_eq!(*colores.0.lock().unwrap(), ["BreezeDark"]);
+    assert!(!e.rutas.respaldo_tema().exists());
+    let estado = s.atender(Peticion::Estado, 0).unwrap();
+    assert!(!estado.hay_respaldo);
+}

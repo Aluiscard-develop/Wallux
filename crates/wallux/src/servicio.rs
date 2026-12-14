@@ -45,6 +45,8 @@ pub struct Servicio<S: Shell> {
     avisos: Vec<String>,
     /// Pantalla de bloqueo, por si sigue al escritorio (`wallux bloqueo --igual`).
     bloqueo: Box<dyn kde::bloqueo::Bloqueo + Send>,
+    /// Esquema de colores de Plasma (Estudio y tecla T del selector): «restaurar» lo devuelve.
+    colores: Box<dyn kde::colores::Colores + Send>,
     /// Carpeta que lee el tema de SDDM (`nucleo::inicio`); si no existe, el inicio no es nuestro.
     inicio: PathBuf,
     /// `reglas.toml` (para el lugar del sol) y sus reglas activas ya leídas.
@@ -61,6 +63,7 @@ pub struct Servicio<S: Shell> {
 impl<S: Shell> Servicio<S> {
     pub fn nuevo(rutas: Rutas, plasma: Plasma<S>, azar: Box<dyn Azar + Send>) -> Self {
         let (estado, aviso) = Estado::cargar(&rutas.archivo_estado());
+        let colores = Box::new(kde::colores::ColoresKde::desde_rutas(&rutas));
         let mut servicio = Self {
             rutas,
             plasma,
@@ -72,6 +75,7 @@ impl<S: Shell> Servicio<S> {
             ultimo: None,
             avisos: aviso.map(|e| e.to_string()).into_iter().collect(),
             bloqueo: Box::new(kde::bloqueo::BloqueoKde),
+            colores,
             inicio: PathBuf::from(nucleo::inicio::CARPETA),
             reglas: Reglas::default(),
             leidas: Vec::new(),
@@ -87,6 +91,13 @@ impl<S: Shell> Servicio<S> {
     #[must_use]
     pub fn con_bloqueo(mut self, bloqueo: Box<dyn kde::bloqueo::Bloqueo + Send>) -> Self {
         self.bloqueo = bloqueo;
+        self
+    }
+
+    /// Otros colores de Plasma (las pruebas usan un doble).
+    #[must_use]
+    pub fn con_colores(mut self, colores: Box<dyn kde::colores::Colores + Send>) -> Self {
+        self.colores = colores;
         self
     }
 
@@ -586,7 +597,7 @@ impl<S: Shell> Servicio<S> {
             fondo,
             reproduccion: infos.next(),
             otras: infos.collect(),
-            hay_respaldo: self.estado.respaldo.is_some(),
+            hay_respaldo: self.estado.respaldo.is_some() || self.rutas.respaldo_tema().is_file(),
             fijadas: self.estado.fijadas.iter().copied().collect(),
         }
     }
@@ -850,7 +861,12 @@ impl<S: Shell> Servicio<S> {
 
     fn restaurar(&mut self) -> Resultado<()> {
         self.detener()?;
+        // Los colores del Estudio o de la tecla T también son un cambio al escritorio.
+        let colores = kde::colores::quitar(&*self.colores, &self.rutas.respaldo_tema())?;
         let Some(respaldo) = self.estado.respaldo.clone() else {
+            if colores.is_some() {
+                return Ok(());
+            }
             return Err(Error::usuario(
                 "no hay nada que restaurar: el gestor no ha cambiado el fondo",
             ));

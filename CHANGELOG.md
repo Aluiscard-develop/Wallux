@@ -15,6 +15,12 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 - Seguridad: en `comandos.toml`, los marcadores (`%nombre%`, `%carpeta%`…) ya no pueden ejecutar
   nada aunque la plantilla los ponga entre comillas (`"%nombre%"`): el título de un fondo del
   Workshop con `$(…)` se quedaba como orden.
+- Ventana más clara: «Restaurar escritorio» también devuelve los colores de Plasma que pusieron el
+  Estudio o la tecla T (antes solo se podían quitar con `wallux tema --quitar`); al elegir otro
+  fondo se borra el aviso viejo y el rojo de un error ya no se queda pegado al nombre; al abrir
+  una playlist se suelta el fondo elegido si no está en ella; «Reproducir» se apaga con la
+  playlist vacía; «1 fondo», «1 falta» en singular; la Biblioteca sigue marcada en Propiedades y
+  Estudio.
 - El selector gasta mucha menos CPU en Rebanadas (ya no anima el fondo que tapa el abanico) y no
   relanza la vista previa si el fondo elegido no cambió. `wallux reglas crear --pantalla N` avisa
   si esa pantalla no existe.
@@ -107,6 +113,11 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
   `wallux inicio --instalar` again.
 - Security: in `comandos.toml`, placeholders (`%nombre%`, `%carpeta%`…) can no longer run anything
   even when the template quotes them (`"%nombre%"`): a Workshop title with `$(…)` used to run.
+- Clearer window: “Restore desktop” also brings back the Plasma colors set by the Studio or the T
+  key (before, only `wallux tema --quitar` could); choosing another wallpaper clears the old
+  notice and an error's red no longer sticks to the name; opening a playlist drops the chosen
+  wallpaper if it is not in it; “Play” is disabled on an empty playlist; singular “1 wallpaper”;
+  Library stays highlighted in Properties and Studio.
 - The selector uses much less CPU in Slices (it no longer animates the background hidden by the
   fan) and does not restart the preview if the chosen wallpaper did not change. `wallux reglas
   crear --pantalla N` warns if that screen does not exist.

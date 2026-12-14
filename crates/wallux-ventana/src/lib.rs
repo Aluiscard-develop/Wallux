@@ -305,11 +305,17 @@ impl App {
                     tr("propia")
                 };
                 let mut detalle = trf(
-                    "{} · {} fondos · {} min",
+                    if hay.len() == 1 {
+                        "{} · {} fondo · {} min"
+                    } else {
+                        "{} · {} fondos · {} min"
+                    },
                     &[&origen, &hay.len(), &p.ajustes.intervalo_min],
                 );
-                if !faltan.is_empty() {
-                    detalle.push_str(&trf(" · {} faltan", &[&faltan.len()]));
+                match faltan.len() {
+                    0 => {}
+                    1 => detalle.push_str(&trf(" · {} falta", &[&1])),
+                    n => detalle.push_str(&trf(" · {} faltan", &[&n])),
                 }
                 ItemPlaylist {
                     nombre: p.nombre.as_str().into(),
@@ -865,7 +871,7 @@ fn conectar_estudio(ui: &Ventana) {
             let r = e.aplicar_colores(&app.rutas, app.colores.as_ref());
             mostrar(
                 ui,
-                r.map(|n| trf("Colores puestos en Plasma (esquema {}).", &[&n])),
+                r.map(|n| trf("Colores puestos en Plasma (esquema {}). «Restaurar escritorio» los devuelve.", &[&n])),
             );
         });
     });
@@ -1275,7 +1281,14 @@ fn conectar_filtros(ui: &Ventana) {
             app.seccion = Seccion::Fondos;
             app.ajustes_de = None;
             ui.set_mensaje("".into());
+            ui.set_mensaje_error(false);
             app.pintar(ui);
+            // Un fondo elegido que no está en la vista nueva no debe dejar «Poner» a la vista.
+            let elegido = ui.get_seleccion();
+            if !elegido.is_empty() && !app.tarjetas.iter().any(|t| t.id == elegido) {
+                ui.set_seleccion("".into());
+                ui.set_confirmar_desinstalar(false);
+            }
         });
     });
 }
@@ -1383,7 +1396,14 @@ fn conectar_filtro_playlist(ui: &Ventana) {
                 Ok(if filtro.is_empty() {
                     tr("La playlist vuelve a ser manual.").to_owned()
                 } else {
-                    trf("Playlist filtrada: {} fondos.", &[&n])
+                    trf(
+                        if n == 1 {
+                            "Playlist filtrada: {} fondo."
+                        } else {
+                            "Playlist filtrada: {} fondos."
+                        },
+                        &[&n],
+                    )
                 })
             });
             app.pintar(ui);
