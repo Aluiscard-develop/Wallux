@@ -284,6 +284,73 @@ fn termino(texto: &str, valores: &Map<String, Value>) -> Option<bool> {
     Some(r != negado)
 }
 
+/// Preajustes de un fondo (idea de waywallen): conjuntos con nombre de sus ajustes, en
+/// `preajustes/<id>.json` como `{ "nombre": { clave: valor, … } }`.
+pub type Preajustes = std::collections::BTreeMap<String, Map<String, Value>>;
+
+pub fn ruta_preajustes(rutas: &Rutas, id: &str) -> PathBuf {
+    rutas.config.join("preajustes").join(format!("{id}.json"))
+}
+
+pub fn leer_preajustes(ruta: &Path) -> Preajustes {
+    std::fs::read_to_string(ruta)
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
+fn escribir_preajustes(ruta: &Path, lista: &Preajustes) -> Resultado<()> {
+    if lista.is_empty() {
+        return match std::fs::remove_file(ruta) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(Error::io(ruta, &e)),
+            _ => Ok(()),
+        };
+    }
+    let texto = serde_json::to_string_pretty(lista).map_err(|e| Error::sistema(e.to_string()))?;
+    crate::escribir_atomico(ruta, texto.as_bytes())
+}
+
+fn nombre_de_preajuste(nombre: &str) -> Resultado<String> {
+    let limpio = nombre.trim();
+    if limpio.is_empty() || limpio.chars().count() > 60 {
+        return Err(Error::usuario(
+            "el preajuste necesita un nombre de 1 a 60 letras",
+        ));
+    }
+    Ok(limpio.to_owned())
+}
+
+/// Guarda los ajustes de ahora del fondo `id` con ese nombre (pisa uno que se llame igual).
+pub fn guardar_preajuste(rutas: &Rutas, id: &str, nombre: &str) -> Resultado<String> {
+    let nombre = nombre_de_preajuste(nombre)?;
+    let archivo = ruta_preajustes(rutas, id);
+    let mut lista = leer_preajustes(&archivo);
+    lista.insert(nombre.clone(), cargar(&ruta(rutas, id)));
+    escribir_preajustes(&archivo, &lista)?;
+    Ok(nombre)
+}
+
+/// Pone los ajustes guardados en ese preajuste (lo que no tenga vuelve a lo de fábrica).
+pub fn usar_preajuste(rutas: &Rutas, id: &str, nombre: &str) -> Resultado<()> {
+    let lista = leer_preajustes(&ruta_preajustes(rutas, id));
+    let valores = lista
+        .get(nombre.trim())
+        .ok_or_else(|| Error::usuario(format!("no hay ningún preajuste «{}»", nombre.trim())))?;
+    guardar(&ruta(rutas, id), valores)
+}
+
+pub fn borrar_preajuste(rutas: &Rutas, id: &str, nombre: &str) -> Resultado<()> {
+    let archivo = ruta_preajustes(rutas, id);
+    let mut lista = leer_preajustes(&archivo);
+    if lista.remove(nombre.trim()).is_none() {
+        return Err(Error::usuario(format!(
+            "no hay ningún preajuste «{}»",
+            nombre.trim()
+        )));
+    }
+    escribir_preajustes(&archivo, &lista)
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -358,5 +425,34 @@ mod pruebas {
         guardar(&ruta, &Map::new()).unwrap();
         assert!(!ruta.exists() && cargar(&ruta).is_empty());
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn preajustes_se_guardan_usan_y_borran() {
+        let dir = std::env::temp_dir().join(format!("wallux-preajustes-{}", std::process::id()));
+        let rutas = Rutas {
+            steam: dir.join("steam"),
+            config: dir.join("config"),
+            estado: dir.join("estado"),
+            cache: dir.join("cache"),
+            datos: dir.join("datos"),
+            runtime: dir.clone(),
+            config_usuario: dir.clone(),
+        };
+        let mut rojo = Map::new();
+        rojo.insert("color".into(), Value::from("1 0 0"));
+        guardar(&ruta(&rutas, "7"), &rojo).unwrap();
+        assert_eq!(guardar_preajuste(&rutas, "7", "  Rojo ").unwrap(), "Rojo");
+        assert!(guardar_preajuste(&rutas, "7", " ").is_err());
+        // Se vuelve a lo de fábrica y luego al preajuste.
+        guardar(&ruta(&rutas, "7"), &Map::new()).unwrap();
+        usar_preajuste(&rutas, "7", "Rojo").unwrap();
+        assert_eq!(cargar(&ruta(&rutas, "7")), rojo);
+        assert!(usar_preajuste(&rutas, "7", "Azul").is_err());
+        let lista = leer_preajustes(&ruta_preajustes(&rutas, "7"));
+        assert_eq!(lista.keys().collect::<Vec<_>>(), ["Rojo"]);
+        borrar_preajuste(&rutas, "7", "Rojo").unwrap();
+        assert!(!ruta_preajustes(&rutas, "7").exists());
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

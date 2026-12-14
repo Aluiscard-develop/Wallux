@@ -326,6 +326,15 @@ fn ajustes_de_un_fondo() {
         json!({"estilo": "d", "vel": 1.5, "color": "0.0000 0.0000 1.0000", "segundos": true})
     );
     assert!(ui.get_lista_propiedades().row_data(2).unwrap().cambiada);
+    // Preajustes: se guardan los de ahora, se vuelve a lo de fábrica y se recuperan.
+    ui.invoke_guardar_preajuste("Azul".into());
+    assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
+    assert_eq!(ui.get_lista_preajustes().row_count(), 1);
+    ui.invoke_propiedad_original("".into());
+    ui.invoke_usar_preajuste("Azul".into());
+    assert!(ui.get_lista_propiedades().row_data(2).unwrap().cambiada);
+    ui.invoke_borrar_preajuste("Azul".into());
+    assert_eq!(ui.get_lista_preajustes().row_count(), 0);
     ui.invoke_cambiar_propiedad("vel".into(), "9".into());
     assert!(ui.get_mensaje_error(), "fuera de rango");
     ui.invoke_propiedad_original("vel".into());

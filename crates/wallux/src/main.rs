@@ -33,6 +33,8 @@ Biblioteca:
   wallux propiedades <id>                  los ajustes del fondo (colores, deslizadores…)
   wallux propiedades <id> <clave> <valor>  cambia uno (color: #rrggbb; interruptor: si|no)
   wallux propiedades <id> --original [clave]
+  wallux propiedades <id> --guardar|--usar|--borrar-preajuste <nombre>
+                                           preajustes: los ajustes de ahora, con nombre
                                            vuelve a lo que trae el fondo (todo o esa clave)
   wallux motor [plugin|wallux] [--pantalla N]
                                            quién pinta: Wallux (por defecto) o el plugin de
@@ -1436,13 +1438,42 @@ fn pausar(rutas: &Rutas, args: &mut lexopt::Parser, si: Option<bool>) -> Resulta
     Ok(())
 }
 
+/// `--guardar`, `--usar` o `--borrar-preajuste` de `wallux propiedades`.
+fn usar_preajuste(
+    rutas: &Rutas,
+    fondo: &nucleo::we::Fondo,
+    que: &str,
+    nombre: &str,
+) -> Resultado<String> {
+    use nucleo::ajustes_fondo as af;
+    let id = &fondo.id;
+    Ok(match que {
+        "guardar" => format!(
+            "Preajuste «{}» guardado.",
+            af::guardar_preajuste(rutas, id, nombre)?
+        ),
+        "usar" => {
+            af::usar_preajuste(rutas, id, nombre)?;
+            format!("«{}» usa el preajuste «{}».", fondo.titulo, nombre.trim())
+        }
+        _ => {
+            af::borrar_preajuste(rutas, id, nombre)?;
+            format!("Preajuste «{}» borrado.", nombre.trim())
+        }
+    })
+}
+
 fn propiedades(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     use nucleo::ajustes_fondo as af;
     let mut sueltos = Vec::new();
     let mut original = false;
+    let mut preajuste: Option<(&str, String)> = None;
     while let Some(arg) = args.next().map_err(error_args)? {
         match arg {
             Long("original") => original = true,
+            Long("guardar") => preajuste = Some(("guardar", texto(args)?)),
+            Long("usar") => preajuste = Some(("usar", texto(args)?)),
+            Long("borrar-preajuste") => preajuste = Some(("borrar", texto(args)?)),
             Value(v) => sueltos.push(v.string().map_err(error_args)?),
             otro => return Err(error_args(otro.unexpected())),
         }
@@ -1456,6 +1487,10 @@ fn propiedades(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     let fondo = biblioteca
         .por_id(id)
         .ok_or_else(|| Error::usuario(format!("no hay ningún fondo {id}")))?;
+    if let Some((que, nombre)) = preajuste {
+        println!("{}", usar_preajuste(rutas, fondo, que, &nombre)?);
+        return Ok(());
+    }
     let lista = af::leer_proyecto(&fondo.carpeta)?;
     let ruta = af::ruta(rutas, id);
     let mut cambios = af::cargar(&ruta);
@@ -1525,7 +1560,17 @@ fn propiedades(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
         };
         println!("  {:<22} {}: {que}{marca}", p.clave, p.texto);
     }
+    imprimir_preajustes(rutas, id);
     Ok(())
+}
+
+fn imprimir_preajustes(rutas: &Rutas, id: &str) {
+    use nucleo::ajustes_fondo as af;
+    let preajustes = af::leer_preajustes(&af::ruta_preajustes(rutas, id));
+    if !preajustes.is_empty() {
+        let nombres: Vec<&str> = preajustes.keys().map(String::as_str).collect();
+        println!("Preajustes: {}", nombres.join(", "));
+    }
 }
 
 fn motor(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {

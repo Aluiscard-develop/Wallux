@@ -635,6 +635,11 @@ export component Ventana inherits Window {
     callback abrir-ajustes(string);
     callback cambiar-propiedad(string /* clave */, string /* valor */);
     callback propiedad-original(string /* clave; vacía = todas */);
+    // Preajustes del fondo (de waywallen): conjuntos de ajustes con nombre.
+    in property <[string]> lista-preajustes;
+    callback guardar-preajuste(string);
+    callback usar-preajuste(string);
+    callback borrar-preajuste(string);
     callback cerrar-ajustes();
     // Estudio de un fondo: efectos de imagen y colores del tema.
     in property <string> estudio-titulo;
@@ -1643,6 +1648,41 @@ export component Ventana inherits Window {
             }
             if root.lista-propiedades.length > 0: Apoyo {
                 text: @tr("Se aplican al momento si el fondo está puesto. Se guardan en Wallux: los archivos de Wallpaper Engine no se tocan.");
+            }
+            if root.lista-propiedades.length > 0: HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: @tr("Preajustes");
+                    vertical-alignment: center;
+                    color: Palette.foreground;
+                }
+                preajuste := ComboBox {
+                    width: 200px;
+                    model: root.lista-preajustes;
+                    enabled: root.lista-preajustes.length > 0;
+                    accessible-label: @tr("Preajuste");
+                }
+                Button {
+                    text: @tr("Usar");
+                    enabled: root.lista-preajustes.length > 0;
+                    clicked => { root.usar-preajuste(preajuste.current-value); }
+                }
+                Button {
+                    text: @tr("Borrar");
+                    enabled: root.lista-preajustes.length > 0;
+                    clicked => { root.borrar-preajuste(preajuste.current-value); }
+                }
+                nombre-preajuste := LineEdit {
+                    width: 180px;
+                    placeholder-text: @tr("Nombre nuevo");
+                    accessible-label: @tr("Nombre del preajuste");
+                    accepted(t) => { root.guardar-preajuste(t); self.text = ""; }
+                }
+                Button {
+                    text: @tr("Guardar los de ahora");
+                    clicked => { root.guardar-preajuste(nombre-preajuste.text); nombre-preajuste.text = ""; }
+                }
+                Rectangle { horizontal-stretch: 1; }
             }
             if root.lista-propiedades.length > 0: ScrollView {
                 vertical-stretch: 1;

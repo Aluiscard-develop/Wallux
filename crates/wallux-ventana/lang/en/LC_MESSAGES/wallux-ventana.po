@@ -629,3 +629,21 @@ msgstr "Unmute all"
 
 msgid "Cada pantalla"
 msgstr "Each screen"
+
+msgid "Preajustes"
+msgstr "Presets"
+
+msgid "Preajuste"
+msgstr "Preset"
+
+msgid "Usar"
+msgstr "Apply"
+
+msgid "Nombre nuevo"
+msgstr "New name"
+
+msgid "Nombre del preajuste"
+msgstr "Preset name"
+
+msgid "Guardar los de ahora"
+msgstr "Save current"

@@ -104,6 +104,12 @@ impl App {
                 fila(p, actual, cambios.contains_key(&p.clave))
             })
             .collect();
+        let preajustes: Vec<SharedString> =
+            af::leer_preajustes(&af::ruta_preajustes(&self.rutas, id))
+                .into_keys()
+                .map(SharedString::from)
+                .collect();
+        ui.set_lista_preajustes(ModelRc::new(VecModel::from(preajustes)));
         ui.set_ajustes_titulo(titulo.into());
         ui.set_lista_propiedades(ModelRc::new(VecModel::from(filas)));
         ui.set_vista(-3);
@@ -163,7 +169,37 @@ impl App {
     }
 }
 
+/// Guardar, usar o borrar un preajuste del fondo abierto.
+fn preajuste(app: &App, que: u8, nombre: &str) -> Resultado<String> {
+    let Some(id) = &app.ajustes_de else {
+        return Ok(String::new());
+    };
+    match que {
+        0 => af::guardar_preajuste(&app.rutas, id, nombre)
+            .map(|n| crate::idioma::trf("Preajuste «{}» guardado.", &[&n])),
+        1 => af::usar_preajuste(&app.rutas, id, nombre)
+            .map(|()| crate::idioma::trf("Preajuste «{}» puesto.", &[&nombre])),
+        _ => af::borrar_preajuste(&app.rutas, id, nombre)
+            .map(|()| crate::idioma::trf("Preajuste «{}» borrado.", &[&nombre])),
+    }
+}
+
 pub(crate) fn conectar_ajustes(ui: &Ventana) {
+    for que in 0..3u8 {
+        let c = con_ui(ui);
+        let hacer = move |nombre: SharedString| {
+            c(&|ui, app| {
+                let r = preajuste(app, que, &nombre);
+                let r = r.and_then(|m| app.pintar_ajustes(ui).map(|()| m));
+                mostrar(ui, r);
+            });
+        };
+        match que {
+            0 => ui.on_guardar_preajuste(hacer),
+            1 => ui.on_usar_preajuste(hacer),
+            _ => ui.on_borrar_preajuste(hacer),
+        }
+    }
     let c = con_ui(ui);
     ui.on_abrir_ajustes(move |id| {
         c(&|ui, app| {
