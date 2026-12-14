@@ -5229,6 +5229,8 @@ dependencies = [
  "nucleo",
  "serde_json",
  "tempfile",
+ "wayland-client",
+ "wayland-protocols",
 ]
 
 [[package]]

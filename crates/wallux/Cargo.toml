@@ -23,6 +23,10 @@ lexopt = "0.3.2"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 # Optimizar las imágenes al agregarlas (solo `wallux agregar` y la ventana; el rotador no lo usa).
 image = { version = "0.25.10", default-features = false, features = ["bmp", "jpeg", "png", "webp"] }
+# Salvapantallas en Wayland (ext-idle-notify-v1): solo el proceso `wallux salvapantallas vigilar`,
+# que el rotador lanza si está configurado; el rotador no lo usa.
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 
 [lints]
 workspace = true

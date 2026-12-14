@@ -63,6 +63,16 @@ pub trait Shell {
     fn escritorio_virtual(&self) -> Option<u32> {
         None
     }
+
+    /// Milisegundos sin tocar teclado ni ratón (`None` si no se sabe, y en las pruebas).
+    fn inactivo_ms(&self) -> Option<u64> {
+        None
+    }
+
+    /// «Mostrar el escritorio» de KWin: esconde (`true`) o devuelve las ventanas.
+    fn mostrar_escritorio(&self, _si: bool) -> Resultado<()> {
+        Ok(())
+    }
 }
 
 impl<T: Shell + ?Sized> Shell for Box<T> {
@@ -80,6 +90,14 @@ impl<T: Shell + ?Sized> Shell for Box<T> {
 
     fn escritorio_virtual(&self) -> Option<u32> {
         (**self).escritorio_virtual()
+    }
+
+    fn inactivo_ms(&self) -> Option<u64> {
+        (**self).inactivo_ms()
+    }
+
+    fn mostrar_escritorio(&self, si: bool) -> Resultado<()> {
+        (**self).mostrar_escritorio(si)
     }
 }
 
@@ -129,6 +147,42 @@ impl Shell for PlasmaDbus {
 
     fn escritorio_virtual(&self) -> Option<u32> {
         escritorio_kwin().ok().flatten()
+    }
+
+    /// `GetSessionIdleTime` de `org.freedesktop.ScreenSaver`: en KDE, en milisegundos.
+    fn inactivo_ms(&self) -> Option<u64> {
+        zbus::block_on(async {
+            let conexion = zbus::Connection::session().await?;
+            let r = conexion
+                .call_method(
+                    Some("org.freedesktop.ScreenSaver"),
+                    "/ScreenSaver",
+                    Some("org.freedesktop.ScreenSaver"),
+                    "GetSessionIdleTime",
+                    &(),
+                )
+                .await?;
+            r.body().deserialize::<u32>()
+        })
+        .ok()
+        .map(u64::from)
+    }
+
+    fn mostrar_escritorio(&self, si: bool) -> Resultado<()> {
+        zbus::block_on(async {
+            let conexion = zbus::Connection::session().await?;
+            conexion
+                .call_method(
+                    Some("org.kde.KWin"),
+                    "/KWin",
+                    Some("org.kde.KWin"),
+                    "showDesktop",
+                    &(si,),
+                )
+                .await
+                .map(drop)
+        })
+        .map_err(|e| error_dbus("KWin", &e))
     }
 
     fn evaluar(&self, script: &str) -> Resultado<String> {
@@ -462,6 +516,14 @@ pub fn modo_global_activo(global_json: &Path) -> bool {
 impl<S: Shell> Plasma<S> {
     pub fn escritorio_virtual(&self) -> Option<u32> {
         self.shell.escritorio_virtual()
+    }
+
+    pub fn inactivo_ms(&self) -> Option<u64> {
+        self.shell.inactivo_ms()
+    }
+
+    pub fn mostrar_escritorio(&self, si: bool) -> Resultado<()> {
+        self.shell.mostrar_escritorio(si)
     }
 }
 

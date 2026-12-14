@@ -101,6 +101,11 @@ impl Rutas {
         self.config.join("agregar.toml")
     }
 
+    /// Salvapantallas (`nucleo::salvapantallas`).
+    pub fn salvapantallas(&self) -> PathBuf {
+        self.config.join("salvapantallas.toml")
+    }
+
     pub fn comandos(&self) -> PathBuf {
         self.config.join("comandos.toml")
     }

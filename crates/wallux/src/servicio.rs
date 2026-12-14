@@ -58,6 +58,21 @@ pub struct Servicio<S: Shell> {
     /// Comandos al poner un fondo (`comandos.toml`) y los que siguen en marcha, para recogerlos.
     comandos: Vec<String>,
     hijos: Vec<std::process::Child>,
+    /// Salvapantallas (`salvapantallas.toml`).
+    salvapantallas: nucleo::salvapantallas::Salvapantallas,
+    /// Proceso `wallux salvapantallas vigilar` en marcha, con sus minutos.
+    salva_hijo: Option<(u32, std::process::Child)>,
+    /// Segundo (monótono) desde el que se puede volver a lanzar.
+    salva_reintento: u64,
+}
+
+impl<S: Shell> Drop for Servicio<S> {
+    fn drop(&mut self) {
+        if let Some((_, hijo)) = &mut self.salva_hijo {
+            let _ = hijo.kill();
+            let _ = hijo.wait();
+        }
+    }
 }
 
 impl<S: Shell> Servicio<S> {
@@ -82,6 +97,9 @@ impl<S: Shell> Servicio<S> {
             en_regla: Vec::new(),
             comandos: Vec::new(),
             hijos: Vec::new(),
+            salvapantallas: nucleo::salvapantallas::Salvapantallas::default(),
+            salva_hijo: None,
+            salva_reintento: 0,
         };
         servicio.recargar();
         servicio
@@ -289,6 +307,48 @@ impl<S: Shell> Servicio<S> {
                 nucleo::comandos::Comandos::default()
             })
             .al_poner;
+        self.salvapantallas =
+            nucleo::salvapantallas::Salvapantallas::leer(&self.rutas.salvapantallas())
+                .unwrap_or_else(|e| {
+                    self.avisos.push(e.to_string());
+                    nucleo::salvapantallas::Salvapantallas::default()
+                });
+    }
+
+    /// Deja en marcha (o para) el proceso del salvapantallas según `salvapantallas.toml`: uno
+    /// solo, con los minutos de ahora. Si terminó por su cuenta, se relanza como mucho una vez por
+    /// minuto.
+    pub fn salvapantallas(&mut self, ahora: u64) {
+        let quiere = self.salvapantallas.minutos;
+        if let Some((minutos, hijo)) = &mut self.salva_hijo {
+            let vivo = matches!(hijo.try_wait(), Ok(None));
+            if vivo && *minutos == quiere {
+                return;
+            }
+            if vivo {
+                let _ = hijo.kill();
+            }
+            let _ = hijo.wait();
+            self.salva_hijo = None;
+        }
+        if quiere == 0 || ahora < self.salva_reintento {
+            return;
+        }
+        self.salva_reintento = ahora + 60;
+        let Ok(yo) = std::env::current_exe() else {
+            return;
+        };
+        match std::process::Command::new(yo)
+            .args(["salvapantallas", "vigilar", &quiere.to_string()])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+        {
+            Ok(hijo) => self.salva_hijo = Some((quiere, hijo)),
+            Err(e) => self
+                .avisos
+                .push(format!("no se pudo lanzar el salvapantallas: {e}")),
+        }
     }
 
     /// Lanza los comandos de `comandos.toml` para el fondo recién puesto, sin esperarlos. Los

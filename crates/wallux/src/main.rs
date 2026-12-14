@@ -78,6 +78,10 @@ Comandos al poner un fondo (por ejemplo, sacar sus colores):
   wallux comandos quitar <n>
   wallux rgb [si|no]                       luces RGB (OpenRGB) con el color de cada fondo
 
+Salvapantallas (lo lleva el rotador):
+  wallux salvapantallas [MIN|no]           tras MIN minutos sin tocar nada esconde las ventanas
+                                             y deja ver el fondo animado; al volver, regresan
+
 Pantallas fijadas:
   wallux fijar <pantalla>                  lo que va a todas las pantallas no la cambia
   wallux soltar <pantalla>                 la vuelve a incluir
@@ -325,6 +329,7 @@ fn ejecutar() -> Resultado<()> {
         "reglas" => wallux::reglas_cli::ejecutar(&rutas, &mut args, || pantallas_de(&rutas)),
         "comandos" => comandos(&rutas, &mut args),
         "rgb" => rgb(&rutas, &mut args),
+        "salvapantallas" => salvapantallas(&rutas, &mut args),
         "rotador" => sin_argumentos(&mut args, || {
             let escucha = rotador::abrir_socket(&rutas.socket())?;
             eprintln!("wallux rotador escuchando en {}", rutas.socket().display());
@@ -1020,6 +1025,64 @@ fn captura(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
         tam[1],
         hecha.display()
     );
+    Ok(())
+}
+
+/// `wallux salvapantallas [MIN|no]` (y `vigilar MIN`, el proceso que lanza el rotador).
+fn salvapantallas(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
+    use nucleo::salvapantallas::Salvapantallas;
+    let mut valores: Vec<String> = Vec::new();
+    while let Some(arg) = args.next().map_err(error_args)? {
+        match arg {
+            Value(v) => valores.push(v.string().map_err(error_args)?),
+            otro => return Err(error_args(otro.unexpected())),
+        }
+    }
+    let ruta = rutas.salvapantallas();
+    let mut ajustes = Salvapantallas::leer(&ruta)?;
+    match valores.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        [] => {
+            if ajustes.activo() {
+                println!(
+                    "Salvapantallas: a los {} min sin tocar nada.",
+                    ajustes.minutos
+                );
+            } else {
+                println!("Salvapantallas: apagado (enciéndelo con «wallux salvapantallas 5»).");
+            }
+            return Ok(());
+        }
+        ["vigilar", minutos] => {
+            return wallux::inactividad::vigilar(&PlasmaDbus, numero(minutos)?);
+        }
+        ["no" | "off" | "0"] => ajustes.minutos = 0,
+        [minutos] => {
+            let m = numero(minutos)?;
+            if !(1..=240).contains(&m) {
+                return Err(Error::usuario("los minutos van de 1 a 240"));
+            }
+            ajustes.minutos = m;
+        }
+        _ => return Err(Error::usuario("uso: wallux salvapantallas [MIN|no]")),
+    }
+    ajustes.guardar(&ruta)?;
+    let rotador = cliente::pedir(&rutas.socket(), Peticion::Recargar)
+        .ok()
+        .flatten()
+        .is_some();
+    if ajustes.activo() {
+        println!(
+            "Listo: a los {} min sin tocar nada se verá el fondo.{}",
+            ajustes.minutos,
+            if rotador {
+                ""
+            } else {
+                "\nOjo: el rotador no está en marcha (systemctl --user enable --now wallux)."
+            }
+        );
+    } else {
+        println!("Salvapantallas apagado.");
+    }
     Ok(())
 }
 

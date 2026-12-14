@@ -156,6 +156,9 @@ pub fn ejecutar<S: Shell>(mut servicio: Servicio<S>, escucha: UnixListener) -> R
             Ok((mensaje, responder)) => {
                 let recarga = matches!(mensaje.peticion, Peticion::Recargar);
                 let resultado = servicio.atender(mensaje.peticion, segundos_monotonos());
+                if recarga {
+                    servicio.salvapantallas(segundos_monotonos());
+                }
                 let _ = responder.send(Respuesta::desde(mensaje.id, resultado));
                 reglas(&mut servicio, &mut minuto_reglas, recarga);
                 for aviso in servicio.tomar_avisos() {
@@ -168,6 +171,10 @@ pub fn ejecutar<S: Shell>(mut servicio: Servicio<S>, escucha: UnixListener) -> R
                     eprintln!("no se pudo cambiar el fondo (se reintenta en 1 min): {e}");
                 }
                 reglas(&mut servicio, &mut minuto_reglas, false);
+                servicio.salvapantallas(segundos_monotonos());
+                for aviso in servicio.tomar_avisos() {
+                    eprintln!("aviso: {aviso}");
+                }
                 servicio.recoger_comandos();
                 let ahora_mod = modificado(&appletsrc);
                 if ahora_mod != visto {
