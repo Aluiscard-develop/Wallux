@@ -150,7 +150,13 @@ fn curl(args: &[&str]) -> Resultado<String> {
 /// Los números de los fondos de una página del Workshop, en orden y sin repetir.
 pub fn ids_de_pagina(html: &str) -> Vec<String> {
     let mut ids: Vec<String> = Vec::new();
-    for marca in ["id=\"sharedfile_", "data-publishedfileid=\""] {
+    // Steam cambió la página: hoy cada fondo es solo un enlace `filedetails/?id=`; las otras dos
+    // marcas son de la página de antes y de la de un autor.
+    for marca in [
+        "id=\"sharedfile_",
+        "data-publishedfileid=\"",
+        "/sharedfiles/filedetails/?id=",
+    ] {
         let mut resto = html;
         while let Some(i) = resto.find(marca) {
             resto = &resto[i + marca.len()..];
@@ -415,6 +421,11 @@ mod pruebas {
             <span data-publishedfileid="333"></span><div id="sharedfile_111"></div>
             <div id="sharedfile_"></div>"#;
         assert_eq!(ids_de_pagina(html), ["111", "222", "333"]);
+        // La página de hoy: solo enlaces (repetidos en la imagen y en el título).
+        let html = r#"<a href="https://steamcommunity.com/sharedfiles/filedetails/?id=1084171187&searchtext=lluvia">
+            <img></a><a href="https://steamcommunity.com/sharedfiles/filedetails/?id=1084171187">t</a>
+            <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=1556287335">"#;
+        assert_eq!(ids_de_pagina(html), ["1084171187", "1556287335"]);
     }
 
     #[test]
