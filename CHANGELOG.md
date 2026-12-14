@@ -12,6 +12,9 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
   Sin QtMultimedia, o si el vídeo falla, queda la imagen. Los vídeos se enlazan en vez de copiarse
   cuando se puede. `wallux inicio` avisa si el tema instalado es el de antes (solo imágenes):
   hay que volver a ejecutar `wallux inicio --instalar`.
+- Seguridad: en `comandos.toml`, los marcadores (`%nombre%`, `%carpeta%`…) ya no pueden ejecutar
+  nada aunque la plantilla los ponga entre comillas (`"%nombre%"`): el título de un fondo del
+  Workshop con `$(…)` se quedaba como orden.
 - El selector gasta mucha menos CPU en Rebanadas (ya no anima el fondo que tapa el abanico) y no
   relanza la vista previa si el fondo elegido no cambió. `wallux reglas crear --pantalla N` avisa
   si esa pantalla no existe.
@@ -102,6 +105,8 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
   QtMultimedia, or if the video fails, the image stays. Videos are hard-linked instead of copied
   when possible. `wallux inicio` warns if the installed theme is the old one (images only): run
   `wallux inicio --instalar` again.
+- Security: in `comandos.toml`, placeholders (`%nombre%`, `%carpeta%`…) can no longer run anything
+  even when the template quotes them (`"%nombre%"`): a Workshop title with `$(…)` used to run.
 - The selector uses much less CPU in Slices (it no longer animates the background hidden by the
   fan) and does not restart the preview if the chosen wallpaper did not change. `wallux reglas
   crear --pantalla N` warns if that screen does not exist.

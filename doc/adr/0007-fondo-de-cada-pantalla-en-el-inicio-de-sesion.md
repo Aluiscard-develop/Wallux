@@ -50,3 +50,8 @@ sesión: el último que tuvo esa pantalla. ADR 0005 pone uno solo para todas.
 - Si una actualización de `plasma-desktop` cambia Breeze, el tema «wallux» se queda con la copia
   vieja hasta volver a ejecutar `wallux inicio --instalar`.
 - Sin comprobar en la PC: el greeter con `kscreenlocker_greet --testing` y SDDM real.
+- Seguridad: `pantallas.js` es del usuario y el greeter lo carga como JavaScript, así que ese
+  usuario puede cambiar lo que dibuja el inicio de sesión (corre como `sddm`, no como root, y el
+  JavaScript de QML no lanza procesos). En una PC de una sola persona no cambia nada; en una
+  compartida, cualquiera con ese usuario podría disfrazar el inicio de los demás: allí mejor no
+  instalarlo. Wallux solo escribe JSON serializado (`texto_lista`).
