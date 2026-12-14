@@ -82,6 +82,11 @@ Comandos al poner un fondo (por ejemplo, sacar sus colores):
   wallux comandos quitar <n>
   wallux rgb [si|no]                       luces RGB (OpenRGB) con el color de cada fondo
 
+Estado:
+  wallux salud [--json] [--sin-red]        servicios, memoria, ritmo de cuadros, registros y
+                                             si hay versión nueva
+  wallux salud --reiniciar-render          vuelve a arrancar el renderizador
+
 Salvapantallas (lo lleva el rotador):
   wallux salvapantallas [MIN|no]           tras MIN minutos sin tocar nada esconde las ventanas
                                              y deja ver el fondo animado; al volver, regresan
@@ -241,6 +246,26 @@ fn pantalla(valor: std::ffi::OsString) -> Resultado<i32> {
         .map_err(|_| Error::usuario("--pantalla espera un número (0, 1…)"))
 }
 
+/// `wallux restaurar`: colores, bloqueo y fondo como estaban antes de Wallux.
+fn restaurar(rutas: &Rutas) -> Resultado<()> {
+    // Los colores van aparte del fondo: se devuelven aunque no haya respaldo del fondo.
+    if let Some(esquema) = quitar_tema(rutas)? {
+        println!("Esquema de color restaurado: {esquema}.");
+    }
+    if kde::bloqueo::quitar(&kde::bloqueo::BloqueoKde, &rutas.respaldo_bloqueo())? {
+        println!("Pantalla de bloqueo restaurada.");
+    }
+    pedir_o_local(rutas, Peticion::Restaurar)?;
+    println!("Fondo y ajustes de antes restaurados.");
+    if nucleo::inicio::activo(Path::new(nucleo::inicio::CARPETA)) {
+        println!(
+            "El inicio de sesión sigue con el tema de Wallux; «wallux inicio --quitar» \
+             lo devuelve (pide contraseña)."
+        );
+    }
+    Ok(())
+}
+
 fn ejecutar() -> Resultado<()> {
     let rutas = Rutas::desde_entorno();
     let mut args = lexopt::Parser::from_env();
@@ -264,24 +289,7 @@ fn ejecutar() -> Resultado<()> {
         "fondos" => fondos(&rutas, &mut args),
         "playlists" => playlists(&rutas, &mut args),
         "poner" => poner(&rutas, &mut args),
-        "restaurar" => sin_argumentos(&mut args, || {
-            // Los colores van aparte del fondo: se devuelven aunque no haya respaldo del fondo.
-            if let Some(esquema) = quitar_tema(&rutas)? {
-                println!("Esquema de color restaurado: {esquema}.");
-            }
-            if kde::bloqueo::quitar(&kde::bloqueo::BloqueoKde, &rutas.respaldo_bloqueo())? {
-                println!("Pantalla de bloqueo restaurada.");
-            }
-            pedir_o_local(&rutas, Peticion::Restaurar)?;
-            println!("Fondo y ajustes de antes restaurados.");
-            if nucleo::inicio::activo(Path::new(nucleo::inicio::CARPETA)) {
-                println!(
-                    "El inicio de sesión sigue con el tema de Wallux; «wallux inicio --quitar» \
-                     lo devuelve (pide contraseña)."
-                );
-            }
-            Ok(())
-        }),
+        "restaurar" => sin_argumentos(&mut args, || restaurar(&rutas)),
         "tema" => tema(&rutas, &mut args),
         "bloqueo" => bloqueo(&rutas, &mut args),
         "inicio" => inicio(&rutas, &mut args),
@@ -334,6 +342,7 @@ fn ejecutar() -> Resultado<()> {
         "comandos" => comandos(&rutas, &mut args),
         "rgb" => rgb(&rutas, &mut args),
         "salvapantallas" => salvapantallas(&rutas, &mut args),
+        "salud" => salud(&mut args),
         "rotador" => sin_argumentos(&mut args, || {
             let escucha = rotador::abrir_socket(&rutas.socket())?;
             eprintln!("wallux rotador escuchando en {}", rutas.socket().display());
@@ -1041,6 +1050,34 @@ fn captura(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
         tam[1],
         hecha.display()
     );
+    Ok(())
+}
+
+/// `wallux salud [--json] [--sin-red] [--reiniciar-render]`.
+fn salud(args: &mut lexopt::Parser) -> Resultado<()> {
+    let (mut json, mut red, mut reiniciar) = (false, true, false);
+    while let Some(arg) = args.next().map_err(error_args)? {
+        match arg {
+            Long("json") => json = true,
+            Long("sin-red") => red = false,
+            Long("reiniciar-render") => reiniciar = true,
+            otro => return Err(error_args(otro.unexpected())),
+        }
+    }
+    if reiniciar {
+        wallux::salud::reiniciar_render()?;
+        println!("wallux-render reiniciado.");
+        return Ok(());
+    }
+    let s = wallux::salud::revisar(red);
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&s).map_err(|e| Error::sistema(e.to_string()))?
+        );
+    } else {
+        print!("{}", wallux::salud::en_texto(&s));
+    }
     Ok(())
 }
 

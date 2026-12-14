@@ -8,6 +8,7 @@ pub mod json;
 pub mod optimizar;
 pub mod reglas_cli;
 pub mod rotador;
+pub mod salud;
 pub mod sensores;
 pub mod servicio;
 

@@ -96,6 +96,7 @@ pub fn trf(es: &'static str, argumentos: &[&dyn Display]) -> String {
 
 /// Los textos que pone Rust, en español y en inglés. Los `{}` van en el mismo orden.
 const INGLES_DE: &[(&str, &str)] = &[
+    ("Renderizador reiniciado.", "Renderer restarted."),
     // Preajustes de un fondo.
     ("Preajuste «{}» guardado.", "Preset «{}» saved."),
     ("Preajuste «{}» puesto.", "Preset «{}» applied."),

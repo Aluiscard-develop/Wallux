@@ -1112,6 +1112,33 @@ fn conectar_perfiles(ui: &Ventana) {
     });
 }
 
+/// Grupo «Estado» de Ajustes (`wallux salud`): mira en otro hilo, porque llama a systemctl,
+/// journalctl y a la red (hasta 4 s).
+fn conectar_salud(ui: &Ventana) {
+    let debil = ui.as_weak();
+    ui.on_comprobar_salud(move || {
+        let Some(ui) = debil.upgrade() else { return };
+        ui.set_salud_mirando(true);
+        let debil = ui.as_weak();
+        std::thread::spawn(move || {
+            let texto = wallux::salud::en_texto(&wallux::salud::revisar(true));
+            let _ = debil.upgrade_in_event_loop(move |ui| {
+                ui.set_salud(texto.into());
+                ui.set_salud_mirando(false);
+            });
+        });
+    });
+    let debil = ui.as_weak();
+    ui.on_reiniciar_render(move || {
+        let debil = debil.clone();
+        std::thread::spawn(move || {
+            let r = wallux::salud::reiniciar_render()
+                .map(|()| tr("Renderizador reiniciado.").to_owned());
+            let _ = debil.upgrade_in_event_loop(move |ui| mostrar(&ui, r));
+        });
+    });
+}
+
 /// Ajustes del selector y de la biblioteca: disposición, imágenes nuevas y vista al pasar.
 fn conectar_ajustes_selector(ui: &Ventana) {
     let debil = ui.as_weak();
@@ -1185,6 +1212,7 @@ fn conectar(ui: &Ventana) {
     conectar_fijar(ui);
     conectar_estudio(ui);
     ajustes::conectar_ajustes(ui);
+    conectar_salud(ui);
 }
 
 /// «Agregar fondo…» copia lo elegido a la carpeta de Wallux; «Workshop» abre Steam para

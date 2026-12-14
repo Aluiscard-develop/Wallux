@@ -200,7 +200,7 @@ impl Silencios {
     }
 }
 
-struct Servicio(Arc<Raton>, Arc<Silencios>);
+struct Servicio(Arc<Raton>, Arc<Silencios>, Arc<crate::ritmo::Ritmos>);
 
 /// `"x y"` en dos números.
 fn par(texto: &str) -> Option<(f32, f32)> {
@@ -298,14 +298,23 @@ impl Servicio {
         #[allow(clippy::cast_possible_truncation)] // se limita a 0–4
         self.1.poner_velocidad(nodo, v as f32);
     }
+
+    /// Cada cuánto sale un cuadro por pantalla (`crate::ritmo`), en JSON.
+    fn ritmo(&self) -> String {
+        self.2.informe()
+    }
 }
 
 /// Publica el servicio en el bus de sesión. Mientras viva la conexión, atiende llamadas.
-pub fn publicar(raton: Arc<Raton>, silencios: Arc<Silencios>) -> zbus::Result<zbus::Connection> {
+pub fn publicar(
+    raton: Arc<Raton>,
+    silencios: Arc<Silencios>,
+    ritmos: Arc<crate::ritmo::Ritmos>,
+) -> zbus::Result<zbus::Connection> {
     zbus::block_on(async {
         zbus::connection::Builder::session()
             .name(SERVICIO)
-            .serve_at("/", Servicio(raton, silencios))
+            .serve_at("/", Servicio(raton, silencios, ritmos))
             .build()
             .await
     })

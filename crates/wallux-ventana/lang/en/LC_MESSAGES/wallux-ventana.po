@@ -647,3 +647,18 @@ msgstr "Preset name"
 
 msgid "Guardar los de ahora"
 msgstr "Save current"
+
+msgid "Estado"
+msgstr "Status"
+
+msgid "Mirando…"
+msgstr "Checking…"
+
+msgid "Comprobar"
+msgstr "Check"
+
+msgid "Reiniciar renderizador"
+msgstr "Restart renderer"
+
+msgid "Servicios, memoria, cada cuánto sale un cuadro de las escenas (p95 alto = tirones), los últimos registros y si hay versión nueva. También: wallux salud."
+msgstr "Services, memory, how often a scene frame comes out (high p95 = stutter), the latest logs and whether there is a new version. Also: wallux salud."

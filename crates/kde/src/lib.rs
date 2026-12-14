@@ -127,6 +127,25 @@ fn escritorio_kwin() -> zbus::Result<Option<u32>> {
     })
 }
 
+/// Ritmo de cuadros de `wallux-render` (`Ritmo` por D-Bus): JSON por escritorio, o error si no
+/// está en marcha.
+pub fn ritmo_render() -> Resultado<String> {
+    zbus::block_on(async {
+        let conexion = zbus::Connection::session().await?;
+        let r = conexion
+            .call_method(
+                Some("com.github.aluiscard.WalluxRender"),
+                "/",
+                Some("com.github.aluiscard.WalluxRender"),
+                "Ritmo",
+                &(),
+            )
+            .await?;
+        r.body().deserialize::<String>()
+    })
+    .map_err(|e| Error::sistema(format!("wallux-render no responde: {e}")))
+}
+
 /// La posición, desde 1, del escritorio `id` en la lista de KWin.
 fn posicion_del_escritorio(id: &str, lista: &[(u32, String, String)]) -> Option<u32> {
     lista

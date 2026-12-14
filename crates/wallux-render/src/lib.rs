@@ -14,6 +14,7 @@ pub mod mundo;
 pub mod oyentes;
 pub mod particulas;
 pub mod raton;
+pub mod ritmo;
 pub mod salida;
 pub mod servidor;
 pub mod sistema;

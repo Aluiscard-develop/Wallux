@@ -370,7 +370,9 @@ pub fn servir<S: Shell + 'static>(
     let raton_hilo = Arc::clone(&raton);
     // El script de KWin «wallux-raton» manda aquí el cursor; sin él no hay parallax con el ratón.
     let silencios = Arc::new(crate::raton::Silencios::default());
-    let _bus = match crate::raton::publicar(raton, Arc::clone(&silencios)) {
+    let ritmos = Arc::new(crate::ritmo::Ritmos::default());
+    let ritmos_hilo = Arc::clone(&ritmos);
+    let _bus = match crate::raton::publicar(raton, Arc::clone(&silencios), ritmos) {
         Ok(c) => Some(c),
         Err(e) => {
             eprintln!("wallux-render: sin ratón para el parallax (D-Bus: {e})");
@@ -382,7 +384,10 @@ pub fn servir<S: Shell + 'static>(
         .spawn(move || {
             crate::hilo::ejecutar(
                 &ordenes,
-                &|c| cuadros_tx.send(c).is_ok(),
+                &|c| {
+                    ritmos_hilo.apuntar(c.id, std::time::Instant::now());
+                    cuadros_tx.send(c).is_ok()
+                },
                 &assets,
                 &audio_hilo,
                 &raton_hilo,

@@ -5227,6 +5227,7 @@ dependencies = [
  "kde",
  "lexopt",
  "nucleo",
+ "serde",
  "serde_json",
  "tempfile",
  "wayland-client",

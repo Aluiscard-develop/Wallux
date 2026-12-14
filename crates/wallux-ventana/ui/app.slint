@@ -567,7 +567,11 @@ export component Ventana inherits Window {
     in property <bool> sel-barra-abajo;
     in property <bool> sel-ayuda: true;
     // Buscador de Ajustes: qué grupos se ven (en el orden en que aparecen).
-    in property <[bool]> grupos-ajustes: [true, true, true, true, true, true, true, true];
+    in property <[bool]> grupos-ajustes: [true, true, true, true, true, true, true, true, true];
+    in property <string> salud;
+    in property <bool> salud-mirando;
+    callback comprobar-salud();
+    callback reiniciar-render();
     in property <bool> sin-ajustes;
     callback buscar-ajuste(string);
     in property <[ItemTecla]> teclas-selector;
@@ -1418,6 +1422,33 @@ export component Ventana inherits Window {
                         }
                         Apoyo {
                             text: @tr("Para un fondo concreto: clic derecho en su tarjeta → «Poner en la pantalla de bloqueo». Los vídeos se ven tal cual; escenas y web, con su vista previa.");
+                        }
+                    }
+
+                    if root.grupos-ajustes[8]: VerticalLayout {
+                        spacing: 8px;
+                        TituloGrupo { text: @tr("Estado"); }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Button {
+                                text: root.salud-mirando ? @tr("Mirando…") : @tr("Comprobar");
+                                enabled: !root.salud-mirando;
+                                clicked => { root.comprobar-salud(); }
+                            }
+                            Button {
+                                text: @tr("Reiniciar renderizador");
+                                clicked => { root.reiniciar-render(); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+                        if root.salud != "": Text {
+                            text: root.salud;
+                            font-family: "monospace";
+                            wrap: word-wrap;
+                            color: Palette.foreground;
+                        }
+                        Apoyo {
+                            text: @tr("Servicios, memoria, cada cuánto sale un cuadro de las escenas (p95 alto = tirones), los últimos registros y si hay versión nueva. También: wallux salud.");
                         }
                     }
                 }
