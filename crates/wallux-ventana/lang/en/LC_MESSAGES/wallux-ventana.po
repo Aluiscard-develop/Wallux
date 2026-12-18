@@ -731,3 +731,9 @@ msgstr "Page {}"
 
 msgid "Siguiente →"
 msgstr "Next →"
+
+msgid "Faltan {}…"
+msgstr "{} missing…"
+
+msgid "Buscar en el Workshop los que faltan"
+msgstr "Find the missing ones in the Workshop"

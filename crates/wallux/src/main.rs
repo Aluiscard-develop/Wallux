@@ -98,6 +98,8 @@ Workshop de Steam (sin cuenta; suscribirse lo hace Steam):
          [--orden tendencia|recientes|valorados|suscritos] [--pagina N] [--todo-publico] [--json]
   wallux workshop ver <id>… [--json]       título, tipo, tamaño, suscripciones, si ya lo tienes
   wallux workshop suscribir <id>           abre su página en Steam para suscribirte
+  wallux workshop faltan [playlist]        los fondos de las playlists que no tienes instalados,
+                                             con su nombre (y los que ya no están en Steam)
 
 Salvapantallas (lo lleva el rotador):
   wallux salvapantallas [MIN|no]           tras MIN minutos sin tocar nada esconde las ventanas
@@ -1179,6 +1181,7 @@ fn workshop(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
             workshop::buscar(rutas, &b)?
         }
         "ver" if !libres.is_empty() => workshop::detalles(rutas, &libres)?,
+        "faltan" => return workshop_faltan(rutas, libres.first().map(String::as_str), json),
         "suscribir" if libres.len() == 1 => {
             workshop::abrir_en_steam(&libres[0])?;
             println!(
@@ -1189,20 +1192,24 @@ fn workshop(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
         }
         _ => {
             return Err(Error::usuario(
-                "uso: wallux workshop buscar [TEXTO] | ver <id>… | suscribir <id>",
+                "uso: wallux workshop buscar [TEXTO] | ver <id>… | suscribir <id> | faltan [playlist]",
             ));
         }
     };
+    imprimir_articulos(&articulos, json)
+}
+
+/// La lista de `wallux workshop buscar|ver`.
+fn imprimir_articulos(articulos: &[wallux::workshop::Articulo], json: bool) -> Resultado<()> {
+    use wallux::workshop;
     if json {
-        imprimir_json(
-            &serde_json::to_value(&articulos).map_err(|e| Error::sistema(e.to_string()))?,
-        );
+        imprimir_json(&serde_json::to_value(articulos).map_err(|e| Error::sistema(e.to_string()))?);
         return Ok(());
     }
     if articulos.is_empty() {
         println!("No se encontró nada.");
     }
-    for a in &articulos {
+    for a in articulos {
         let marca = if a.instalado { " · ya lo tienes" } else { "" };
         println!(
             "{}  {} ({}, {}, {} suscripciones){marca}",
@@ -1212,6 +1219,66 @@ fn workshop(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
             workshop::tamano(a.bytes),
             workshop::miles(a.suscripciones)
         );
+    }
+    Ok(())
+}
+
+/// `wallux workshop faltan [playlist]`: lo que falta de cada playlist, con su nombre del Workshop.
+fn workshop_faltan(rutas: &Rutas, nombre: Option<&str>, json: bool) -> Resultado<()> {
+    let s = servicio(rutas);
+    let mut salida = Vec::new();
+    for p in s.playlists() {
+        if nombre.is_some_and(|n| n != p.nombre) {
+            continue;
+        }
+        let faltan: Vec<String> = s
+            .biblioteca()
+            .resolver(&p.ids)
+            .1
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        if faltan.is_empty() {
+            continue;
+        }
+        let numeros: Vec<String> = faltan
+            .iter()
+            .filter(|i| wallux::workshop::es_id(i))
+            .cloned()
+            .collect();
+        let articulos = wallux::workshop::detalles(rutas, &numeros)?;
+        let perdidos: Vec<String> = faltan
+            .into_iter()
+            .filter(|i| !articulos.iter().any(|a| a.id == *i))
+            .collect();
+        salida.push((p.nombre.clone(), articulos, perdidos));
+    }
+    if json {
+        let v: Vec<serde_json::Value> = salida
+            .iter()
+            .map(|(n, a, p)| serde_json::json!({"playlist": n, "en_steam": a, "perdidos": p}))
+            .collect();
+        imprimir_json(&serde_json::Value::Array(v));
+        return Ok(());
+    }
+    if salida.is_empty() {
+        println!("No falta ningún fondo de tus playlists.");
+    }
+    for (n, articulos, perdidos) in &salida {
+        println!("{n}:");
+        for a in articulos {
+            println!(
+                "  {}  {} ({}, {})  → wallux workshop suscribir {}",
+                a.id,
+                a.titulo,
+                if a.tipo.is_empty() { "?" } else { &a.tipo },
+                wallux::workshop::tamano(a.bytes),
+                a.id
+            );
+        }
+        for id in perdidos {
+            println!("  {id}  ya no está en el Workshop (borrado o privado)");
+        }
     }
     Ok(())
 }

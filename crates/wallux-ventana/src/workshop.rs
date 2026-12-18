@@ -43,23 +43,66 @@ fn item(a: &Articulo) -> ItemWorkshop {
 
 /// Busca en otro hilo; luego descarga las vistas previas una a una.
 pub fn buscar(ui: &Ventana, rutas: nucleo::rutas::Rutas, b: Busqueda) {
+    cargar(ui, rutas, move |r| {
+        let a = workshop::buscar(r, &b)?;
+        let aviso = if a.is_empty() {
+            tr("No se encontró nada.").to_owned()
+        } else {
+            trf(
+                "{} fondos. «Suscribirse» abre su página en Steam; al descargarse sale solo \
+                 en la Biblioteca.",
+                &[&a.len()],
+            )
+        };
+        Ok((a, aviso))
+    });
+}
+
+/// Los fondos de una playlist que no están instalados, con sus datos del Workshop. Los que Steam
+/// ya no da (borrados o privados) se nombran en el aviso.
+pub fn faltan(ui: &Ventana, rutas: nucleo::rutas::Rutas, ids: Vec<String>) {
+    cargar(ui, rutas, move |r| {
+        let numeros: Vec<String> = ids.iter().filter(|i| workshop::es_id(i)).cloned().collect();
+        let a = workshop::detalles(r, &numeros)?;
+        let perdidos: Vec<&String> = ids
+            .iter()
+            .filter(|i| !a.iter().any(|x| x.id == **i))
+            .collect();
+        let mut aviso = trf(
+            "{} fondos de la playlist no están instalados. «Suscribirse» los descarga con Steam.",
+            &[&a.len()],
+        );
+        if !perdidos.is_empty() {
+            let lista: Vec<&str> = perdidos.iter().map(|s| s.as_str()).collect();
+            aviso.push(' ');
+            aviso.push_str(&trf(
+                "Ya no están en el Workshop (borrados o privados): {}.",
+                &[&lista.join(", ")],
+            ));
+        }
+        Ok((a, aviso))
+    });
+}
+
+type Trabajo =
+    dyn FnOnce(&nucleo::rutas::Rutas) -> nucleo::Resultado<(Vec<Articulo>, String)> + Send;
+
+fn cargar(
+    ui: &Ventana,
+    rutas: nucleo::rutas::Rutas,
+    trabajo: impl FnOnce(&nucleo::rutas::Rutas) -> nucleo::Resultado<(Vec<Articulo>, String)>
+    + Send
+    + 'static,
+) {
+    let trabajo: Box<Trabajo> = Box::new(trabajo);
     ui.set_ws_buscando(true);
     ui.set_ws_aviso(tr("Buscando en el Workshop…").into());
     let debil = ui.as_weak();
     let _ = std::thread::Builder::new()
         .name("workshop".into())
         .spawn(move || {
-            let r = workshop::buscar(&rutas, &b);
-            let articulos = r.as_ref().map_or_else(|_| Vec::new(), Clone::clone);
-            let aviso = match &r {
-                Ok(a) if a.is_empty() => tr("No se encontró nada.").to_owned(),
-                Ok(a) => trf(
-                    "{} fondos. «Suscribirse» abre su página en Steam; al descargarse sale solo \
-                     en la Biblioteca.",
-                    &[&a.len()],
-                ),
-                Err(e) => e.to_string(),
-            };
+            let (articulos, aviso) =
+                trabajo(&rutas).unwrap_or_else(|e| (Vec::new(), e.to_string()));
             // `Image` no se puede mandar entre hilos: las filas se arman ya en la ventana.
             let para_filas = articulos.clone();
             let enviado = debil.upgrade_in_event_loop(move |ui| {

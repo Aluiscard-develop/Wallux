@@ -356,6 +356,7 @@ impl App {
             pasar::parar(ui);
         }
         ui.set_vista(numero);
+        ui.set_vista_faltan(vista.map_or(0, |p| contar(self.biblioteca.resolver(&p.ids).1.len())));
         if let Some(p) = vista {
             ui.set_vista_titulo(p.nombre.as_str().into());
             let origen = match (p.origen, p.ajustada) {
@@ -681,6 +682,11 @@ fn iniciar_rotador() -> Resultado<String> {
 
 /// Envoltorio para los callbacks: da la ventana y el estado de la app, si siguen vivos.
 type Accion<'a> = &'a dyn Fn(&Ventana, &mut App);
+
+/// Un número de elementos para la interfaz.
+fn contar(n: usize) -> i32 {
+    i32::try_from(n).unwrap_or(i32::MAX)
+}
 
 fn con_ui(ui: &Ventana) -> impl Fn(Accion) + Clone + 'static {
     let debil = ui.as_weak();
@@ -1250,6 +1256,7 @@ fn conectar(ui: &Ventana) {
     conectar_estudio(ui);
     ajustes::conectar_ajustes(ui);
     conectar_salud(ui);
+    conectar_workshop(ui);
 }
 
 /// «Agregar fondo…» copia lo elegido a la carpeta de Wallux; «Workshop» abre Steam para
@@ -1285,6 +1292,10 @@ fn conectar_agregar(ui: &Ventana) {
             mostrar(ui, r);
         });
     });
+}
+
+/// Vista «Workshop»: buscar, ver lo que falta de una playlist y suscribirse.
+fn conectar_workshop(ui: &Ventana) {
     let c = con_ui(ui);
     ui.on_abrir_workshop_steam(move || {
         c(&|ui, app| {
@@ -1314,6 +1325,27 @@ fn conectar_agregar(ui: &Ventana) {
                     .into(),
                 );
             }
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_ver_faltan(move || {
+        c(&|ui, app| {
+            let Some(p) = app.vista.and_then(|i| app.playlists.get(i)) else {
+                return;
+            };
+            let faltan: Vec<String> = app
+                .biblioteca
+                .resolver(&p.ids)
+                .1
+                .into_iter()
+                .map(str::to_owned)
+                .collect();
+            app.seccion = Seccion::Workshop;
+            app.ajustes_de = None;
+            app.estudio = None;
+            ui.set_mensaje("".into());
+            app.pintar(ui);
+            workshop::faltan(ui, app.rutas.clone(), faltan);
         });
     });
     let c = con_ui(ui);

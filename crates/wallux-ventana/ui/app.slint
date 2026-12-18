@@ -668,6 +668,9 @@ export component Ventana inherits Window {
     callback abrir-workshop-steam();
     callback buscar-workshop(string, int, int, int);
     callback suscribir-workshop(string);
+    // Fondos de la playlist abierta que no están instalados (el botón los busca en el Workshop).
+    in-out property <int> vista-faltan;
+    callback ver-faltan();
     in-out property <[ItemWorkshop]> ws-resultados;
     in-out property <bool> ws-buscando;
     in-out property <string> ws-aviso;
@@ -1938,6 +1941,11 @@ export component Ventana inherits Window {
                         overflow: elide;
                         color: Palette.foreground.transparentize(0.35);
                     }
+                }
+                if root.vista >= 0 && root.vista-faltan > 0: Button {
+                    text: @tr("Faltan {}…", root.vista-faltan);
+                    accessible-label: @tr("Buscar en el Workshop los que faltan");
+                    clicked => { root.ver-faltan(); }
                 }
                 if root.vista == -1: Button {
                     text: @tr("Agregar fondo…");

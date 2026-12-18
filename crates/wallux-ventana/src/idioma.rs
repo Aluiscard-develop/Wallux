@@ -484,6 +484,14 @@ const INGLES_DE: &[(&str, &str)] = &[
         "Página abierta en Steam: pulsa «Suscribirse» allí. Al descargarse sale sola en la Biblioteca.",
         "Page opened in Steam: press “Subscribe” there. Once downloaded it shows up in the Library.",
     ),
+    (
+        "{} fondos de la playlist no están instalados. «Suscribirse» los descarga con Steam.",
+        "{} wallpapers of the playlist are not installed. “Subscribe” downloads them with Steam.",
+    ),
+    (
+        "Ya no están en el Workshop (borrados o privados): {}.",
+        "No longer in the Workshop (deleted or private): {}.",
+    ),
 ];
 
 #[cfg(test)]
