@@ -409,6 +409,17 @@ fn crear_anillo(gpu: &Gpu, tam: [u32; 2]) -> Result<Anillo, String> {
 }
 
 fn pintar(gpu: &Gpu, a: &mut Activa) -> Option<Envio> {
+    // Si Plasma no ha devuelto ninguna imagen del anillo (fondo tapado, pantalla apagada…), no
+    // se pinta: cada cuadro sin entregar dejaba su trabajo en la cola de wgpu sin recoger y la
+    // memoria subía sin parar. Se recoge lo terminado y se pide una imagen libre.
+    if let Some(anillo) = &mut a.anillo
+        && anillo.activo
+        && anillo.libre.load(Ordering::Acquire) < 0
+    {
+        anillo.atrasado = true;
+        let _ = gpu.dispositivo.poll(wgpu::PollType::Poll);
+        return Some(Envio::Pide);
+    }
     let t = a.segundos();
     let pintado = a
         .escena
@@ -438,6 +449,8 @@ fn entregar(gpu: &Gpu, a: &mut Activa) -> Option<Envio> {
         let k = anillo.libre.swap(-1, Ordering::AcqRel);
         let Some(imagen) = usize::try_from(k).ok().and_then(|k| anillo.imagenes.get(k)) else {
             anillo.atrasado = true;
+            // El cuadro ya se pintó: que wgpu suelte lo que terminó aunque no se entregue.
+            let _ = gpu.dispositivo.poll(wgpu::PollType::Poll);
             return Some(Envio::Pide);
         };
         anillo.atrasado = false;
