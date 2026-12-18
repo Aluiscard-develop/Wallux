@@ -140,6 +140,7 @@ impl Cache {
         if let Some(mut m) = self.de(&fondo.id)
             && m.ancho == 0
             && fondo.tipo == Tipo::Video
+            && es_matroska(&fondo.archivo)
         {
             let (ancho, alto, _, duracion_ms) = leer_archivo(fondo);
             m.ancho = ancho;
@@ -328,8 +329,9 @@ pub fn leer_archivo(fondo: &Fondo) -> (u32, u32, u64, Option<u64>) {
     match fondo.tipo {
         Tipo::Video => {
             let bytes = std::fs::metadata(&ruta).map_or(0, |m| m.len());
+            // MP4 primero; si no dio medidas ni duración, se prueba como WebM/MKV.
             let (ancho, alto, duracion) = mp4(&ruta)
-                .filter(|m| m.0 > 0)
+                .filter(|m| m.0 > 0 || m.2.is_some())
                 .or_else(|| matroska(&ruta))
                 .unwrap_or((0, 0, None));
             (ancho, alto, bytes, duracion)
@@ -344,6 +346,14 @@ pub fn leer_archivo(fondo: &Fondo) -> (u32, u32, u64, Option<u64>) {
         }
         Tipo::Web => (0, 0, peso_carpeta(&fondo.carpeta), None),
     }
+}
+
+/// `WebM` o MKV por la extensión: los únicos vídeos que antes quedaban sin medidas.
+fn es_matroska(archivo: &str) -> bool {
+    Path::new(archivo)
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("webm") || e.eq_ignore_ascii_case("mkv"))
 }
 
 fn peso_carpeta(carpeta: &Path) -> u64 {

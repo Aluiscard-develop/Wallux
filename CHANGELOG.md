@@ -7,6 +7,12 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### Español
 
+- **Arreglos y lo que faltaba**: el renderizador ya no crece en memoria con el fondo tapado;
+  `forma:` mide también WebM y MKV (y los fondos web valen para cualquier forma); los fondos web
+  reciben el **teclado** tras un clic y el **clic derecho**; partículas con **bandadas** (boids),
+  tope de velocidad, frenar y mantener distancia; botón **«Faltan N…»** en las playlists (y
+  `wallux workshop faltan`) para bajar del Workshop lo que no tienes; y **encaje automático en el
+  inicio de sesión**.
 - **Ideas de waywallen** (segunda tanda, `doc/09-ideas-de-waywallen.md`):
   - **Cambiar al terminar el vídeo**: casilla «Vídeos: hasta que terminen» en cada playlist o
     `--al-terminar si`.
@@ -145,6 +151,10 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### English
 
+- **Fixes and missing pieces**: the renderer no longer grows in memory while covered; `forma:`
+  measures WebM and MKV too; web wallpapers get the keyboard after a click and the right click;
+  particle flocks (boids) and movement controls; a «N missing…» button on playlists (and
+  `wallux workshop faltan`); automatic fit on the login screen.
 - **Ideas from waywallen** (second round): change when the video ends, pause with the focused
   window and pause or mute when another app plays sound, presets for each wallpaper's properties,
   `wallux salud` and a «Status» group in Settings, canvases plus rotate and flip per screen,
