@@ -135,6 +135,18 @@ impl Cache {
 
     /// Las guardadas o, si no hay, las del archivo (resolución, peso, duración; color gris).
     pub fn o_leer(&self, fondo: &Fondo) -> Metadatos {
+        // Un vídeo guardado sin medidas (WebM o MKV medidos antes de saber leerlos): se vuelve a
+        // leer su cabecera, conservando el color.
+        if let Some(mut m) = self.de(&fondo.id)
+            && m.ancho == 0
+            && fondo.tipo == Tipo::Video
+        {
+            let (ancho, alto, _, duracion_ms) = leer_archivo(fondo);
+            m.ancho = ancho;
+            m.alto = alto;
+            m.duracion_ms = m.duracion_ms.or(duracion_ms);
+            return m;
+        }
         self.de(&fondo.id).unwrap_or_else(|| {
             let (ancho, alto, bytes, duracion_ms) = leer_archivo(fondo);
             Metadatos {
@@ -316,7 +328,10 @@ pub fn leer_archivo(fondo: &Fondo) -> (u32, u32, u64, Option<u64>) {
     match fondo.tipo {
         Tipo::Video => {
             let bytes = std::fs::metadata(&ruta).map_or(0, |m| m.len());
-            let (ancho, alto, duracion) = mp4(&ruta).unwrap_or((0, 0, None));
+            let (ancho, alto, duracion) = mp4(&ruta)
+                .filter(|m| m.0 > 0)
+                .or_else(|| matroska(&ruta))
+                .unwrap_or((0, 0, None));
             (ancho, alto, bytes, duracion)
         }
         Tipo::Scene => {
@@ -463,6 +478,102 @@ pub fn mp4(ruta: &Path) -> Option<(u32, u32, Option<u64>)> {
     Some((0, 0, duracion))
 }
 
+/// Resolución y duración (ms) de un `WebM` o `MKV`: lee solo la cabecera (hasta 4 MiB, antes del
+/// primer `Cluster`, donde ya están `Info` y `Tracks`).
+pub fn matroska(ruta: &Path) -> Option<(u32, u32, Option<u64>)> {
+    let mut datos = Vec::new();
+    File::open(ruta)
+        .ok()?
+        .take(4 << 20)
+        .read_to_end(&mut datos)
+        .ok()?;
+    leer_matroska(&datos)
+}
+
+/// Un número de largo variable de EBML: (valor, bytes que ocupa). `marca` deja el bit que dice el
+/// largo (los ids lo llevan; los tamaños no). `None` en el valor = tamaño desconocido.
+fn vint(d: &[u8], marca: bool) -> Option<(Option<u64>, usize)> {
+    let primero = *d.first()?;
+    let largo = primero.leading_zeros() as usize + 1;
+    if largo > 8 || d.len() < largo {
+        return None;
+    }
+    let mut v = if marca {
+        u64::from(primero)
+    } else {
+        u64::from(primero) & (0xFF >> largo)
+    };
+    for b in &d[1..largo] {
+        v = (v << 8) | u64::from(*b);
+    }
+    let todo_unos = !marca && v == (1u64 << (7 * largo)) - 1;
+    Some(((!todo_unos).then_some(v), largo))
+}
+
+fn entero(d: &[u8]) -> u64 {
+    d.iter().take(8).fold(0, |v, b| (v << 8) | u64::from(*b))
+}
+
+pub(crate) fn leer_matroska(datos: &[u8]) -> Option<(u32, u32, Option<u64>)> {
+    const SEGMENTO: u64 = 0x1853_8067;
+    const INFO: u64 = 0x1549_A966;
+    const PISTAS: u64 = 0x1654_AE6B;
+    const PISTA: u64 = 0xAE;
+    const VIDEO: u64 = 0xE0;
+    const CLUSTER: u64 = 0x1F43_B675;
+    if !datos.starts_with(&[0x1A, 0x45, 0xDF, 0xA3]) {
+        return None;
+    }
+    let (mut ancho, mut alto, mut escala, mut duracion) = (0u32, 0u32, 1_000_000u64, None);
+    // Se recorre en orden: los contenedores se abren y lo demás se salta.
+    let mut pos = 0;
+    while pos < datos.len() {
+        let (Some(id), l_id) = vint(&datos[pos..], true)? else {
+            return None;
+        };
+        let (tam, l_tam) = vint(&datos[pos + l_id..], false)?;
+        let inicio = pos + l_id + l_tam;
+        if id == CLUSTER {
+            break;
+        }
+        // Los contenedores que interesan se abren; lo demás se salta.
+        if matches!(id, SEGMENTO | INFO | PISTAS | PISTA | VIDEO) {
+            pos = inicio;
+            continue;
+        }
+        let fin = inicio.saturating_add(usize::try_from(tam?).ok()?);
+        let cuerpo = datos.get(inicio..fin.min(datos.len()))?;
+        match id {
+            0xB0 => ancho = u32::try_from(entero(cuerpo)).unwrap_or(0),
+            0xBA => alto = u32::try_from(entero(cuerpo)).unwrap_or(0),
+            0x2A_D7B1 => escala = entero(cuerpo).max(1),
+            0x4489 => {
+                duracion = match cuerpo.len() {
+                    4 => Some(f64::from(f32::from_be_bytes(cuerpo.try_into().ok()?))),
+                    8 => Some(f64::from_be_bytes(cuerpo.try_into().ok()?)),
+                    _ => None,
+                };
+            }
+            _ => {}
+        }
+        // Solo la primera pista de vídeo.
+        if ancho > 0 && alto > 0 && duracion.is_some() {
+            break;
+        }
+        pos = fin;
+    }
+    // Duración en unidades de `escala` nanosegundos.
+    #[allow(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss
+    )]
+    let ms = duracion
+        .filter(|d| d.is_finite() && *d > 0.0)
+        .map(|d| (d * escala as f64 / 1_000_000.0).round() as u64);
+    (ancho > 0 || ms.is_some()).then_some((ancho, alto, ms))
+}
+
 /// Busca una caja hija entre `desde` y `hasta`; devuelve dónde empieza su contenido y dónde
 /// acaba.
 fn buscar_caja(f: &mut File, desde: u64, hasta: u64, tipo: [u8; 4]) -> Option<(u64, u64)> {
@@ -541,6 +652,43 @@ mod pruebas {
         v.extend_from_slice(&tipo);
         v.extend_from_slice(contenido);
         v
+    }
+
+    #[test]
+    fn lee_la_cabecera_de_un_webm() {
+        // EBML + Segmento (tamaño desconocido) + Info (escala 1 ms, duración 12,5 s) +
+        // Tracks/TrackEntry/Video (720×1280) + Cluster.
+        let mut d = vec![0x1A, 0x45, 0xDF, 0xA3, 0x84, 0x42, 0x86, 0x81, 0x01];
+        d.extend([
+            0x18, 0x53, 0x80, 0x67, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+        ]);
+        let mut info = vec![0x2A, 0xD7, 0xB1, 0x83, 0x0F, 0x42, 0x40];
+        info.extend([0x44, 0x89, 0x84]);
+        info.extend(12_500f32.to_be_bytes());
+        d.extend([
+            0x15,
+            0x49,
+            0xA9,
+            0x66,
+            0x80 | u8::try_from(info.len()).unwrap(),
+        ]);
+        d.extend(info);
+        let video = [0xB0, 0x82, 0x02, 0xD0, 0xBA, 0x82, 0x05, 0x00];
+        let mut pista = vec![0xD7, 0x81, 0x01, 0xE0, 0x88];
+        pista.extend(video);
+        d.extend([
+            0x16,
+            0x54,
+            0xAE,
+            0x6B,
+            0x80 | u8::try_from(pista.len() + 2).unwrap(),
+        ]);
+        d.extend([0xAE, 0x80 | u8::try_from(pista.len()).unwrap()]);
+        d.extend(pista);
+        d.extend([0x1F, 0x43, 0xB6, 0x75, 0x81, 0x00]);
+        assert_eq!(leer_matroska(&d), Some((720, 1280, Some(12_500))));
+        assert_eq!(leer_matroska(b"no es un webm"), None);
+        assert_eq!(leer_matroska(&d[..20]), None);
     }
 
     fn mp4_falso(ancho: u32, alto: u32, escala: u32, duracion: u32) -> Vec<u8> {

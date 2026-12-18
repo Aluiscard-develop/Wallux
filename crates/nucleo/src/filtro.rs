@@ -262,7 +262,10 @@ impl Condicion {
                 .iter()
                 .any(|f| normalizar(f).contains(e.as_str())),
             Condicion::Color(c) => meta.is_some_and(|m| m.familia() == *c),
-            Condicion::Forma(f) => meta.and_then(Metadatos::forma) == Some(*f),
+            // Una página web se adapta a cualquier pantalla: vale para todas las formas.
+            Condicion::Forma(f) => {
+                fondo.tipo == Tipo::Web || meta.and_then(Metadatos::forma) == Some(*f)
+            }
             Condicion::Ancho(r) => {
                 numero(meta.filter(|m| m.ancho > 0).map(|m| f64::from(m.ancho)), r)
             }
