@@ -16,6 +16,7 @@ Kirigami.FormLayout {
     property string cfg_ConJuego: "nada"
     property string cfg_AlSonar: "nada"
     property string cfg_SonidoExcluido: ""
+    property bool cfg_TecladoWeb: true
     property int cfg_RetardoReanudar: 1000
     property int cfg_DesenfoquePausa: 0
     property int cfg_Velocidad: 100
@@ -190,6 +191,15 @@ Kirigami.FormLayout {
         enabled: raiz.cfg_AlSonar !== "nada"
         onTextEdited: raiz.cfg_SonidoExcluido = text
         QQC2.ToolTip.text: "Id de la aplicación o su nombre, separados por comas; * vale cualquier texto."
+        QQC2.ToolTip.visible: hovered
+    }
+
+    QQC2.CheckBox {
+        Kirigami.FormData.label: "Fondos web:"
+        text: "Teclado para la página tras un clic en ella"
+        checked: raiz.cfg_TecladoWeb
+        onToggled: raiz.cfg_TecladoWeb = checked
+        QQC2.ToolTip.text: "Al pulsar en un fondo web (no en un icono), las teclas van a la página hasta que pulses Esc o en otra cosa."
         QQC2.ToolTip.visible: hovered
     }
 

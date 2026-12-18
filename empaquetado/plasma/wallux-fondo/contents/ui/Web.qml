@@ -120,10 +120,20 @@ Item {
     onXChanged: avisarOrigen()
     onYChanged: avisarOrigen()
 
-    function contar(tipo, escena, dx, dy) {
+    function contar(tipo, escena, dx, dy, boton) {
         const p = pagina.mapFromItem(null, escena.x, escena.y);
         pagina.runJavaScript("window.__walluxCapa=Date.now();window.__walluxRaton&&__walluxRaton('" + tipo + "'," + p.x + ","
-                             + p.y + "," + (dx || 0) + "," + (dy || 0) + ")");
+                             + p.y + "," + (dx || 0) + "," + (dy || 0) + "," + (boton || 0) + ")");
+    }
+
+    // Teclado: tras un clic en el fondo (no en un icono), las teclas van a la página hasta Esc o
+    // hasta que se pulse en otra cosa. Se apaga en la configuración («Teclado para fondos web»).
+    function tecla(tipo, e) {
+        const datos = { key: e.key, text: e.text, auto: e.isAutoRepeat,
+            shift: !!(e.modifiers & Qt.ShiftModifier), ctrl: !!(e.modifiers & Qt.ControlModifier),
+            alt: !!(e.modifiers & Qt.AltModifier), meta: !!(e.modifiers & Qt.MetaModifier) };
+        pagina.runJavaScript("window.__walluxTecla&&__walluxTecla(" + JSON.stringify(tipo) + ","
+                             + JSON.stringify(datos) + ")");
     }
 
     Item {
@@ -158,6 +168,20 @@ Item {
             onHoveredChanged: if (!hovered && !capa.apretado) raiz.contar("salir", capa.ultimo)
         }
 
+        Item {
+            id: teclado
+            Keys.onPressed: function (e) {
+                raiz.tecla("abajo", e);
+                if (e.key === Qt.Key_Escape)
+                    teclado.focus = false;
+                e.accepted = true;
+            }
+            Keys.onReleased: function (e) {
+                raiz.tecla("arriba", e);
+                e.accepted = true;
+            }
+        }
+
         PointHandler {
             acceptedButtons: Qt.LeftButton
             onActiveChanged: {
@@ -165,6 +189,8 @@ Item {
                 if (active && !Capa.ocupado(capa.parent, p, capa)) {
                     capa.apretado = true;
                     capa.ultimo = p;
+                    if (!raiz.configuracion || raiz.configuracion.TecladoWeb !== false)
+                        teclado.forceActiveFocus();
                     raiz.contar("apretar", p);
                 } else if (!active && capa.apretado) {
                     capa.apretado = false;
@@ -172,6 +198,17 @@ Item {
                 }
             }
             onPointChanged: if (active && capa.apretado) capa.mover(point.scenePosition)
+        }
+
+        // Clic derecho: la página lo recibe (contextmenu) y el menú de Plasma sale igual.
+        PointHandler {
+            acceptedButtons: Qt.RightButton
+            onActiveChanged: {
+                const p = point.scenePosition;
+                if (Capa.ocupado(capa.parent, p, capa))
+                    return;
+                raiz.contar(active ? "apretar" : "soltar", p, 0, 0, 2);
+            }
         }
 
         WheelHandler {

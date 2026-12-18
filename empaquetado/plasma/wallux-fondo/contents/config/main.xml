@@ -41,6 +41,8 @@
     <!-- Lienzo: «x,y,ancho,alto;…» de las pantallas que comparten el fondo extendido (vacío: todas). -->
     <entry name="Lienzo" type="String"><default></default></entry>
     <entry name="AlSonar" type="String"><default>nada</default></entry>
+    <!-- Tras un clic en un fondo web, las teclas van a la página (hasta Esc). -->
+    <entry name="TecladoWeb" type="Bool"><default>true</default></entry>
     <entry name="SonidoExcluido" type="String"><default></default></entry>
     <!-- Cuánto espera a seguir cuando desaparece la causa (ms). -->
     <entry name="RetardoReanudar" type="Int"><default>1000</default></entry>

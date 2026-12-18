@@ -109,13 +109,29 @@
         window.scrollBy(dx, dy);
     }
 
-    function raton(tipo, x, y, dx, dy) {
+    // Clic derecho: abajo, arriba y contextmenu (sin click), como hace el navegador.
+    function derecho(tipo, el, p) {
+        const extra = { button: 2, buttons: tipo === "apretar" ? 2 : 0, detail: 1 };
+        if (tipo === "apretar") {
+            cambiar(el, p);
+            doble(el, "down", p, extra);
+        } else if (tipo === "soltar") {
+            doble(el, "up", p, extra);
+            emitir(el, "contextmenu", p, extra);
+        }
+    }
+
+    function raton(tipo, x, y, dx, dy, boton) {
         const p = buscar(x, y);
         const bajo = p.el;
         p.mx = x - antes[0];
         p.my = y - antes[1];
         antes = [x, y];
         const el = captura && captura.isConnected ? captura : bajo;
+        if (boton === 2) {
+            derecho(tipo, el, p);
+            return;
+        }
         switch (tipo) {
         case "mover":
             cambiar(el, p);
@@ -162,5 +178,65 @@
         }
     }
 
+    // --- Teclado -------------------------------------------------------------------------------
+    // Nombre DOM de las teclas de Qt que no traen texto (Qt.Key_*).
+    const TECLAS = {
+        0x01000000: "Escape", 0x01000001: "Tab", 0x01000003: "Backspace", 0x01000004: "Enter",
+        0x01000005: "Enter", 0x01000006: "Insert", 0x01000007: "Delete", 0x01000010: "Home",
+        0x01000011: "End", 0x01000012: "ArrowLeft", 0x01000013: "ArrowUp", 0x01000014: "ArrowRight",
+        0x01000015: "ArrowDown", 0x01000016: "PageUp", 0x01000017: "PageDown", 0x01000020: "Shift",
+        0x01000021: "Control", 0x01000022: "Meta", 0x01000023: "Alt", 0x20: " "
+    };
+    function nombre(t) {
+        if (TECLAS[t.key])
+            return TECLAS[t.key];
+        if (t.key >= 0x01000030 && t.key <= 0x0100003b)
+            return "F" + (t.key - 0x01000030 + 1);
+        return t.text || "Unidentified";
+    }
+    function codigo(clave) {
+        if (/^[a-z]$/i.test(clave))
+            return "Key" + clave.toUpperCase();
+        if (/^[0-9]$/.test(clave))
+            return "Digit" + clave;
+        return clave === " " ? "Space" : clave;
+    }
+    // El elemento con el foco, entrando en marcos propios.
+    function enfocado() {
+        let el = document.activeElement || document.body;
+        while (el && el.tagName === "IFRAME") {
+            let dentro = null;
+            try { dentro = el.contentDocument.activeElement; } catch (_) { break; }
+            if (!dentro)
+                break;
+            el = dentro;
+        }
+        return el || document.documentElement;
+    }
+    const editable = (el) => el && (el.isContentEditable || el.tagName === "TEXTAREA"
+        || (el.tagName === "INPUT" && /^(text|search|url|tel|email|password|number|)$/.test(el.type)));
+
+    function tecla(tipo, t) {
+        const el = enfocado();
+        const clave = nombre(t);
+        const win = el.ownerDocument.defaultView || window;
+        const ev = new win.KeyboardEvent(tipo === "abajo" ? "keydown" : "keyup", {
+            key: clave, code: codigo(clave), repeat: !!t.auto, bubbles: true, cancelable: true,
+            composed: true, shiftKey: t.shift, ctrlKey: t.ctrl, altKey: t.alt, metaKey: t.meta
+        });
+        const seguir = el.dispatchEvent(ev);
+        // Un evento inventado no escribe: en un campo de texto se escribe a mano.
+        if (tipo !== "abajo" || !seguir || !editable(el) || t.ctrl || t.alt || t.meta)
+            return;
+        const doc = el.ownerDocument;
+        if (clave === "Backspace" || clave === "Delete")
+            doc.execCommand(clave === "Backspace" ? "delete" : "forwardDelete");
+        else if (clave === "Enter" && el.tagName !== "INPUT")
+            doc.execCommand("insertLineBreak");
+        else if (t.text && t.text.length === 1 && t.text >= " ")
+            doc.execCommand("insertText", false, t.text);
+    }
+
     Object.defineProperty(window, "__walluxRaton", { value: raton });
+    Object.defineProperty(window, "__walluxTecla", { value: tecla });
 })();
