@@ -154,6 +154,29 @@ pub enum Operador {
         distancias: [f32; 2],
         rapidez: [f32; 2],
     },
+    /// Rapidez máxima (`capvelocity`).
+    Tope {
+        maxima: f32,
+    },
+    /// Frena cerca de un punto de control: freno dentro y fuera (0 = nada, 1 = parada).
+    Frenar {
+        control: usize,
+        distancias: [f32; 2],
+        freno: [f32; 2],
+    },
+    /// Se mantiene a `distancia` de un punto de control (en una esfera alrededor).
+    Distancia {
+        control: usize,
+        distancia: f32,
+        fuerza: f32,
+    },
+    /// Bandada: separarse de las muy cercanas, ir con las vecinas y hacia su centro.
+    Bandada {
+        vecinas: f32,
+        separacion: f32,
+        fuerzas: [f32; 3],
+        maxima: f32,
+    },
 }
 
 /// Cómo se pinta cada partícula.
@@ -302,6 +325,43 @@ fn emisor(e: &Value, omitir: &mut dyn FnMut(String)) -> Option<Emisor> {
     })
 }
 
+/// Los operadores que miran la velocidad, un punto de control o a las demás partículas.
+fn operador_de_movimiento(nombre: &str, o: &Value) -> Option<Operador> {
+    let numero_de = |clave: &str, defecto: f32| numero(o.get(clave), defecto);
+    Some(match nombre {
+        "capvelocity" => Operador::Tope {
+            maxima: numero_de("maxspeed", 100.0).max(0.0),
+        },
+        "reducemovementnearcontrolpoint" => Operador::Frenar {
+            control: indice(o.get("controlpoint")),
+            distancias: [
+                numero_de("distanceinner", 0.0),
+                numero_de("distanceouter", 500.0),
+            ],
+            freno: [
+                numero_de("reductioninner", 1.0),
+                numero_de("reductionouter", 0.0),
+            ],
+        },
+        "maintaindistancetocontrolpoint" => Operador::Distancia {
+            control: indice(o.get("controlpoint")),
+            distancia: numero_de("distance", 100.0),
+            fuerza: numero_de("variablestrength", 1.0),
+        },
+        "boids" => Operador::Bandada {
+            vecinas: numero_de("neighborthreshold", 100.0).max(1.0),
+            separacion: numero_de("separationthreshold", 25.0).max(0.0),
+            fuerzas: [
+                numero_de("separationfactor", 1.0),
+                numero_de("alignmentfactor", 1.0),
+                numero_de("cohesionfactor", 1.0),
+            ],
+            maxima: numero_de("maxspeed", 200.0).max(1.0),
+        },
+        _ => return None,
+    })
+}
+
 fn operador(o: &Value, omitir: &mut dyn FnMut(String)) -> Option<Operador> {
     let numero_de = |clave: &str, defecto: f32| numero(o.get(clave), defecto);
     let (desde, hasta) = (numero_de("startvalue", 1.0), numero_de("endvalue", 0.0));
@@ -376,6 +436,9 @@ fn operador(o: &Value, omitir: &mut dyn FnMut(String)) -> Option<Operador> {
             ],
         },
         otro => {
+            if let Some(o) = operador_de_movimiento(otro, o) {
+                return Some(o);
+            }
             omitir(format!("operador {otro}"));
             return None;
         }
@@ -789,6 +852,101 @@ impl Paso<'_> {
                     *v += e * fuerza;
                 }
             }
+            Operador::Tope { maxima } => {
+                let r = p.velocidad.iter().map(|x| x * x).sum::<f32>().sqrt();
+                if r > maxima && r > 0.0 {
+                    p.velocidad = p.velocidad.map(|x| x * maxima / r);
+                }
+            }
+            Operador::Frenar {
+                control,
+                distancias,
+                freno,
+            } => {
+                let (_, largo) = self.hacia(p, control, [0.0; 3]);
+                let f = mezclar(freno, tramo(largo, distancias[0], distancias[1])).clamp(0.0, 1.0);
+                // Por segundo: con freno 1 se para enseguida, con 0 no cambia.
+                let k = (1.0 - f).powf(dt * 10.0);
+                p.velocidad = p.velocidad.map(|x| x * k);
+            }
+            Operador::Distancia {
+                control,
+                distancia,
+                fuerza,
+            } => {
+                let (d, largo) = self.hacia(p, control, [0.0; 3]);
+                if largo > 1e-3 {
+                    // Lo que falta (o sobra) hasta la esfera, como un muelle.
+                    let falta = (largo - distancia) / largo;
+                    let k = (fuerza * dt * 5.0).min(1.0);
+                    for (pos, d) in p.posicion.iter_mut().zip(d) {
+                        *pos += d * falta * k;
+                    }
+                }
+            }
+            // La bandada mira a las demás: la hace `Sistema::bandada`.
+            Operador::Bandada { .. } => {}
+        }
+    }
+}
+
+/// Vecinas que mira cada partícula de una bandada.
+const MUESTRA: usize = 64;
+
+/// Bandada (boids): cada una se aparta de las muy cercanas, iguala la velocidad de sus vecinas
+/// y va hacia su centro. Con muchas partículas solo se mira una muestra fija de vecinas.
+fn bandada(particulas: &mut [Particula], o: &Operador, dt: f32) {
+    let Operador::Bandada {
+        vecinas,
+        separacion,
+        fuerzas,
+        maxima,
+    } = *o
+    else {
+        return;
+    };
+    let n = particulas.len();
+    if n < 2 {
+        return;
+    }
+    let paso = n.div_ceil(MUESTRA).max(1);
+    let sitios: Vec<([f32; 3], [f32; 3])> = particulas
+        .iter()
+        .map(|p| (p.posicion, p.velocidad))
+        .collect();
+    for (i, p) in particulas.iter_mut().enumerate() {
+        let (mut aparte, mut rumbo, mut centro, mut cuantas) =
+            ([0.0f32; 3], [0.0f32; 3], [0.0f32; 3], 0.0f32);
+        for (j, (pos, vel)) in sitios.iter().enumerate().skip(i % paso).step_by(paso) {
+            if j == i {
+                continue;
+            }
+            let d: [f32; 3] = std::array::from_fn(|k| p.posicion[k] - pos[k]);
+            let largo = d.iter().map(|x| x * x).sum::<f32>().sqrt();
+            if largo >= vecinas {
+                continue;
+            }
+            cuantas += 1.0;
+            for k in 0..3 {
+                rumbo[k] += vel[k];
+                centro[k] += pos[k];
+                if largo < separacion && largo > 1e-3 {
+                    aparte[k] += d[k] / largo * (separacion - largo) / separacion;
+                }
+            }
+        }
+        if cuantas == 0.0 {
+            continue;
+        }
+        for k in 0..3 {
+            let alinear = rumbo[k] / cuantas - p.velocidad[k];
+            let juntar = centro[k] / cuantas - p.posicion[k];
+            p.velocidad[k] +=
+                (aparte[k] * fuerzas[0] * maxima + alinear * fuerzas[1] + juntar * fuerzas[2]) * dt;
+        }
+        let r = p.velocidad.iter().map(|x| x * x).sum::<f32>().sqrt();
+        if r > maxima {
+            p.velocidad = p.velocidad.map(|x| x * maxima / r);
         }
     }
 }
@@ -987,6 +1145,9 @@ impl Sistema {
                 }
             }
         }
+        for o in &self.definicion.operadores {
+            bandada(&mut self.particulas, o, dt);
+        }
         for p in &mut self.particulas {
             p.tam = p.tam_inicial;
             p.alfa = p.alfa_inicial;
@@ -1115,6 +1276,102 @@ mod pruebas {
         // Vida de 3 s a 20 por segundo: no pasa del máximo de 50.
         assert_eq!(s.particulas.len(), 50);
         assert!(s.particulas.iter().all(|p| p.edad < p.vida));
+    }
+
+    #[test]
+    fn tope_freno_distancia_y_bandada() {
+        let rapidas = |operadores: Value| {
+            json!({
+                "maxcount": 40,
+                "emitter": [{"name": "sphererandom", "rate": 0, "instantaneous": 40,
+                             "distancemax": 300}],
+                "initializer": [{"name": "velocityrandom", "min": "-400 -400 0", "max": "400 400 0"},
+                                {"name": "lifetimerandom", "min": 100, "max": 100}],
+                "operator": operadores
+            })
+        };
+        let rapidez = |p: &Particula| p.velocidad.iter().map(|x| x * x).sum::<f32>().sqrt();
+        // Tope: ninguna pasa de 50.
+        let mut s = Sistema::nuevo(
+            Definicion::leer(
+                &rapidas(json!([{"name": "capvelocity", "maxspeed": 50}])),
+                material(),
+            ),
+            1,
+        );
+        s.avanzar(0.05, Salidas::Propia);
+        s.avanzar(0.05, Salidas::Propia);
+        assert!(
+            s.definicion.omitido.is_empty(),
+            "{:?}",
+            s.definicion.omitido
+        );
+        assert!(s.particulas.iter().all(|p| rapidez(p) <= 50.01));
+        // Freno total cerca del punto de control: casi paradas.
+        let mut s = Sistema::nuevo(
+            Definicion::leer(
+                &rapidas(json!([{"name": "reducemovementnearcontrolpoint",
+                                 "distanceinner": 1000, "distanceouter": 2000}])),
+                material(),
+            ),
+            1,
+        );
+        for _ in 0..10 {
+            s.avanzar(0.1, Salidas::Propia);
+        }
+        assert!(s.particulas.iter().all(|p| rapidez(p) < 1.0));
+        // Distancia: acaban cerca de la esfera de radio 100.
+        let mut s = Sistema::nuevo(
+            Definicion::leer(
+                &rapidas(
+                    json!([{"name": "maintaindistancetocontrolpoint", "distance": 100,
+                                 "variablestrength": 2}]),
+                ),
+                material(),
+            ),
+            1,
+        );
+        for _ in 0..40 {
+            s.avanzar(0.1, Salidas::Propia);
+        }
+        let lejos = |p: &Particula| p.posicion.iter().map(|x| x * x).sum::<f32>().sqrt();
+        assert!(s.particulas.iter().all(|p| (lejos(p) - 100.0).abs() < 5.0));
+        // Bandada: las velocidades se parecen más que al principio.
+        let def = Definicion::leer(
+            &rapidas(
+                json!([{"name": "boids", "neighborthreshold": 1000, "alignmentfactor": 5,
+                             "cohesionfactor": 0, "separationfactor": 0, "maxspeed": 600},
+                            {"name": "movement"}]),
+            ),
+            material(),
+        );
+        let mut s = Sistema::nuevo(def, 1);
+        s.avanzar(0.01, Salidas::Propia);
+        let dispersion = |s: &Sistema| {
+            let n = f32::from(u16::try_from(s.particulas.len()).unwrap());
+            let media: [f32; 3] = std::array::from_fn(|k| {
+                s.particulas.iter().map(|p| p.velocidad[k]).sum::<f32>() / n
+            });
+            s.particulas
+                .iter()
+                .map(|p| {
+                    (0..3)
+                        .map(|k| (p.velocidad[k] - media[k]).powi(2))
+                        .sum::<f32>()
+                })
+                .sum::<f32>()
+                / n
+        };
+        let antes = dispersion(&s);
+        for _ in 0..20 {
+            s.avanzar(0.05, Salidas::Propia);
+        }
+        assert!(
+            dispersion(&s) < antes * 0.2,
+            "{} → {}",
+            antes,
+            dispersion(&s)
+        );
     }
 
     #[test]
