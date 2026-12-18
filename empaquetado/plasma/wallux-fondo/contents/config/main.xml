@@ -9,7 +9,7 @@
     <entry name="WallpaperSource" type="String"><default></default></entry>
     <entry name="WallpaperWorkShopId" type="String"><default></default></entry>
     <entry name="RandomizeWallpaper" type="Bool"><default>false</default></entry>
-    <entry name="DisplayMode" type="Int"><default>1</default></entry>
+    <entry name="DisplayMode" type="Int"><default>3</default></entry>
     <entry name="Fps" type="Int"><default>30</default></entry>
     <entry name="MuteAudio" type="Bool"><default>true</default></entry>
     <entry name="Volume" type="Int"><default>100</default></entry>
@@ -24,7 +24,8 @@
     <!-- Duración base en ms; las de varias fases (tinta, fuego, polvo…) duran un 40 % más. -->
     <entry name="DuracionTransicion" type="Int"><default>550</default></entry>
     <!-- Pausa automática (ui/pausa.js). Ventanas de esta pantalla que paran el fondo: nunca,
-         completa (pantalla completa), maximizada (o pantalla completa) o cualquiera. -->
+         completa (pantalla completa), maximizada (o pantalla completa), foco (o la ventana
+         activa) o cualquiera. -->
     <entry name="PausaVentanas" type="String"><default>completa</default></entry>
     <!-- Ventanas que no cuentan: ids de aplicación o títulos, separados por comas; * vale todo. -->
     <entry name="Excluidas" type="String"><default></default></entry>
@@ -33,6 +34,15 @@
     <!-- Con batería y con GameMode activo: nada, pausar o silenciar. -->
     <entry name="ConBateria" type="String"><default>nada</default></entry>
     <entry name="ConJuego" type="String"><default>nada</default></entry>
+    <!-- Si otra app suena (MPRIS): nada, pausar o silenciar; y las apps que no cuentan (id del
+         .desktop o nombre, separados por comas; * vale todo). -->
+    <!-- Giro (0, 90, 180, 270) y volteo («», h, v, hv) del fondo en esta pantalla. -->
+    <entry name="Giro" type="Int"><default>0</default></entry>
+    <entry name="Voltear" type="String"><default></default></entry>
+    <!-- Lienzo: «x,y,ancho,alto;…» de las pantallas que comparten el fondo extendido (vacío: todas). -->
+    <entry name="Lienzo" type="String"><default></default></entry>
+    <entry name="AlSonar" type="String"><default>nada</default></entry>
+    <entry name="SonidoExcluido" type="String"><default></default></entry>
     <!-- Cuánto espera a seguir cuando desaparece la causa (ms). -->
     <entry name="RetardoReanudar" type="Int"><default>1000</default></entry>
     <!-- Velocidad de los vídeos y las escenas, en % (100 = normal). -->

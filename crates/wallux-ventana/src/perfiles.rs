@@ -313,7 +313,7 @@ pub(crate) fn insignias(rutas: &Rutas, mostrar: bool) -> Resultado<String> {
 
 /// Palabras de cada grupo de «Ajustes», en español e inglés, para el buscador. Mismo orden que en
 /// `app.slint`.
-const GRUPOS: [&str; 8] = [
+const GRUPOS: [&str; 9] = [
     "selector atajo teclado insignias tipo raton pasar vista previa video gif imagenes nuevas \
      reducir comprimir optimizar shortcut badges hover preview images compress",
     "selector en pantalla tamano altura barra lista filtros abajo arriba ayuda organizar modos \
@@ -326,6 +326,8 @@ const GRUPOS: [&str; 8] = [
     "comandos al poner un fondo comando wal hooks commands",
     "apariencia transparencia opacidad appearance transparency",
     "pantalla de bloqueo bloqueo sddm lock screen",
+    "estado salud servicios memoria registros cuadros ritmo renderizador version nueva \
+     status health services memory logs frames renderer version update",
 ];
 
 /// Qué grupos de «Ajustes» se ven con `texto` (todas sus palabras tienen que aparecer).

@@ -26,13 +26,16 @@ Biblioteca:
   wallux captura [--pantalla N] [archivo.png]
                                            guarda como imagen el fondo de esa pantalla (por
                                              defecto la primera, en tu carpeta de imágenes)
-  wallux ajustar [--pantalla N] [--encaje ajustar|recortar|estirar] [--fps 5-60]
+  wallux ajustar [--pantalla N] [--encaje auto|ajustar|recortar|estirar] [--fps 5-60]
                  [--silencio si|no] [--volumen 0-100] [--extender si|no] [--pausa si|no]
+                 [--giro 0|90|180|270] [--voltear no|h|v|hv]
   wallux pausar | reanudar [--pantalla N]  para el fondo (ni se anima ni suena) o lo sigue
   wallux pausa [--pantalla N]              alterna entre las dos (para un atajo de teclado)
   wallux propiedades <id>                  los ajustes del fondo (colores, deslizadores…)
   wallux propiedades <id> <clave> <valor>  cambia uno (color: #rrggbb; interruptor: si|no)
   wallux propiedades <id> --original [clave]
+  wallux propiedades <id> --guardar|--usar|--borrar-preajuste <nombre>
+                                           preajustes: los ajustes de ahora, con nombre
                                            vuelve a lo que trae el fondo (todo o esa clave)
   wallux motor [plugin|wallux] [--pantalla N]
                                            quién pinta: Wallux (por defecto) o el plugin de
@@ -42,8 +45,9 @@ Biblioteca:
   wallux mostrar <id>                      vuelve a mostrar un fondo oculto
   wallux agregar <ruta> [--titulo T] [--etiqueta E]... [--sin-optimizar]
                                            copia a Wallux una imagen, un vídeo, un shader GLSL
-                                             (.glsl/.frag, estilo Shadertoy), una carpeta web
-                                             (con index.html) o un proyecto (con project.json)
+                                             (.glsl/.frag, estilo Shadertoy), un modelo 3D
+                                             (.glb/.gltf), una carpeta web (con index.html) o
+                                             un proyecto (con project.json)
   wallux optimizar [si|no] [--lado N] [--calidad N]
                                            cómo se reducen las imágenes al agregarlas
                                              (por defecto: sí, 3840 px, calidad 90)
@@ -53,7 +57,8 @@ Playlists (necesitan el rotador en marcha):
   wallux reproducir <playlist> [--we|--propia] [--pantalla N]
   wallux siguiente | anterior | detener | estado [--json]
   wallux ir <id>                           salta a un fondo de la playlist en curso
-  wallux intervalo <playlist> [MIN] [--orden aleatorio|secuencial] [--we|--propia]
+  wallux intervalo <playlist> [MIN] [--orden aleatorio|secuencial] [--al-terminar si|no]
+                   [--we|--propia]       --al-terminar: un vídeo dura hasta que termina
                                            cuánto dura cada fondo (1–1440 min); en las de
                                              Wallpaper Engine se guarda en Wallux, no en WE
   wallux intervalo <playlist> --original   la de Wallpaper Engine vuelve a su intervalo
@@ -68,6 +73,7 @@ Playlists propias:
                  (lo mismo que la búsqueda del selector: «color:azul forma:ancha -anime»);
                  --quitar la vuelve manual
   wallux propia ajustar <nombre> [--intervalo MIN] [--orden aleatorio|secuencial]
+                   [--al-terminar si|no]
                  [--pantalla N|todas|extendida]  dónde sale si no se dice otra cosa
 
 Comandos al poner un fondo (por ejemplo, sacar sus colores):
@@ -77,6 +83,21 @@ Comandos al poner un fondo (por ejemplo, sacar sus colores):
                                            comillas)
   wallux comandos quitar <n>
   wallux rgb [si|no]                       luces RGB (OpenRGB) con el color de cada fondo
+
+Lienzo (un fondo repartido entre las pantallas que elijas):
+  wallux lienzo <pantalla> <pantalla>…     las demás quedan con su fondo
+  wallux lienzo --quitar
+
+Estado:
+  wallux salud [--json] [--sin-red]        servicios, memoria, ritmo de cuadros, registros y
+                                             si hay versión nueva
+  wallux salud --reiniciar-render          vuelve a arrancar el renderizador
+
+Workshop de Steam (sin cuenta; suscribirse lo hace Steam):
+  wallux workshop buscar [TEXTO] [--tipo escena|video|web]
+         [--orden tendencia|recientes|valorados|suscritos] [--pagina N] [--todo-publico] [--json]
+  wallux workshop ver <id>… [--json]       título, tipo, tamaño, suscripciones, si ya lo tienes
+  wallux workshop suscribir <id>           abre su página en Steam para suscribirte
 
 Salvapantallas (lo lleva el rotador):
   wallux salvapantallas [MIN|no]           tras MIN minutos sin tocar nada esconde las ventanas
@@ -237,6 +258,26 @@ fn pantalla(valor: std::ffi::OsString) -> Resultado<i32> {
         .map_err(|_| Error::usuario("--pantalla espera un número (0, 1…)"))
 }
 
+/// `wallux restaurar`: colores, bloqueo y fondo como estaban antes de Wallux.
+fn restaurar(rutas: &Rutas) -> Resultado<()> {
+    // Los colores van aparte del fondo: se devuelven aunque no haya respaldo del fondo.
+    if let Some(esquema) = quitar_tema(rutas)? {
+        println!("Esquema de color restaurado: {esquema}.");
+    }
+    if kde::bloqueo::quitar(&kde::bloqueo::BloqueoKde, &rutas.respaldo_bloqueo())? {
+        println!("Pantalla de bloqueo restaurada.");
+    }
+    pedir_o_local(rutas, Peticion::Restaurar)?;
+    println!("Fondo y ajustes de antes restaurados.");
+    if nucleo::inicio::activo(Path::new(nucleo::inicio::CARPETA)) {
+        println!(
+            "El inicio de sesión sigue con el tema de Wallux; «wallux inicio --quitar» \
+             lo devuelve (pide contraseña)."
+        );
+    }
+    Ok(())
+}
+
 fn ejecutar() -> Resultado<()> {
     let rutas = Rutas::desde_entorno();
     let mut args = lexopt::Parser::from_env();
@@ -260,24 +301,7 @@ fn ejecutar() -> Resultado<()> {
         "fondos" => fondos(&rutas, &mut args),
         "playlists" => playlists(&rutas, &mut args),
         "poner" => poner(&rutas, &mut args),
-        "restaurar" => sin_argumentos(&mut args, || {
-            // Los colores van aparte del fondo: se devuelven aunque no haya respaldo del fondo.
-            if let Some(esquema) = quitar_tema(&rutas)? {
-                println!("Esquema de color restaurado: {esquema}.");
-            }
-            if kde::bloqueo::quitar(&kde::bloqueo::BloqueoKde, &rutas.respaldo_bloqueo())? {
-                println!("Pantalla de bloqueo restaurada.");
-            }
-            pedir_o_local(&rutas, Peticion::Restaurar)?;
-            println!("Fondo y ajustes de antes restaurados.");
-            if nucleo::inicio::activo(Path::new(nucleo::inicio::CARPETA)) {
-                println!(
-                    "El inicio de sesión sigue con el tema de Wallux; «wallux inicio --quitar» \
-                     lo devuelve (pide contraseña)."
-                );
-            }
-            Ok(())
-        }),
+        "restaurar" => sin_argumentos(&mut args, || restaurar(&rutas)),
         "tema" => tema(&rutas, &mut args),
         "bloqueo" => bloqueo(&rutas, &mut args),
         "inicio" => inicio(&rutas, &mut args),
@@ -293,15 +317,6 @@ fn ejecutar() -> Resultado<()> {
         "mostrar" => mostrar(&rutas, &mut args),
         "agregar" => agregar(&rutas, &mut args),
         "optimizar" => optimizar(&rutas, &mut args),
-        "workshop" => sin_argumentos(&mut args, || {
-            use wallux::desinstalar::Sistema;
-            wallux::desinstalar::SistemaReal.abrir(wallux::desinstalar::WORKSHOP)?;
-            println!(
-                "Abriendo el Workshop en Steam. Lo que suscribas se descarga solo y sale en \
-                 «wallux fondos»."
-            );
-            Ok(())
-        }),
         "reproducir" => reproducir(&rutas, &mut args),
         "siguiente" => sin_argumentos(&mut args, || {
             describir(&pedir_rotador(&rutas, Peticion::Siguiente)?);
@@ -330,6 +345,9 @@ fn ejecutar() -> Resultado<()> {
         "comandos" => comandos(&rutas, &mut args),
         "rgb" => rgb(&rutas, &mut args),
         "salvapantallas" => salvapantallas(&rutas, &mut args),
+        "salud" => salud(&mut args),
+        "workshop" => workshop(&rutas, &mut args),
+        "lienzo" => lienzo(&rutas, &mut args),
         "rotador" => sin_argumentos(&mut args, || {
             let escucha = rotador::abrir_socket(&rutas.socket())?;
             eprintln!("wallux rotador escuchando en {}", rutas.socket().display());
@@ -849,8 +867,10 @@ fn intervalo(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     let mut orden = None;
     let mut origen = None;
     let mut original = false;
+    let mut al_terminar = None;
     while let Some(arg) = args.next().map_err(error_args)? {
         match arg {
+            Long("al-terminar") => al_terminar = Some(si_no(&texto(args)?)?),
             Long("we") => origen = Some(Origen::We),
             Long("propia") => origen = Some(Origen::Propia),
             Long("orden") => orden = Some(orden_de(&texto(args)?)?),
@@ -866,7 +886,11 @@ fn intervalo(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     let ruta = rutas.playlists_propias();
     let mut propias = Propias::leer(&ruta)?;
     if original {
-        if playlist.origen != Origen::We || min.is_some() || orden.is_some() {
+        if playlist.origen != Origen::We
+            || min.is_some()
+            || orden.is_some()
+            || al_terminar.is_some()
+        {
             return Err(Error::usuario(
                 "--original va solo, y únicamente con playlists de Wallpaper Engine",
             ));
@@ -875,14 +899,19 @@ fn intervalo(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
             println!("«{}» ya usa lo que dice Wallpaper Engine.", playlist.nombre);
             return Ok(());
         }
-    } else if min.is_none() && orden.is_none() {
+    } else if min.is_none() && orden.is_none() && al_terminar.is_none() {
         let de_donde = if playlist.ajustada {
             " (ajustado en Wallux)"
         } else {
             ""
         };
+        let videos = if playlist.ajustes.al_terminar {
+            "; los vídeos, hasta que terminan"
+        } else {
+            ""
+        };
         println!(
-            "«{}»: cada {} min, {}{de_donde}",
+            "«{}»: cada {} min, {}{videos}{de_donde}",
             playlist.nombre,
             playlist.ajustes.intervalo_min,
             playlist.ajustes.orden.nombre()
@@ -892,6 +921,7 @@ fn intervalo(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
         let ajustes = Ajustes {
             intervalo_min: min.unwrap_or(playlist.ajustes.intervalo_min),
             orden: orden.unwrap_or(playlist.ajustes.orden),
+            al_terminar: al_terminar.unwrap_or(playlist.ajustes.al_terminar),
         };
         match playlist.origen {
             Origen::We => propias.ajustar_we(&playlist.nombre, ajustes)?,
@@ -1028,6 +1058,164 @@ fn captura(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     Ok(())
 }
 
+/// `wallux lienzo <pantalla> <pantalla>… | --quitar`.
+fn lienzo(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
+    let mut elegidas = Vec::new();
+    let mut quitar = false;
+    while let Some(arg) = args.next().map_err(error_args)? {
+        match arg {
+            Long("quitar") => quitar = true,
+            Value(v) => elegidas.push(pantalla(v)?),
+            otro => return Err(error_args(otro.unexpected())),
+        }
+    }
+    if quitar != elegidas.is_empty() {
+        return Err(Error::usuario(
+            "usa: wallux lienzo <pantalla> <pantalla>… o wallux lienzo --quitar",
+        ));
+    }
+    let n = plasma_en(rutas).lienzo(&elegidas)?;
+    let _ = cliente::pedir(&rutas.socket(), Peticion::Recargar);
+    if n == 0 {
+        println!("Ninguna pantalla comparte el fondo.");
+    } else {
+        println!("Lienzo de {n} pantallas: el fondo se reparte entre ellas.");
+    }
+    Ok(())
+}
+
+/// `wallux salud [--json] [--sin-red] [--reiniciar-render]`.
+fn salud(args: &mut lexopt::Parser) -> Resultado<()> {
+    let (mut json, mut red, mut reiniciar) = (false, true, false);
+    while let Some(arg) = args.next().map_err(error_args)? {
+        match arg {
+            Long("json") => json = true,
+            Long("sin-red") => red = false,
+            Long("reiniciar-render") => reiniciar = true,
+            otro => return Err(error_args(otro.unexpected())),
+        }
+    }
+    if reiniciar {
+        wallux::salud::reiniciar_render()?;
+        println!("wallux-render reiniciado.");
+        return Ok(());
+    }
+    let s = wallux::salud::revisar(red);
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&s).map_err(|e| Error::sistema(e.to_string()))?
+        );
+    } else {
+        print!("{}", wallux::salud::en_texto(&s));
+    }
+    Ok(())
+}
+
+/// `wallux workshop buscar|ver|suscribir`: explorar el Workshop sin salir de Wallux.
+fn workshop(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
+    use wallux::workshop::{self, Busqueda, Orden};
+    let Ok(accion) = texto(args) else {
+        use wallux::desinstalar::Sistema;
+        wallux::desinstalar::SistemaReal.abrir(wallux::desinstalar::WORKSHOP)?;
+        println!(
+            "Abriendo el Workshop en Steam. Lo que suscribas se descarga solo y sale en \
+             «wallux fondos»."
+        );
+        return Ok(());
+    };
+    let mut b = Busqueda {
+        pagina: 1,
+        ..Busqueda::default()
+    };
+    let (mut json, mut libres) = (false, Vec::<String>::new());
+    while let Some(arg) = args.next().map_err(error_args)? {
+        match arg {
+            Long("json") => json = true,
+            Long("todo-publico") => b.todo_publico = true,
+            Long("tipo") => {
+                let t = args
+                    .value()
+                    .map_err(error_args)?
+                    .string()
+                    .map_err(error_args)?;
+                if workshop::etiqueta_de_tipo(&t).is_none() {
+                    return Err(Error::usuario(format!(
+                        "tipo «{t}» desconocido (escena, video o web)"
+                    )));
+                }
+                b.tipo = Some(t);
+            }
+            Long("orden") => {
+                let o = args
+                    .value()
+                    .map_err(error_args)?
+                    .string()
+                    .map_err(error_args)?;
+                b.orden = Orden::desde_texto(&o).ok_or_else(|| {
+                    Error::usuario(format!(
+                        "orden «{o}» desconocido ({})",
+                        Orden::NOMBRES.join(", ")
+                    ))
+                })?;
+            }
+            Long("pagina") => {
+                let n = args
+                    .value()
+                    .map_err(error_args)?
+                    .string()
+                    .map_err(error_args)?;
+                b.pagina = n
+                    .parse()
+                    .map_err(|_| Error::usuario(format!("página «{n}» no es un número")))?;
+            }
+            Value(v) => libres.push(v.string().map_err(error_args)?),
+            otro => return Err(error_args(otro.unexpected())),
+        }
+    }
+    let articulos = match accion.as_str() {
+        "buscar" => {
+            b.texto = libres.join(" ");
+            workshop::buscar(rutas, &b)?
+        }
+        "ver" if !libres.is_empty() => workshop::detalles(rutas, &libres)?,
+        "suscribir" if libres.len() == 1 => {
+            workshop::abrir_en_steam(&libres[0])?;
+            println!(
+                "Página abierta en Steam: pulsa «Suscribirse» y Steam lo descarga; Wallux lo \
+                 muestra solo al terminar."
+            );
+            return Ok(());
+        }
+        _ => {
+            return Err(Error::usuario(
+                "uso: wallux workshop buscar [TEXTO] | ver <id>… | suscribir <id>",
+            ));
+        }
+    };
+    if json {
+        imprimir_json(
+            &serde_json::to_value(&articulos).map_err(|e| Error::sistema(e.to_string()))?,
+        );
+        return Ok(());
+    }
+    if articulos.is_empty() {
+        println!("No se encontró nada.");
+    }
+    for a in &articulos {
+        let marca = if a.instalado { " · ya lo tienes" } else { "" };
+        println!(
+            "{}  {} ({}, {}, {} suscripciones){marca}",
+            a.id,
+            a.titulo,
+            if a.tipo.is_empty() { "?" } else { &a.tipo },
+            workshop::tamano(a.bytes),
+            workshop::miles(a.suscripciones)
+        );
+    }
+    Ok(())
+}
+
 /// `wallux salvapantallas [MIN|no]` (y `vigilar MIN`, el proceso que lanza el rotador).
 fn salvapantallas(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     use nucleo::salvapantallas::Salvapantallas;
@@ -1146,8 +1334,10 @@ fn propia(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     let mut orden = None;
     let mut donde = None;
     let mut quitar_filtro = false;
+    let mut al_terminar = None;
     while let Some(arg) = args.next().map_err(error_args)? {
         match arg {
+            Long("al-terminar") => al_terminar = Some(si_no(&texto(args)?)?),
             Long("pantalla") => donde = Some(texto(args)?),
             Long("quitar") => quitar_filtro = true,
             Long("intervalo") => intervalo = Some(minutos(&texto(args)?)?),
@@ -1210,6 +1400,7 @@ fn propia(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
             let ajustes = Ajustes {
                 intervalo_min: intervalo.unwrap_or(actual.intervalo_min),
                 orden: orden.unwrap_or(actual.orden),
+                al_terminar: al_terminar.unwrap_or(actual.al_terminar),
             };
             propias.ajustar(&nombre, ajustes)?;
             match donde.as_deref() {
@@ -1311,13 +1502,19 @@ fn pantallas(rutas: &Rutas, json: bool) -> Resultado<()> {
         };
         let extender = if a.extender { " · extendido" } else { "" };
         let pausa = if a.pausa { " · en pausa" } else { "" };
+        let giro = match (a.giro, a.voltear.clave()) {
+            (0, "") => String::new(),
+            (g, "") => format!(" · girada {g}°"),
+            (0, v) => format!(" · volteada {v}"),
+            (g, v) => format!(" · girada {g}° y volteada {v}"),
+        };
         let fijada = if fijadas.contains(&e.pantalla) {
             " · fijada"
         } else {
             ""
         };
         println!(
-            "Pantalla {}  {tamano}  {} · {} FPS · {audio}{extender}{pausa}{fijada}\n  {fondo}",
+            "Pantalla {}  {tamano}  {} · {} FPS · {audio}{extender}{pausa}{giro}{fijada}\n  {fondo}",
             e.pantalla,
             a.encaje.nombre(),
             a.fps
@@ -1352,7 +1549,9 @@ fn ajustar(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
             "pantalla" => en = Some(pantalla(v.into())?),
             "encaje" => {
                 cambio.encaje = Some(Encaje::desde_clave(&v).ok_or_else(|| {
-                    Error::usuario(format!("encaje «{v}»: usa ajustar, recortar o estirar"))
+                    Error::usuario(format!(
+                        "encaje «{v}»: usa auto, ajustar, recortar o estirar"
+                    ))
                 })?);
             }
             "fps" => cambio.fps = Some(numero(&v)?),
@@ -1360,6 +1559,18 @@ fn ajustar(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
             "silencio" => cambio.silencio = Some(si_no(&v)?),
             "extender" => cambio.extender = Some(si_no(&v)?),
             "pausa" => cambio.pausa = Some(si_no(&v)?),
+            "giro" => {
+                cambio.giro = Some(
+                    u16::try_from(numero(&v)?)
+                        .map_err(|_| Error::usuario("el giro es 0, 90, 180 o 270"))?,
+                );
+            }
+            "voltear" => {
+                cambio.voltear =
+                    Some(nucleo::estado::Volteo::desde_clave(&v).ok_or_else(|| {
+                        Error::usuario(format!("voltear «{v}»: usa no, h, v o hv"))
+                    })?);
+            }
             otra => {
                 return Err(Error::usuario(format!(
                     "opción --{otra} desconocida (mira: wallux --ayuda)"
@@ -1417,13 +1628,42 @@ fn pausar(rutas: &Rutas, args: &mut lexopt::Parser, si: Option<bool>) -> Resulta
     Ok(())
 }
 
+/// `--guardar`, `--usar` o `--borrar-preajuste` de `wallux propiedades`.
+fn usar_preajuste(
+    rutas: &Rutas,
+    fondo: &nucleo::we::Fondo,
+    que: &str,
+    nombre: &str,
+) -> Resultado<String> {
+    use nucleo::ajustes_fondo as af;
+    let id = &fondo.id;
+    Ok(match que {
+        "guardar" => format!(
+            "Preajuste «{}» guardado.",
+            af::guardar_preajuste(rutas, id, nombre)?
+        ),
+        "usar" => {
+            af::usar_preajuste(rutas, id, nombre)?;
+            format!("«{}» usa el preajuste «{}».", fondo.titulo, nombre.trim())
+        }
+        _ => {
+            af::borrar_preajuste(rutas, id, nombre)?;
+            format!("Preajuste «{}» borrado.", nombre.trim())
+        }
+    })
+}
+
 fn propiedades(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     use nucleo::ajustes_fondo as af;
     let mut sueltos = Vec::new();
     let mut original = false;
+    let mut preajuste: Option<(&str, String)> = None;
     while let Some(arg) = args.next().map_err(error_args)? {
         match arg {
             Long("original") => original = true,
+            Long("guardar") => preajuste = Some(("guardar", texto(args)?)),
+            Long("usar") => preajuste = Some(("usar", texto(args)?)),
+            Long("borrar-preajuste") => preajuste = Some(("borrar", texto(args)?)),
             Value(v) => sueltos.push(v.string().map_err(error_args)?),
             otro => return Err(error_args(otro.unexpected())),
         }
@@ -1437,6 +1677,10 @@ fn propiedades(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     let fondo = biblioteca
         .por_id(id)
         .ok_or_else(|| Error::usuario(format!("no hay ningún fondo {id}")))?;
+    if let Some((que, nombre)) = preajuste {
+        println!("{}", usar_preajuste(rutas, fondo, que, &nombre)?);
+        return Ok(());
+    }
     let lista = af::leer_proyecto(&fondo.carpeta)?;
     let ruta = af::ruta(rutas, id);
     let mut cambios = af::cargar(&ruta);
@@ -1506,7 +1750,17 @@ fn propiedades(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
         };
         println!("  {:<22} {}: {que}{marca}", p.clave, p.texto);
     }
+    imprimir_preajustes(rutas, id);
     Ok(())
+}
+
+fn imprimir_preajustes(rutas: &Rutas, id: &str) {
+    use nucleo::ajustes_fondo as af;
+    let preajustes = af::leer_preajustes(&af::ruta_preajustes(rutas, id));
+    if !preajustes.is_empty() {
+        let nombres: Vec<&str> = preajustes.keys().map(String::as_str).collect();
+        println!("Preajustes: {}", nombres.join(", "));
+    }
 }
 
 fn motor(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {

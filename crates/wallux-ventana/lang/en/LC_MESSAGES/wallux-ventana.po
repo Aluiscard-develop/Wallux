@@ -20,6 +20,9 @@ msgstr "Fit"
 msgid "Rellenar (recorta)"
 msgstr "Fill (crop)"
 
+msgid "Automático"
+msgstr "Automatic"
+
 msgid "Estirar"
 msgstr "Stretch"
 
@@ -160,6 +163,12 @@ msgstr "Each wallpaper lasts"
 
 msgid "Aleatorio"
 msgstr "Random"
+
+msgid "Vídeos: hasta que terminen"
+msgstr "Videos: until they end"
+
+msgid "Cambiar al terminar el vídeo"
+msgstr "Change when the video ends"
 
 msgid "Secuencial"
 msgstr "In order"
@@ -618,6 +627,108 @@ msgstr "Unmute all"
 
 msgid "Cada pantalla"
 msgstr "Each screen"
+
+msgid "Preajustes"
+msgstr "Presets"
+
+msgid "Preajuste"
+msgstr "Preset"
+
+msgid "Usar"
+msgstr "Apply"
+
+msgid "Nombre nuevo"
+msgstr "New name"
+
+msgid "Nombre del preajuste"
+msgstr "Preset name"
+
+msgid "Guardar los de ahora"
+msgstr "Save current"
+
+msgid "Estado"
+msgstr "Status"
+
+msgid "Mirando…"
+msgstr "Checking…"
+
+msgid "Comprobar"
+msgstr "Check"
+
+msgid "Reiniciar renderizador"
+msgstr "Restart renderer"
+
+msgid "Servicios, memoria, cada cuánto sale un cuadro de las escenas (p95 alto = tirones), los últimos registros y si hay versión nueva. También: wallux salud."
+msgstr "Services, memory, how often a scene frame comes out (high p95 = stutter), the latest logs and whether there is a new version. Also: wallux salud."
+
+msgid "Girar"
+msgstr "Rotate"
+
+msgid "{} giro"
+msgstr "{} rotation"
+
+msgid "Sin voltear"
+msgstr "No flip"
+
+msgid "Voltear ↔"
+msgstr "Flip ↔"
+
+msgid "Voltear ↕"
+msgstr "Flip ↕"
+
+msgid "Voltear los dos"
+msgstr "Flip both"
+
+msgid "{} volteo"
+msgstr "{} flip"
+
+msgid "Abrir en Steam"
+msgstr "Open in Steam"
+
+msgid "Buscar en el Workshop (vacío: lo más popular)"
+msgstr "Search the Workshop (empty: most popular)"
+
+msgid "Escenas"
+msgstr "Scenes"
+
+msgid "Vídeos"
+msgstr "Videos"
+
+msgid "Popular esta semana"
+msgstr "Popular this week"
+
+msgid "Recientes"
+msgstr "Most recent"
+
+msgid "Mejor valorados"
+msgstr "Top rated"
+
+msgid "Más suscritos"
+msgstr "Most subscribed"
+
+msgid "Buscando…"
+msgstr "Searching…"
+
+msgid "Buscar"
+msgstr "Search"
+
+msgid "Ya lo tienes"
+msgstr "Already installed"
+
+msgid "Suscribirse"
+msgstr "Subscribe"
+
+msgid "Suscribirse a {}"
+msgstr "Subscribe to {}"
+
+msgid "← Anterior"
+msgstr "← Previous"
+
+msgid "Página {}"
+msgstr "Page {}"
+
+msgid "Siguiente →"
+msgstr "Next →"
 
 # --- Selector simplificado: lo que salió de las teclas -------------------------------------
 

@@ -78,6 +78,12 @@ pub fn pedidos(escritorios: &[Escritorio]) -> BTreeMap<i64, Pedido> {
                 .and_then(|(w, h)| Some([u32::try_from(w).ok()?, u32::try_from(h).ok()?]))
                 .filter(|[w, h]| *w > 0 && *h > 0)
                 .unwrap_or([1920, 1080]);
+            // Girada 90° o 270° (`Giro`), el fondo de Plasma gira la imagen: se pinta tumbada.
+            let tam = if e.ajustes.is_some_and(|a| a.giro % 180 == 90) {
+                [tam[1], tam[0]]
+            } else {
+                tam
+            };
             Some((
                 e.id,
                 Pedido {
@@ -86,7 +92,7 @@ pub fn pedidos(escritorios: &[Escritorio]) -> BTreeMap<i64, Pedido> {
                     archivo: ruta.file_name()?.to_string_lossy().into_owned(),
                     tam,
                     // Extendido no hay bandas: las dos pantallas tienen que casar.
-                    encaje: if trozo.is_some() && encaje == Encaje::Ajustar {
+                    encaje: if trozo.is_some() && matches!(encaje, Encaje::Ajustar | Encaje::Auto) {
                         Encaje::Recortar
                     } else {
                         encaje
@@ -370,7 +376,9 @@ pub fn servir<S: Shell + 'static>(
     let raton_hilo = Arc::clone(&raton);
     // El script de KWin «wallux-raton» manda aquí el cursor; sin él no hay parallax con el ratón.
     let silencios = Arc::new(crate::raton::Silencios::default());
-    let _bus = match crate::raton::publicar(raton, Arc::clone(&silencios)) {
+    let ritmos = Arc::new(crate::ritmo::Ritmos::default());
+    let ritmos_hilo = Arc::clone(&ritmos);
+    let _bus = match crate::raton::publicar(raton, Arc::clone(&silencios), ritmos) {
         Ok(c) => Some(c),
         Err(e) => {
             eprintln!("wallux-render: sin ratón para el parallax (D-Bus: {e})");
@@ -382,7 +390,10 @@ pub fn servir<S: Shell + 'static>(
         .spawn(move || {
             crate::hilo::ejecutar(
                 &ordenes,
-                &|c| cuadros_tx.send(c).is_ok(),
+                &|c| {
+                    ritmos_hilo.apuntar(c.id, std::time::Instant::now());
+                    cuadros_tx.send(c).is_ok()
+                },
                 &assets,
                 &audio_hilo,
                 &raton_hilo,

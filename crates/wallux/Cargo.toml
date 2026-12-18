@@ -17,6 +17,7 @@ path = "src/main.rs"
 [dependencies]
 nucleo.workspace = true
 kde.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 lexopt = "0.3.2"
 # Hora local para las reglas (lee la zona de /etc/localtime sin código inseguro).

@@ -93,6 +93,8 @@ WallpaperItem {
         bloqueo: raiz.configuration.AlBloquear || "pausar",
         bateria: raiz.configuration.ConBateria || "nada",
         juego: raiz.configuration.ConJuego || "nada",
+        sonido: raiz.configuration.AlSonar || "nada",
+        sonidoExcluido: raiz.configuration.SonidoExcluido || "",
         // La cámara lenta solo la saben hacer los vídeos y las escenas.
         lento: raiz.configuration.EnVezDePausa === "lento" && (tipo === "video" || tipo === "scene")
     })
@@ -100,7 +102,8 @@ WallpaperItem {
         ventanas: vigia.status === Loader.Ready ? vigia.item.ventanas : [],
         bloqueado: sistema.status === Loader.Ready && sistema.item.bloqueado,
         bateria: sistema.status === Loader.Ready && sistema.item.bateria,
-        juego: sistema.status === Loader.Ready && sistema.item.juego
+        juego: sistema.status === Loader.Ready && sistema.item.juego,
+        sonando: sonido.status === Loader.Ready ? sonido.item.sonando : null
     })
     // Lo que se aplica: va detrás de `deseo` el tiempo del retardo al soltar.
     property var auto: ({ pausar: false, oculto: false, silenciar: false, lento: false })
@@ -195,6 +198,15 @@ WallpaperItem {
             console.warn("wallux: sin pausa por ventanas (falta org.kde.taskmanager)")
     }
 
+    // Solo con «si otra app suena» puesto: MPRIS no se mira si no hace falta.
+    Loader {
+        id: sonido
+        active: raiz.reglas.sonido !== "nada"
+        source: "Sonido.qml"
+        onStatusChanged: if (status === Loader.Error)
+            console.warn("wallux: sin pausa por sonido (falta org.kde.plasma.private.mpris)")
+    }
+
     Loader {
         id: sistema
         source: "Sistema.qml"
@@ -230,17 +242,32 @@ WallpaperItem {
 
     // Extendido por todas las pantallas («SpanScreens»): vídeo y web ocupan el rectángulo que las
     // abarca a todas y aquí se ve solo el trozo de esta. Las escenas las reparte wallux-render.
+    // Con un lienzo («Lienzo», `wallux lienzo 0 1`), solo las pantallas elegidas: «x,y,w,h;…».
+    // Girada o volteada, la pantalla no se extiende.
+    readonly property int giro: [0, 90, 180, 270].indexOf(raiz.configuration.Giro) >= 0
+        ? raiz.configuration.Giro : 0
+    readonly property string voltear: raiz.configuration.Voltear || ""
+    readonly property bool tumbada: giro === 90 || giro === 270
     readonly property bool extendido: raiz.configuration.SpanScreens === true
         && (tipo === "video" || tipo === "web") && Qt.application.screens.length > 1
+        && giro === 0 && voltear === ""
+    readonly property var cajasLienzo: {
+        const texto = String(raiz.configuration.Lienzo || "");
+        const cajas = texto.split(";").map(c => c.split(",").map(Number))
+            .filter(c => c.length === 4 && c.every(n => isFinite(n)) && c[2] > 0 && c[3] > 0);
+        if (cajas.length > 1)
+            return cajas;
+        return Qt.application.screens.map(p => [p.virtualX, p.virtualY, p.width, p.height]);
+    }
     readonly property rect conjunto: {
         if (!extendido)
-            return Qt.rect(0, 0, width, height);
+            return Qt.rect(0, 0, vista.width, vista.height);
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-        for (const p of Qt.application.screens) {
-            x0 = Math.min(x0, p.virtualX);
-            y0 = Math.min(y0, p.virtualY);
-            x1 = Math.max(x1, p.virtualX + p.width);
-            y1 = Math.max(y1, p.virtualY + p.height);
+        for (const c of cajasLienzo) {
+            x0 = Math.min(x0, c[0]);
+            y0 = Math.min(y0, c[1]);
+            x1 = Math.max(x1, c[0] + c[2]);
+            y1 = Math.max(y1, c[1] + c[3]);
         }
         return Qt.rect(x0 - Screen.virtualX, y0 - Screen.virtualY, x1 - x0, y1 - y0);
     }
@@ -248,29 +275,44 @@ WallpaperItem {
     Item {
         id: caja
         anchors.fill: parent
-        clip: raiz.extendido
+        clip: raiz.extendido || raiz.giro !== 0
 
-        Loader {
-            id: cargador
-            x: raiz.conjunto.x
-            y: raiz.conjunto.y
-            width: raiz.conjunto.width
-            height: raiz.conjunto.height
-            source: raiz.tipo === "scene" ? "Escena.qml"
-                  : raiz.tipo === "video" ? "Video.qml"
-                  : raiz.tipo === "web" ? "Web.qml"
-                  : raiz.tipo === "imagen" ? "Imagen.qml" : ""
-            onLoaded: {
-                item.archivo = Qt.binding(() => raiz.archivo);
-                item.configuracion = Qt.binding(() => raiz.configuration);
-                item.quieto = Qt.binding(() => raiz.quieto);
-                if ("silenciado" in item)
-                    item.silenciado = Qt.binding(() => raiz.auto.silenciar);
-                if ("velocidad" in item)
-                    item.velocidad = Qt.binding(() => raiz.velocidad);
+        // Girada 90° o 270°, el fondo se monta con los lados cambiados y se gira para llenarla.
+        Item {
+            id: vista
+            anchors.centerIn: parent
+            width: raiz.tumbada ? parent.height : parent.width
+            height: raiz.tumbada ? parent.width : parent.height
+            rotation: raiz.giro
+            transform: Scale {
+                origin.x: vista.width / 2
+                origin.y: vista.height / 2
+                xScale: raiz.voltear.indexOf("h") >= 0 ? -1 : 1
+                yScale: raiz.voltear.indexOf("v") >= 0 ? -1 : 1
             }
-            onStatusChanged: if (status === Loader.Error)
-                console.warn("wallux: no se pudo cargar", source, "(¿falta un módulo de Qt?)")
+
+            Loader {
+                id: cargador
+                x: raiz.conjunto.x
+                y: raiz.conjunto.y
+                width: raiz.conjunto.width
+                height: raiz.conjunto.height
+                source: raiz.tipo === "scene" ? "Escena.qml"
+                      : raiz.tipo === "video" ? "Video.qml"
+                      : raiz.tipo === "web" ? "Web.qml"
+                      : raiz.tipo === "imagen" ? "Imagen.qml" : ""
+                onLoaded: {
+                    item.archivo = Qt.binding(() => raiz.archivo);
+                    item.configuracion = Qt.binding(() => raiz.configuration);
+                    item.quieto = Qt.binding(() => raiz.quieto);
+                    if ("silenciado" in item)
+                        item.silenciado = Qt.binding(() => raiz.auto.silenciar);
+                    if ("velocidad" in item)
+                        item.velocidad = Qt.binding(() => raiz.velocidad);
+                }
+                onStatusChanged: if (status === Loader.Error)
+                    console.warn("wallux: no se pudo cargar", source, "(¿falta un módulo de Qt?)")
+            }
         }
     }
 

@@ -18,6 +18,22 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 - **36 transiciones** (antes 44): fuera estrellas, cuadros, caleidoscopio, arcoíris, cartas,
   lamas, corazón, burbujas y telón; nueva «círculo»; «deslizar» sin rebote y «zoom» más ligero.
 
+- **Ideas de waywallen** (segunda tanda, `doc/09-ideas-de-waywallen.md`):
+  - **Cambiar al terminar el vídeo**: casilla «Vídeos: hasta que terminen» en cada playlist o
+    `--al-terminar si`.
+  - **Pausa con la ventana activa** y **pausar o silenciar cuando otra app suena** (con
+    excepciones), en «Pausa automática» del fondo.
+  - **Preajustes** de las propiedades de cada fondo (`wallux propiedades <id> --guardar-preajuste`).
+  - **Estado**: `wallux salud` y grupo «Estado» en Ajustes (servicios, memoria, ritmo de cuadros,
+    registros, versión nueva, reiniciar el renderizador).
+  - **Lienzos** (`wallux lienzo 0 1`), **girar** y **voltear** el fondo de cada pantalla.
+  - **Workshop desde Wallux**: buscar sin cuenta (`wallux workshop buscar`, vista «Workshop») y
+    suscribirse en Steam con un clic.
+  - **Fondos de modelos 3D**: `wallux agregar modelo.glb` (o `.gltf`), con animaciones, giro y luz.
+- **Encaje automático** (nuevo por defecto): cada fondo cubre la pantalla y se ve bien. Si al
+  recortarlo se pierde poco, se recorta; si no (un vídeo ancho en la pantalla vertical), va entero
+  sobre una copia suya agrandada y desenfocada. Las escenas se recortan, como en Wallpaper Engine.
+  `wallux ajustar --encaje auto` o «Automático» en Pantallas.
 - **Ideas de otros 10 proyectos** (Wallpaper Engine, Lively, linux-wallpaperengine, Hidamari,
   Komorebi, Plash, swww, mpvpaper, Smart Video Wallpaper y el plugin de KDE; ver
   `doc/10-ideas-de-otros-proyectos.md`):
@@ -151,6 +167,15 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 - **36 transitions** (was 44): removed stars, squares, kaleidoscope, rainbow, cards, slats, heart,
   bubbles and curtain; new “circle”; “slide” without bounce and a lighter “zoom”.
 
+- **Ideas from waywallen** (second round): change when the video ends, pause with the focused
+  window and pause or mute when another app plays sound, presets for each wallpaper's properties,
+  `wallux salud` and a «Status» group in Settings, canvases plus rotate and flip per screen,
+  browse the Steam Workshop without an account and subscribe in Steam, and **3D glTF model
+  wallpapers** (`wallux agregar model.glb`, animations included).
+- **Automatic fit** (new default): every wallpaper covers the screen and looks good. If cropping
+  loses little, it crops; otherwise (a wide video on the vertical screen) it is shown whole over a
+  blurred, enlarged copy of itself. Scenes are cropped, as in Wallpaper Engine.
+  `wallux ajustar --encaje auto` or «Automatic» in Screens.
 - **Ideas from 10 other projects** (`doc/10-ideas-de-otros-proyectos.md`): scenes react to clicks
   and know what music is playing (SceneScript); new rules `program:`, `desktop:` (wallpaper per
   virtual desktop) and `theme:dark|light`; shader wallpapers (`wallux agregar waves.frag`); slow

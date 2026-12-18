@@ -22,7 +22,9 @@ pub struct Vista {
 
 impl Vista {
     /// Qué parte de una escena `ancho×alto` se ve en una salida `salida` con `encaje`.
-    /// `Ajustar` deja bandas (se ve más que la escena), `Recortar` corta lo que sobra.
+    /// `Ajustar` deja bandas (se ve más que la escena), `Recortar` corta lo que sobra. `Auto`
+    /// recorta: una escena se mueve y sigue el ratón, y entera con fondo desenfocado quedaría
+    /// pequeña (Wallpaper Engine también la recorta).
     pub fn nueva(escena: [f32; 2], salida: [u32; 2], encaje: Encaje) -> Self {
         #[allow(clippy::cast_precision_loss)] // resoluciones de pantalla
         let salida = [salida[0].max(1) as f32, salida[1].max(1) as f32];
@@ -30,13 +32,13 @@ impl Vista {
         let centro = [w / 2.0, h / 2.0];
         let medio = match encaje {
             Encaje::Estirar => [w / 2.0, h / 2.0],
-            Encaje::Recortar | Encaje::Ajustar => {
+            Encaje::Recortar | Encaje::Ajustar | Encaje::Auto => {
                 let sx = salida[0] / w;
                 let sy = salida[1] / h;
-                let s = if encaje == Encaje::Recortar {
-                    sx.max(sy)
-                } else {
+                let s = if encaje == Encaje::Ajustar {
                     sx.min(sy)
+                } else {
+                    sx.max(sy)
                 };
                 [salida[0] / s / 2.0, salida[1] / s / 2.0]
             }
@@ -110,6 +112,8 @@ mod pruebas {
         assert!(cerca(recortar.medio, [303.75, 540.0]));
         let ajustar = Vista::nueva([1920.0, 1080.0], [1080, 1920], Encaje::Ajustar);
         assert!(cerca(ajustar.medio, [960.0, 1706.6666]));
+        let auto = Vista::nueva([1920.0, 1080.0], [1080, 1920], Encaje::Auto);
+        assert!(cerca(auto.medio, recortar.medio));
         let estirar = Vista::nueva([1920.0, 1080.0], [1080, 1920], Encaje::Estirar);
         assert!(cerca(estirar.medio, [960.0, 540.0]));
         assert!(cerca(estirar.a_recorte([0.0, 0.0]), [-1.0, -1.0]));

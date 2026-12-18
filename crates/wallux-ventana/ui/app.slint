@@ -24,6 +24,9 @@ export struct ItemPantalla {
     volumen: int,
     // Lo que va «a todas las pantallas» no la cambia.
     fijada: bool,
+    // Giro (0–3: 0°, 90°, 180°, 270°) y volteo (0 no, 1 horizontal, 2 vertical, 3 los dos).
+    giro: int,
+    voltear: int,
 }
 
 // Un modo del selector en «Ajustes»: si lo recorre la tecla M.
@@ -161,6 +164,7 @@ component FilaPropiedad inherits Rectangle {
 component TarjetaPantalla inherits Rectangle {
     in property <ItemPantalla> datos;
     callback cambiar(int /* encaje */, int /* fps */, bool /* silencio */, int /* volumen */);
+    callback orientar(int /* giro */, int /* volteo */);
     callback fijar(bool);
     border-radius: 10px;
     background: Palette.alternate-background;
@@ -183,7 +187,7 @@ component TarjetaPantalla inherits Rectangle {
                     width: parent.width;
                     height: parent.height;
                     source: root.datos.vista-previa;
-                    image-fit: root.datos.encaje == 0 ? contain : root.datos.encaje == 1 ? cover : fill;
+                    image-fit: root.datos.encaje == 0 ? contain : root.datos.encaje == 2 ? fill : cover;
                 }
                 Rectangle {
                     border-radius: 4px;
@@ -214,7 +218,7 @@ component TarjetaPantalla inherits Rectangle {
                 spacing: 8px;
                 Text { text: @tr("Encaje"); vertical-alignment: center; width: 70px; color: Palette.foreground; }
                 ComboBox {
-                    model: [@tr("Ajustar"), @tr("Rellenar (recorta)"), @tr("Estirar")];
+                    model: [@tr("Ajustar"), @tr("Rellenar (recorta)"), @tr("Estirar"), @tr("Automático")];
                     current-index: root.datos.encaje;
                     accessible-label: @tr("{} encaje", root.datos.titulo);
                     selected => { root.cambiar(self.current-index, root.datos.fps, root.datos.silencio, root.datos.volumen); }
@@ -247,6 +251,22 @@ component TarjetaPantalla inherits Rectangle {
                     edited(v) => { root.cambiar(root.datos.encaje, root.datos.fps, root.datos.silencio, v); }
                 }
             }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { text: @tr("Girar"); vertical-alignment: center; width: 70px; color: Palette.foreground; }
+                ComboBox {
+                    model: ["0°", "90°", "180°", "270°"];
+                    current-index: root.datos.giro;
+                    accessible-label: @tr("{} giro", root.datos.titulo);
+                    selected => { root.orientar(self.current-index, root.datos.voltear); }
+                }
+                ComboBox {
+                    model: [@tr("Sin voltear"), @tr("Voltear ↔"), @tr("Voltear ↕"), @tr("Voltear los dos")];
+                    current-index: root.datos.voltear;
+                    accessible-label: @tr("{} volteo", root.datos.titulo);
+                    selected => { root.orientar(root.datos.giro, self.current-index); }
+                }
+            }
             CheckBox {
                 text: @tr("Fijada: no cambia con lo que va a todas las pantallas");
                 checked: root.datos.fijada;
@@ -277,6 +297,15 @@ export struct ItemPerfil {
     nombre: string,
     resumen: string,
     activo: bool,
+}
+
+// Un fondo encontrado en el Workshop de Steam.
+export struct ItemWorkshop {
+    id: string,
+    titulo: string,
+    detalle: string,
+    instalado: bool,
+    imagen: image,
 }
 
 export struct ItemPlaylist {
@@ -534,6 +563,7 @@ export component Ventana inherits Window {
     in property <bool> vista-sonando;
     in-out property <int> vista-intervalo: 30;
     in-out property <int> vista-orden;
+    in-out property <bool> vista-al-terminar;
     // in-out: al elegir otro fondo se borra el aviso viejo para que se vea su nombre.
     in-out property <string> mensaje;
     in property <bool> mensaje-error;
@@ -585,7 +615,11 @@ export component Ventana inherits Window {
     in property <bool> sel-barra-abajo;
     in property <bool> sel-ayuda: true;
     // Buscador de Ajustes: qué grupos se ven (en el orden en que aparecen).
-    in property <[bool]> grupos-ajustes: [true, true, true, true, true, true, true, true];
+    in property <[bool]> grupos-ajustes: [true, true, true, true, true, true, true, true, true];
+    in property <string> salud;
+    in property <bool> salud-mirando;
+    callback comprobar-salud();
+    callback reiniciar-render();
     in property <bool> sin-ajustes;
     callback buscar-ajuste(string);
     in property <[ItemTecla]> teclas-selector;
@@ -628,13 +662,14 @@ export component Ventana inherits Window {
     callback renombrar-playlist(string);
     callback filtrar-playlist(string);
     callback borrar-playlist();
-    callback ajustar-playlist(int, int);
+    callback ajustar-playlist(int, int, bool);
     callback intervalo-original();
     callback abrir-pantallas();
     callback abrir-preferencias();
     // Mezclador: volumen y silencio de una pantalla (-1 = todas) sin tocar lo demás.
     callback mezclar(int /* pantalla */, bool /* silencio */, int /* volumen */);
     callback ajustar-pantalla(int /* pantalla */, int /* encaje */, int /* fps */, bool /* silencio */, int /* volumen */);
+    callback orientar-pantalla(int /* pantalla */, int /* giro 0–3 */, int /* volteo 0–3 */);
     callback extender(bool);
     callback fijar-pantalla(int, bool);
     // Pantalla de bloqueo: qué tiene, si sigue a la principal y si es de Wallux.
@@ -648,11 +683,27 @@ export component Ventana inherits Window {
     callback quitar-atajo();
     callback agregar-fondo();
     callback abrir-workshop();
+    // Vista Workshop (-7): buscar sin cuenta, suscribirse en Steam.
+    callback abrir-workshop-steam();
+    callback buscar-workshop(string, int, int, int);
+    callback suscribir-workshop(string);
+    in-out property <[ItemWorkshop]> ws-resultados;
+    in-out property <bool> ws-buscando;
+    in-out property <string> ws-aviso;
+    in-out property <int> ws-pagina: 1;
+    in-out property <int> ws-tipo;
+    in-out property <int> ws-orden;
+    in-out property <string> ws-texto;
     in property <string> ajustes-titulo;
     in property <[ItemPropiedad]> lista-propiedades;
     callback abrir-ajustes(string);
     callback cambiar-propiedad(string /* clave */, string /* valor */);
     callback propiedad-original(string /* clave; vacía = todas */);
+    // Preajustes del fondo (de waywallen): conjuntos de ajustes con nombre.
+    in property <[string]> lista-preajustes;
+    callback guardar-preajuste(string);
+    callback usar-preajuste(string);
+    callback borrar-preajuste(string);
     callback cerrar-ajustes();
     // Estudio de un fondo: efectos de imagen y colores del tema.
     in property <string> estudio-titulo;
@@ -733,7 +784,7 @@ export component Ventana inherits Window {
                     titulo: @tr("Biblioteca");
                     detalle: @tr("{n} fondo instalado" | "{n} fondos instalados" % root.total);
                     // Propiedades (-3) y Estudio (-6) se abren desde la Biblioteca.
-                    activa: root.vista == -1 || root.vista == -3 || root.vista == -6;
+                    activa: root.vista == -1 || root.vista == -3 || root.vista == -6 || root.vista == -7;
                     pulsada => { root.abrir-vista(-1); }
                 }
                 EntradaLateral {
@@ -930,6 +981,7 @@ export component Ventana inherits Window {
                     TituloGrupo { text: @tr("Cada pantalla"); }
                     for p in root.lista-pantallas: TarjetaPantalla {
                         datos: p;
+                        orientar(giro, volteo) => { root.orientar-pantalla(p.pantalla, giro, volteo); }
                         cambiar(encaje, fps, silencio, volumen) => {
                             root.ajustar-pantalla(p.pantalla, encaje, fps, silencio, volumen);
                         }
@@ -1471,12 +1523,176 @@ export component Ventana inherits Window {
                             text: @tr("Para un fondo concreto: clic derecho en su tarjeta → «Poner en la pantalla de bloqueo». Los vídeos se ven tal cual; escenas y web, con su vista previa.");
                         }
                     }
+
+                    if root.grupos-ajustes[8]: VerticalLayout {
+                        spacing: 8px;
+                        TituloGrupo { text: @tr("Estado"); }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Button {
+                                text: root.salud-mirando ? @tr("Mirando…") : @tr("Comprobar");
+                                enabled: !root.salud-mirando;
+                                clicked => { root.comprobar-salud(); }
+                            }
+                            Button {
+                                text: @tr("Reiniciar renderizador");
+                                clicked => { root.reiniciar-render(); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+                        if root.salud != "": Text {
+                            text: root.salud;
+                            font-family: "monospace";
+                            wrap: word-wrap;
+                            color: Palette.foreground;
+                        }
+                        Apoyo {
+                            text: @tr("Servicios, memoria, cada cuánto sale un cuadro de las escenas (p95 alto = tirones), los últimos registros y si hay versión nueva. También: wallux salud.");
+                        }
+                    }
                 }
             }
             Text {
                 text: root.mensaje;
                 color: root.mensaje != "" && root.mensaje-error ? root.rojo : Palette.foreground;
                 wrap: word-wrap;
+            }
+        }
+
+        // --- Workshop de Steam: buscar y suscribirse ------------------------------------------
+        if root.vista == -7: VerticalLayout {
+            padding: 16px;
+            spacing: 10px;
+            horizontal-stretch: 1;
+            HorizontalLayout {
+                spacing: 10px;
+                Button {
+                    text: @tr("← Volver");
+                    clicked => { root.abrir-vista(-1); }
+                }
+                Text {
+                    text: "Workshop";
+                    font-size: 20px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    color: Palette.foreground;
+                }
+                Button {
+                    text: @tr("Abrir en Steam");
+                    clicked => { root.abrir-workshop-steam(); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                ws-busqueda := LineEdit {
+                    horizontal-stretch: 1;
+                    text <=> root.ws-texto;
+                    placeholder-text: @tr("Buscar en el Workshop (vacío: lo más popular)");
+                    init => { self.focus(); }
+                    accepted => {
+                        root.ws-pagina = 1;
+                        root.buscar-workshop(root.ws-texto, root.ws-tipo, root.ws-orden, 1);
+                    }
+                }
+                ComboBox {
+                    width: 120px;
+                    model: [@tr("Todos"), @tr("Escenas"), @tr("Vídeos"), @tr("Web")];
+                    current-index <=> root.ws-tipo;
+                    accessible-label: @tr("Tipo");
+                }
+                ComboBox {
+                    width: 160px;
+                    model: [@tr("Popular esta semana"), @tr("Recientes"), @tr("Mejor valorados"), @tr("Más suscritos")];
+                    current-index <=> root.ws-orden;
+                    accessible-label: @tr("Orden");
+                }
+                Button {
+                    text: root.ws-buscando ? @tr("Buscando…") : @tr("Buscar");
+                    enabled: !root.ws-buscando;
+                    primary: true;
+                    clicked => {
+                        root.ws-pagina = 1;
+                        root.buscar-workshop(root.ws-texto, root.ws-tipo, root.ws-orden, 1);
+                    }
+                }
+            }
+            Text {
+                text: root.ws-aviso;
+                wrap: word-wrap;
+                color: Palette.foreground.transparentize(0.3);
+            }
+            ListView {
+                vertical-stretch: 1;
+                for a in root.ws-resultados: Rectangle {
+                    height: 92px;
+                    HorizontalLayout {
+                        padding: 6px;
+                        spacing: 12px;
+                        Rectangle {
+                            width: 142px;
+                            background: #000;
+                            border-radius: 6px;
+                            clip: true;
+                            Image {
+                                width: parent.width;
+                                height: parent.height;
+                                source: a.imagen;
+                                image-fit: cover;
+                            }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 4px;
+                            Text {
+                                text: a.titulo;
+                                font-weight: 600;
+                                overflow: elide;
+                                color: Palette.foreground;
+                            }
+                            Text {
+                                text: a.detalle;
+                                overflow: elide;
+                                color: Palette.foreground.transparentize(0.35);
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Button {
+                                text: a.instalado ? @tr("Ya lo tienes") : @tr("Suscribirse");
+                                enabled: !a.instalado;
+                                accessible-label: @tr("Suscribirse a {}", a.titulo);
+                                clicked => { root.suscribir-workshop(a.id); }
+                            }
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: center;
+                Button {
+                    text: @tr("← Anterior");
+                    enabled: root.ws-pagina > 1 && !root.ws-buscando;
+                    clicked => {
+                        root.ws-pagina -= 1;
+                        root.buscar-workshop(root.ws-texto, root.ws-tipo, root.ws-orden, root.ws-pagina);
+                    }
+                }
+                Text {
+                    text: @tr("Página {}", root.ws-pagina);
+                    vertical-alignment: center;
+                    color: Palette.foreground;
+                }
+                Button {
+                    text: @tr("Siguiente →");
+                    enabled: root.ws-resultados.length > 0 && !root.ws-buscando;
+                    clicked => {
+                        root.ws-pagina += 1;
+                        root.buscar-workshop(root.ws-texto, root.ws-tipo, root.ws-orden, root.ws-pagina);
+                    }
+                }
             }
         }
 
@@ -1700,6 +1916,41 @@ export component Ventana inherits Window {
             if root.lista-propiedades.length > 0: Apoyo {
                 text: @tr("Se aplican al momento si el fondo está puesto. Se guardan en Wallux: los archivos de Wallpaper Engine no se tocan.");
             }
+            if root.lista-propiedades.length > 0: HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: @tr("Preajustes");
+                    vertical-alignment: center;
+                    color: Palette.foreground;
+                }
+                preajuste := ComboBox {
+                    width: 200px;
+                    model: root.lista-preajustes;
+                    enabled: root.lista-preajustes.length > 0;
+                    accessible-label: @tr("Preajuste");
+                }
+                Button {
+                    text: @tr("Usar");
+                    enabled: root.lista-preajustes.length > 0;
+                    clicked => { root.usar-preajuste(preajuste.current-value); }
+                }
+                Button {
+                    text: @tr("Borrar");
+                    enabled: root.lista-preajustes.length > 0;
+                    clicked => { root.borrar-preajuste(preajuste.current-value); }
+                }
+                nombre-preajuste := LineEdit {
+                    width: 180px;
+                    placeholder-text: @tr("Nombre nuevo");
+                    accessible-label: @tr("Nombre del preajuste");
+                    accepted(t) => { root.guardar-preajuste(t); self.text = ""; }
+                }
+                Button {
+                    text: @tr("Guardar los de ahora");
+                    clicked => { root.guardar-preajuste(nombre-preajuste.text); nombre-preajuste.text = ""; }
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
             if root.lista-propiedades.length > 0: ScrollView {
                 vertical-stretch: 1;
                 VerticalLayout {
@@ -1785,7 +2036,7 @@ export component Ventana inherits Window {
                     maximum: 1440;
                     value <=> root.vista-intervalo;
                     accessible-label: @tr("Minutos por fondo");
-                    edited(v) => { root.ajustar-playlist(v, root.vista-orden); }
+                    edited(v) => { root.ajustar-playlist(v, root.vista-orden, root.vista-al-terminar); }
                 }
                 Text {
                     text: "min";
@@ -1797,7 +2048,13 @@ export component Ventana inherits Window {
                     model: [@tr("Aleatorio"), @tr("Secuencial")];
                     current-index <=> root.vista-orden;
                     accessible-label: @tr("Orden");
-                    selected => { root.ajustar-playlist(root.vista-intervalo, self.current-index); }
+                    selected => { root.ajustar-playlist(root.vista-intervalo, self.current-index, root.vista-al-terminar); }
+                }
+                CheckBox {
+                    text: @tr("Vídeos: hasta que terminen");
+                    checked <=> root.vista-al-terminar;
+                    accessible-label: @tr("Cambiar al terminar el vídeo");
+                    toggled => { root.ajustar-playlist(root.vista-intervalo, root.vista-orden, self.checked); }
                 }
                 if root.vista-ajustada: Button {
                     text: @tr("Usar el de Wallpaper Engine");

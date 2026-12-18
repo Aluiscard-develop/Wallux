@@ -4,7 +4,8 @@
 .pragma library
 
 // Cuándo paran las ventanas el fondo de su pantalla, de menos a más.
-var NIVELES = ["nunca", "completa", "maximizada", "cualquiera"];
+// «foco»: además, la ventana activa de esta pantalla (idea de waywallen).
+var NIVELES = ["nunca", "completa", "maximizada", "foco", "cualquiera"];
 // Qué hacer con la batería o con GameMode.
 var ACCIONES = ["nada", "pausar", "silenciar"];
 
@@ -33,7 +34,7 @@ function excluida(lista, appId, titulo) {
     return lista.some(function (re) { return re.test(a) || re.test(t); });
 }
 
-// ventanas: [{ appId, titulo, completa, maximizada, minimizada }] de esta pantalla.
+// ventanas: [{ appId, titulo, completa, maximizada, minimizada, activa }] de esta pantalla.
 // → { completa: hay una a pantalla completa que para; otra: para alguna que deja ver el fondo }.
 function porVentanas(ventanas, cual, excluidas) {
     var n = nivel(cual);
@@ -44,15 +45,23 @@ function porVentanas(ventanas, cual, excluidas) {
             return;
         if (v.completa && n >= 1)
             r.completa = true;
-        else if ((v.maximizada && n >= 2) || n >= 3)
+        else if ((v.maximizada && n >= 2) || (v.activa && n >= 3) || n >= 4)
             r.otra = true;
     });
     return r;
 }
 
-// cfg: { ventanas, excluidas, bloqueo: "nada"|"pausar", bateria, juego: una de ACCIONES,
-//        lento: cámara lenta en vez de pausa (solo vídeos y escenas, lo decide main.qml) }
-// hechos: { ventanas, bloqueado, bateria, juego }
+// Qué hacer porque otra app suena (MPRIS): la acción de `cfg.sonido`, salvo que esa app sea una
+// de `cfg.sonidoExcluido` (mismos patrones que las ventanas, con su id o su nombre).
+function porSonido(cfg, sonando) {
+    if (!sonando || !cfg.sonido)
+        return "nada";
+    return excluida(patrones(cfg.sonidoExcluido), sonando.id, sonando.nombre) ? "nada" : cfg.sonido;
+}
+
+// cfg: { ventanas, excluidas, bloqueo: "nada"|"pausar", bateria, juego, sonido: una de ACCIONES,
+//        sonidoExcluido, lento: cámara lenta en vez de pausa (solo vídeos y escenas, main.qml) }
+// hechos: { ventanas, bloqueado, bateria, juego, sonando: null o { id, nombre } }
 // → { pausar, oculto, silenciar, lento }. `oculto`: el fondo no se ve (pantalla completa o
 // bloqueo), así que se para sin foto encima; si no, main.qml deja una foto mientras está parado.
 // `lento`: en vez de esa pausa con foto, el fondo sigue moviéndose despacio (idea de Smart Video
@@ -62,13 +71,16 @@ function decidir(cfg, hechos) {
     var bloqueo = !!hechos.bloqueado && cfg.bloqueo === "pausar";
     var bateria = !!hechos.bateria ? cfg.bateria : "nada";
     var juego = !!hechos.juego ? cfg.juego : "nada";
-    var visible = (v.otra && !v.completa) || bateria === "pausar" || juego === "pausar";
+    var sonido = porSonido(cfg, hechos.sonando);
+    var visible = (v.otra && !v.completa) || bateria === "pausar" || juego === "pausar"
+        || sonido === "pausar";
     var lento = visible && !v.completa && !bloqueo && !!cfg.lento;
     var pausar = !lento && (visible || v.completa || bloqueo);
     return {
         pausar: pausar,
         oculto: pausar && !visible,
-        silenciar: !pausar && (bateria === "silenciar" || juego === "silenciar"),
+        silenciar: !pausar && (bateria === "silenciar" || juego === "silenciar"
+                               || sonido === "silenciar"),
         lento: lento
     };
 }

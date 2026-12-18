@@ -130,4 +130,31 @@ TestCase {
         verify(P.suelta(lento, nada));
         verify(!P.suelta(nada, lento));
     }
+
+    function test_foco_para_con_la_ventana_activa() {
+        const activa = [ventana({ activa: true })];
+        const otra = [ventana()];
+        verify(!P.decidir(cfg({ ventanas: "maximizada" }), hechos({ ventanas: activa })).pausar);
+        verify(P.decidir(cfg({ ventanas: "foco" }), hechos({ ventanas: activa })).pausar);
+        verify(!P.decidir(cfg({ ventanas: "foco" }), hechos({ ventanas: otra })).pausar);
+        verify(P.decidir(cfg({ ventanas: "foco" }), hechos({ ventanas: [ventana({ maximizada: true })] })).pausar);
+        // Una activa pero excluida no cuenta.
+        verify(!P.decidir(cfg({ ventanas: "foco", excluidas: "org.kde.dolphin" }),
+                          hechos({ ventanas: activa })).pausar);
+    }
+
+    function test_otra_app_suena() {
+        const spotify = { id: "spotify", nombre: "Spotify" };
+        compare(P.decidir(cfg({ sonido: "silenciar" }), hechos({ sonando: spotify })),
+                { pausar: false, oculto: false, silenciar: true, lento: false });
+        verify(P.decidir(cfg({ sonido: "pausar" }), hechos({ sonando: spotify })).pausar);
+        // Sin nada sonando, o con la regla en «nada», no hace nada.
+        verify(!P.decidir(cfg({ sonido: "silenciar" }), hechos()).silenciar);
+        verify(!P.decidir(cfg(), hechos({ sonando: spotify })).silenciar);
+        // Excepciones por id o por nombre, con comodín.
+        verify(!P.decidir(cfg({ sonido: "silenciar", sonidoExcluido: "spotify" }),
+                          hechos({ sonando: spotify })).silenciar);
+        verify(!P.decidir(cfg({ sonido: "silenciar", sonidoExcluido: "spot*" }),
+                          hechos({ sonando: { id: "", nombre: "Spotify" } })).silenciar);
+    }
 }

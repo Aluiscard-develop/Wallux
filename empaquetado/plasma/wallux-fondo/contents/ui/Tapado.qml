@@ -6,7 +6,7 @@ import QtQuick.Window
 import org.kde.taskmanager as TaskManager
 
 Item {
-    // [{ appId, titulo, completa, maximizada, minimizada }]
+    // [{ appId, titulo, completa, maximizada, minimizada, activa }]
     property var ventanas: []
     // Aquí y no en TasksModel: fuera de un Item, `Screen` es siempre la pantalla principal.
     readonly property rect pantalla: Qt.rect(Screen.virtualX, Screen.virtualY, Screen.width, Screen.height)
@@ -42,7 +42,8 @@ Item {
                 titulo: String(tareas.data(fila, Qt.DisplayRole) || ""),
                 completa: tareas.data(fila, R.IsFullScreen) === true,
                 maximizada: tareas.data(fila, R.IsMaximized) === true,
-                minimizada: tareas.data(fila, R.IsMinimized) === true
+                minimizada: tareas.data(fila, R.IsMinimized) === true,
+                activa: tareas.data(fila, R.IsActive) === true
             });
         }
         // Solo avisa si algo cambió: el título de una ventana cambia a menudo.

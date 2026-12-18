@@ -116,7 +116,7 @@ pub fn claves_por_pantalla(lista: &[Pantalla]) -> Resultado<Vec<Clave>> {
         fijo("WallpaperSource", &primera.fuente),
         clave(&WALLUX, "WallpaperWorkShopId", None),
         fijo("MuteAudio", "true"),
-        fijo("DisplayMode", "1"),
+        fijo("DisplayMode", "3"),
         fijo("PausaVentanas", "nunca"),
         fijo("AlBloquear", "nada"),
         fijo("Transicion", "ninguna"),
@@ -143,7 +143,7 @@ pub fn claves_para(fondo: &Fondo, fuente: &str) -> Resultado<Vec<Clave>> {
             fijo("WallpaperSource", fuente),
             fijo("WallpaperWorkShopId", &fondo.id),
             fijo("MuteAudio", "true"),
-            fijo("DisplayMode", "1"),
+            fijo("DisplayMode", "3"),
             // En la pantalla de bloqueo no hay ventanas que miren, y el bloqueo es justo cuando se ve.
             fijo("PausaVentanas", "nunca"),
             fijo("AlBloquear", "nada"),

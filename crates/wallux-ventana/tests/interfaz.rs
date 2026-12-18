@@ -326,6 +326,15 @@ fn ajustes_de_un_fondo() {
         json!({"estilo": "d", "vel": 1.5, "color": "0.0000 0.0000 1.0000", "segundos": true})
     );
     assert!(ui.get_lista_propiedades().row_data(2).unwrap().cambiada);
+    // Preajustes: se guardan los de ahora, se vuelve a lo de fábrica y se recuperan.
+    ui.invoke_guardar_preajuste("Azul".into());
+    assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
+    assert_eq!(ui.get_lista_preajustes().row_count(), 1);
+    ui.invoke_propiedad_original("".into());
+    ui.invoke_usar_preajuste("Azul".into());
+    assert!(ui.get_lista_propiedades().row_data(2).unwrap().cambiada);
+    ui.invoke_borrar_preajuste("Azul".into());
+    assert_eq!(ui.get_lista_preajustes().row_count(), 0);
     ui.invoke_cambiar_propiedad("vel".into(), "9".into());
     assert!(ui.get_mensaje_error(), "fuera de rango");
     ui.invoke_propiedad_original("vel".into());
@@ -418,8 +427,9 @@ fn recorrido_por_la_ventana() {
     ui.invoke_anadir_a(0, "111".into());
     assert!(ui.get_mensaje().contains("Ya estaba"));
     assert_eq!(titulos(&ui), ["Reloj web", "Ciudad de noche"]);
-    ui.invoke_ajustar_playlist(5, 1);
+    ui.invoke_ajustar_playlist(5, 1, true);
     assert_eq!((ui.get_vista_intervalo(), ui.get_vista_orden()), (5, 1));
+    assert!(ui.get_vista_al_terminar());
     ui.invoke_renombrar_playlist("Noches".into());
     assert_eq!(ui.get_vista_titulo(), "Noches");
     ui.invoke_quitar("333".into());
@@ -481,7 +491,7 @@ fn recorrido_por_la_ventana() {
     let config_antes = std::fs::read(&config_we).unwrap();
     ui.invoke_abrir_vista(0);
     assert!(!ui.get_vista_propia() && !ui.get_vista_ajustada());
-    ui.invoke_ajustar_playlist(3, 1);
+    ui.invoke_ajustar_playlist(3, 1, false);
     assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
     assert!(ui.get_vista_ajustada());
     assert_eq!((ui.get_vista_intervalo(), ui.get_vista_orden()), (3, 1));
@@ -678,10 +688,18 @@ fn recorrido_por_la_ventana() {
         .next()
         .unwrap()
         .invoke_accessible_default_action();
+    // «Workshop» abre el buscador (sin tocar la red hasta pulsar «Buscar»)…
+    assert_eq!(ui.get_vista(), -7);
+    assert!(!ui.get_ws_buscando());
+    assert!(ui.get_ws_aviso().contains("Buscar"));
+    // …y desde allí, «Abrir en Steam» abre el Workshop en el cliente.
+    ui.invoke_abrir_workshop_steam();
     assert_eq!(
         sistema.0.borrow().last().unwrap(),
         "steam://url/SteamWorkshopPage/431960"
     );
+    ui.invoke_abrir_vista(-1);
+    assert_eq!(ui.get_vista(), -1);
     ui.hide().unwrap();
 
     // Estudio: efectos apilados, guardar como fondo nuevo y colores del tema.

@@ -8,6 +8,10 @@
 //!
 //! Un shader (`.glsl`, `.frag`), igual: una página que lo pinta con WebGL a pantalla completa
 //! (estilo Shadertoy o GLSL Sandbox), con tamaño y velocidad en sus propiedades.
+//!
+//! Un modelo 3D glTF (`.glb`, `.gltf`; idea de waywallen), igual: una página con un visor WebGL2
+//! propio (`plantillas/modelo.html`) y el modelo incrustado en `modelo.js`, con giro, cámara,
+//! luz, fondo y animación en sus propiedades.
 
 use std::path::{Path, PathBuf};
 
@@ -26,6 +30,8 @@ const VIDEOS: [&str; 6] = ["mp4", "webm", "mkv", "mov", "avi", "m4v"];
 const IMAGENES: [&str; 6] = ["png", "jpg", "jpeg", "webp", "gif", "bmp"];
 const SHADERS: [&str; 4] = ["glsl", "frag", "fs", "shader"];
 const PLANTILLA_SHADER: &str = include_str!("plantillas/shader.html");
+const MODELOS: [&str; 2] = ["glb", "gltf"];
+const PLANTILLA_MODELO: &str = include_str!("plantillas/modelo.html");
 
 /// Cómo se optimizan las imágenes al agregarlas (`agregar.toml`, idea de skwd-wall): se reducen a
 /// `lado_maximo` y se guardan en JPEG (o PNG si tienen transparencia) solo si así ocupan menos o
@@ -86,6 +92,8 @@ pub enum Clase {
     Proyecto,
     /// Un sombreador de fragmentos GLSL.
     Shader,
+    /// Un modelo 3D glTF 2.0.
+    Modelo,
 }
 
 fn extension(ruta: &Path) -> String {
@@ -132,20 +140,23 @@ pub fn clasificar(origen: &Path) -> Resultado<Clase> {
         Ok(Clase::Imagen)
     } else if SHADERS.contains(&ext.as_str()) {
         Ok(Clase::Shader)
+    } else if MODELOS.contains(&ext.as_str()) {
+        Ok(Clase::Modelo)
     } else if ext == "html" || ext == "htm" {
         Err(Error::usuario(
             "para un fondo web elige la carpeta que contiene el index.html (con sus scripts e imágenes)",
         ))
     } else {
         Err(Error::usuario(format!(
-            "no sé usar «{}» como fondo: elige una imagen ({}), un vídeo ({}), un shader ({}) \
-             o una carpeta web",
+            "no sé usar «{}» como fondo: elige una imagen ({}), un vídeo ({}), un shader ({}), \
+             un modelo 3D ({}) o una carpeta web",
             origen
                 .file_name()
                 .map_or_else(Default::default, |n| n.to_string_lossy()),
             IMAGENES.join(", "),
             VIDEOS.join(", "),
-            SHADERS.join(", ")
+            SHADERS.join(", "),
+            MODELOS.join(", ")
         )))
     }
 }
@@ -269,6 +280,107 @@ fn propiedades_de_shader() -> Value {
     })
 }
 
+/// Propiedades de un fondo de modelo 3D (las lee `plantillas/modelo.html`).
+fn propiedades_de_modelo() -> Value {
+    json!({
+        "giro": {"type": "slider", "text": "Velocidad de giro", "value": 30,
+                 "min": -100, "max": 100, "step": 5, "order": 0},
+        "altura": {"type": "slider", "text": "Altura de la cámara (°)", "value": 12,
+                   "min": -10, "max": 60, "step": 1, "order": 1},
+        "distancia": {"type": "slider", "text": "Distancia (%)", "value": 100,
+                      "min": 50, "max": 250, "step": 5, "order": 2},
+        "exposicion": {"type": "slider", "text": "Luz (%)", "value": 100,
+                       "min": 20, "max": 300, "step": 10, "order": 3},
+        "animacion": {"type": "slider", "text": "Animación (-1 = quieto)", "value": 0,
+                      "min": -1, "max": 20, "step": 1, "order": 4},
+        "velanim": {"type": "slider", "text": "Velocidad de la animación (%)", "value": 100,
+                    "min": 0, "max": 300, "step": 10, "order": 5},
+        "colorarriba": {"type": "color", "text": "Color del fondo (arriba)",
+                        "value": "0.16 0.19 0.26", "order": 6},
+        "colorabajo": {"type": "color", "text": "Color del fondo (abajo)",
+                       "value": "0.03 0.035 0.05", "order": 7},
+        "sombra": {"type": "bool", "text": "Sombra en el suelo", "value": true, "order": 8},
+    })
+}
+
+/// `modelo.js` para la página del modelo: el `.glb` en base64, o el `.gltf` con sus archivos
+/// (búferes e imágenes al lado) metidos dentro como `data:`, para no leer archivos locales.
+pub fn modelo_js(origen: &Path) -> Resultado<String> {
+    let datos = std::fs::read(origen).map_err(|e| Error::io(origen, &e))?;
+    if datos.starts_with(b"glTF") {
+        return Ok(format!(
+            "window.WALLUX_MODELO={{glb:\"{}\"}};\n",
+            base64(&datos)
+        ));
+    }
+    let mut gltf: Value = serde_json::from_slice(&datos)
+        .map_err(|_| Error::usuario(format!("{} no parece un modelo glTF", origen.display())))?;
+    if gltf.get("asset").is_none() {
+        return Err(Error::usuario(format!(
+            "{} no parece un modelo glTF (falta «asset»)",
+            origen.display()
+        )));
+    }
+    let carpeta = origen.parent().unwrap_or(Path::new("."));
+    for lista in ["buffers", "images"] {
+        let Some(cosas) = gltf.get_mut(lista).and_then(Value::as_array_mut) else {
+            continue;
+        };
+        for cosa in cosas {
+            let Some(uri) = cosa.get("uri").and_then(Value::as_str) else {
+                continue;
+            };
+            if uri.starts_with("data:") {
+                continue;
+            }
+            let nombre = decodificar_uri(uri);
+            // Solo archivos al lado del modelo o debajo: nada de `..` ni rutas absolutas.
+            let relativa = Path::new(&nombre);
+            if relativa.is_absolute()
+                || relativa
+                    .components()
+                    .any(|c| !matches!(c, std::path::Component::Normal(_)))
+            {
+                return Err(Error::usuario(format!(
+                    "el modelo pide un archivo fuera de su carpeta: {uri}"
+                )));
+            }
+            let archivo = carpeta.join(relativa);
+            let bytes = std::fs::read(&archivo).map_err(|e| Error::io(&archivo, &e))?;
+            let tipo = if lista == "buffers" {
+                "application/octet-stream"
+            } else {
+                mime(&extension(&archivo))
+            };
+            cosa["uri"] = format!("data:{tipo};base64,{}", base64(&bytes)).into();
+        }
+    }
+    Ok(format!("window.WALLUX_MODELO={{gltf:{gltf}}};\n"))
+}
+
+/// `%20` y compañía de una URI relativa.
+fn decodificar_uri(uri: &str) -> String {
+    let b = uri.as_bytes();
+    let mut salida = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let hex = |c: u8| char::from(c).to_digit(16);
+        if b[i] == b'%'
+            && let (Some(a), Some(c)) = (
+                b.get(i + 1).copied().and_then(hex),
+                b.get(i + 2).copied().and_then(hex),
+            )
+        {
+            salida.push(u8::try_from(a * 16 + c).unwrap_or(b'?'));
+            i += 3;
+        } else {
+            salida.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&salida).into_owned()
+}
+
 /// Copia una carpeta entera (solo archivos y carpetas normales; los enlaces simbólicos se saltan
 /// para no sacar nada de fuera).
 fn copiar_carpeta(origen: &Path, destino: &Path) -> Resultado<()> {
@@ -369,6 +481,16 @@ fn preparar(
             copiar(origen, &copia)?;
             json!({"type": "web", "file": "index.html",
                    "general": {"properties": propiedades_de_shader()}})
+        }
+        Clase::Modelo => {
+            std::fs::create_dir_all(temporal).map_err(|e| Error::io(temporal, &e))?;
+            let js = modelo_js(origen)?;
+            let ruta = temporal.join("modelo.js");
+            std::fs::write(&ruta, js).map_err(|e| Error::io(&ruta, &e))?;
+            let pagina = temporal.join("index.html");
+            std::fs::write(&pagina, PLANTILLA_MODELO).map_err(|e| Error::io(&pagina, &e))?;
+            json!({"type": "web", "file": "index.html",
+                   "general": {"properties": propiedades_de_modelo()}})
         }
     };
     if !proyecto.is_object() {
@@ -530,6 +652,65 @@ mod pruebas {
         assert_eq!(proyecto["general"]["properties"]["escala"]["value"], 100);
         // Lo que cerraría la etiqueta de la página no entra.
         assert_eq!(pagina_de_shader("x </SCRIPT> y"), None);
+    }
+
+    #[test]
+    fn agrega_un_modelo_3d_como_pagina_web() {
+        let d = Dir::nuevo("modelo");
+        let destino = d.0.join("fondos");
+        // Un .glb: va entero en base64.
+        let glb = d.0.join("Zorro.glb");
+        std::fs::write(&glb, b"glTF\x02\0\0\0").unwrap();
+        assert_eq!(clasificar(&glb).unwrap(), Clase::Modelo);
+        let f = agregar(&glb, &destino, None, &[]).unwrap();
+        assert_eq!((f.titulo.as_str(), f.tipo), ("Zorro", Tipo::Web));
+        let js = std::fs::read_to_string(f.carpeta.join("modelo.js")).unwrap();
+        assert_eq!(
+            js,
+            format!(
+                "window.WALLUX_MODELO={{glb:\"{}\"}};\n",
+                base64(b"glTF\x02\0\0\0")
+            )
+        );
+        let html = std::fs::read_to_string(f.ruta_archivo()).unwrap();
+        assert!(html.contains("<script src=\"modelo.js\">"));
+        let proyecto: Value =
+            serde_json::from_str(&std::fs::read_to_string(f.carpeta.join("project.json")).unwrap())
+                .unwrap();
+        assert_eq!(proyecto["general"]["properties"]["giro"]["value"], 30);
+
+        // Un .gltf: sus archivos de al lado entran como data:.
+        let carpeta = d.0.join("pato");
+        std::fs::create_dir_all(carpeta.join("tex")).unwrap();
+        std::fs::write(carpeta.join("pato 0.bin"), b"abc").unwrap();
+        std::fs::write(carpeta.join("tex/piel.png"), b"PNG").unwrap();
+        let gltf = carpeta.join("pato.gltf");
+        std::fs::write(
+            &gltf,
+            r#"{"asset":{"version":"2.0"},"buffers":[{"uri":"pato%200.bin","byteLength":3}],
+                "images":[{"uri":"tex/piel.png"},{"uri":"data:image/png;base64,AA=="}]}"#,
+        )
+        .unwrap();
+        let js = modelo_js(&gltf).unwrap();
+        assert!(
+            js.contains("data:application/octet-stream;base64,YWJj"),
+            "{js}"
+        );
+        assert!(js.contains("data:image/png;base64,UE5H"), "{js}");
+        assert!(js.contains("data:image/png;base64,AA=="));
+
+        // Nada fuera de su carpeta, y lo que no es glTF se dice.
+        std::fs::write(
+            &gltf,
+            r#"{"asset":{},"buffers":[{"uri":"../secreto.bin"}]}"#,
+        )
+        .unwrap();
+        assert!(modelo_js(&gltf).is_err());
+        std::fs::write(&gltf, r#"{"buffers":[]}"#).unwrap();
+        assert!(modelo_js(&gltf).is_err());
+        std::fs::write(&gltf, "no").unwrap();
+        assert!(agregar(&gltf, &destino, None, &[]).is_err());
+        assert_eq!(decodificar_uri("a%20b%zz"), "a b%zz");
     }
 
     #[test]

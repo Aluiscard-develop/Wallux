@@ -20,7 +20,7 @@ wallux-render — renderizador propio de Wallux (Vulkan)
                                              falta más a menudo (para priorizar)
   wallux-render info <id|carpeta>          capas de la escena y lo que aún no se pinta
   wallux-render captura <id|carpeta> <salida.png> [--ancho 1920] [--alto 1080]
-                [--encaje ajustar|recortar|estirar] [--segundos 0]
+                [--encaje auto|ajustar|recortar|estirar] [--segundos 0]
   wallux-render --version
 ";
 
@@ -64,7 +64,7 @@ fn ejecutar() -> Result<(), String> {
                 encaje = texto
                     .to_str()
                     .and_then(Encaje::desde_clave)
-                    .ok_or("encaje: ajustar, recortar o estirar")?;
+                    .ok_or("encaje: auto, ajustar, recortar o estirar")?;
             }
             Value(v) => posicionales.push(v.string().map_err(|e| e.to_string())?),
             otro => return Err(otro.unexpected().to_string()),

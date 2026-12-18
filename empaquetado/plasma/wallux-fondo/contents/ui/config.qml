@@ -14,6 +14,8 @@ Kirigami.FormLayout {
     property string cfg_AlBloquear: "pausar"
     property string cfg_ConBateria: "nada"
     property string cfg_ConJuego: "nada"
+    property string cfg_AlSonar: "nada"
+    property string cfg_SonidoExcluido: ""
     property int cfg_RetardoReanudar: 1000
     property int cfg_DesenfoquePausa: 0
     property int cfg_Velocidad: 100
@@ -25,6 +27,7 @@ Kirigami.FormLayout {
         { clave: "nunca", texto: "Nunca" },
         { clave: "completa", texto: "Con una ventana a pantalla completa" },
         { clave: "maximizada", texto: "Con una ventana maximizada o a pantalla completa" },
+        { clave: "foco", texto: "Con una ventana activa en esta pantalla (o maximizada)" },
         { clave: "cualquiera", texto: "Con cualquier ventana abierta" }
     ]
     readonly property var acciones: [
@@ -159,6 +162,27 @@ Kirigami.FormLayout {
         valueRole: "clave"
         currentIndex: raiz.indice(raiz.acciones, raiz.cfg_ConJuego)
         onActivated: raiz.cfg_ConJuego = currentValue
+    }
+
+    QQC2.ComboBox {
+        Kirigami.FormData.label: "Si otra app suena:"
+        model: raiz.acciones
+        textRole: "texto"
+        valueRole: "clave"
+        currentIndex: raiz.indice(raiz.acciones, raiz.cfg_AlSonar)
+        onActivated: raiz.cfg_AlSonar = currentValue
+        QQC2.ToolTip.text: "Música o vídeo que enseña el reproductor de Plasma (Spotify, Strawberry, el navegador…)."
+        QQC2.ToolTip.visible: hovered
+    }
+
+    QQC2.TextField {
+        Kirigami.FormData.label: "Apps que no cuentan:"
+        placeholderText: "p. ej. spotify, *firefox*"
+        text: raiz.cfg_SonidoExcluido
+        enabled: raiz.cfg_AlSonar !== "nada"
+        onTextEdited: raiz.cfg_SonidoExcluido = text
+        QQC2.ToolTip.text: "Id de la aplicación o su nombre, separados por comas; * vale cualquier texto."
+        QQC2.ToolTip.visible: hovered
     }
 
     QQC2.CheckBox {

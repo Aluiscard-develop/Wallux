@@ -15,6 +15,7 @@ mod selector;
 pub mod tema;
 mod vigilar;
 mod vivo;
+mod workshop;
 
 pub use selector::{OpcionesSelector, montar_selector};
 
@@ -26,7 +27,7 @@ use std::time::Duration;
 
 use kde::atajo::{self, GlobalAccel};
 use kde::{Plasma, Shell};
-use nucleo::estado::{CambioPantalla, Encaje};
+use nucleo::estado::{CambioPantalla, Encaje, Volteo};
 use nucleo::filtro::Filtro;
 use nucleo::propias::{self, Origen, Playlist, Propias};
 use nucleo::protocolo::{EstadoRotador, Peticion};
@@ -103,6 +104,8 @@ enum Seccion {
     Pantallas,
     /// Ajustes generales de Wallux: atajo, transparencia y pantalla de bloqueo.
     Preferencias,
+    /// Buscar en el Workshop de Steam.
+    Workshop,
 }
 
 struct App {
@@ -343,6 +346,8 @@ impl App {
             -2
         } else if self.seccion == Seccion::Preferencias {
             -4
+        } else if self.seccion == Seccion::Workshop {
+            -7
         } else {
             vista.map_or(-1, |_| i32::try_from(self.vista.unwrap_or(0)).unwrap_or(-1))
         };
@@ -377,6 +382,7 @@ impl App {
             ui.set_vista_sonando(self.estado.suena(&p.nombre, p.origen));
             ui.set_vista_intervalo(i32::try_from(p.ajustes.intervalo_min).unwrap_or(30));
             ui.set_vista_orden(i32::from(p.ajustes.orden == Orden::Secuencial));
+            ui.set_vista_al_terminar(p.ajustes.al_terminar);
         } else {
             ui.set_vista_titulo(tr("Biblioteca").into());
             ui.set_vista_detalle(tr("Todos los fondos instalados de Wallpaper Engine").into());
@@ -741,6 +747,13 @@ impl App {
                 silencio: a.silencio,
                 volumen: i32::try_from(a.volumen).unwrap_or(100),
                 fijada: self.estado.fijadas.contains(&e.pantalla),
+                giro: i32::from(a.giro / 90),
+                voltear: match a.voltear {
+                    Volteo::No => 0,
+                    Volteo::H => 1,
+                    Volteo::V => 2,
+                    Volteo::Hv => 3,
+                },
             });
         }
         ui.set_extendido(
@@ -943,8 +956,34 @@ fn conectar_mezclador(ui: &Ventana) {
     });
 }
 
+/// Girar y voltear el fondo de una pantalla (de waywallen).
+fn conectar_orientacion(ui: &Ventana) {
+    let c = con_ui(ui);
+    ui.on_orientar_pantalla(move |pantalla, giro, volteo| {
+        c(&|ui, app| {
+            let cambio = CambioPantalla {
+                giro: u16::try_from(giro.clamp(0, 3) * 90).ok(),
+                voltear: Some(match volteo {
+                    1 => Volteo::H,
+                    2 => Volteo::V,
+                    3 => Volteo::Hv,
+                    _ => Volteo::No,
+                }),
+                ..CambioPantalla::default()
+            };
+            let r = app.pedir(Peticion::Ajustar {
+                pantalla: Some(pantalla),
+                cambio,
+            });
+            let r = r.and_then(|()| app.pintar_pantallas(ui));
+            mostrar(ui, r.map(|()| trf("Pantalla {} ajustada.", &[&pantalla])));
+        });
+    });
+}
+
 fn conectar_pantallas(ui: &Ventana) {
     conectar_mezclador(ui);
+    conectar_orientacion(ui);
     conectar_bloqueo(ui);
     let c = con_ui(ui);
     ui.on_abrir_pantallas(move || {
@@ -1001,8 +1040,7 @@ fn conectar_pantallas(ui: &Ventana) {
                 fps: u32::try_from(fps).ok(),
                 silencio: Some(silencio),
                 volumen: u32::try_from(volumen).ok(),
-                extender: None,
-                pausa: None,
+                ..CambioPantalla::default()
             };
             let r = app.pedir(Peticion::Ajustar {
                 pantalla: Some(pantalla),
@@ -1111,6 +1149,33 @@ fn conectar_perfiles(ui: &Ventana) {
     });
 }
 
+/// Grupo «Estado» de Ajustes (`wallux salud`): mira en otro hilo, porque llama a systemctl,
+/// journalctl y a la red (hasta 4 s).
+fn conectar_salud(ui: &Ventana) {
+    let debil = ui.as_weak();
+    ui.on_comprobar_salud(move || {
+        let Some(ui) = debil.upgrade() else { return };
+        ui.set_salud_mirando(true);
+        let debil = ui.as_weak();
+        std::thread::spawn(move || {
+            let texto = wallux::salud::en_texto(&wallux::salud::revisar(true));
+            let _ = debil.upgrade_in_event_loop(move |ui| {
+                ui.set_salud(texto.into());
+                ui.set_salud_mirando(false);
+            });
+        });
+    });
+    let debil = ui.as_weak();
+    ui.on_reiniciar_render(move || {
+        let debil = debil.clone();
+        std::thread::spawn(move || {
+            let r = wallux::salud::reiniciar_render()
+                .map(|()| tr("Renderizador reiniciado.").to_owned());
+            let _ = debil.upgrade_in_event_loop(move |ui| mostrar(&ui, r));
+        });
+    });
+}
+
 /// Ajustes del selector y de la biblioteca: disposición, imágenes nuevas y vista al pasar.
 fn conectar_ajustes_selector(ui: &Ventana) {
     let debil = ui.as_weak();
@@ -1198,6 +1263,7 @@ fn conectar(ui: &Ventana) {
     conectar_fijar(ui);
     conectar_estudio(ui);
     ajustes::conectar_ajustes(ui);
+    conectar_salud(ui);
 }
 
 /// «Agregar fondo…» copia lo elegido a la carpeta de Wallux; «Workshop» abre Steam para
@@ -1234,7 +1300,7 @@ fn conectar_agregar(ui: &Ventana) {
         });
     });
     let c = con_ui(ui);
-    ui.on_abrir_workshop(move || {
+    ui.on_abrir_workshop_steam(move || {
         c(&|ui, app| {
             let r = app.sistema.abrir(desinstalar::WORKSHOP).map(|()| {
                 "Workshop abierto en Steam: lo que suscribas se descarga y sale aquí al volver a \
@@ -1243,6 +1309,49 @@ fn conectar_agregar(ui: &Ventana) {
             });
             mostrar(ui, r);
         });
+    });
+    let c = con_ui(ui);
+    ui.on_abrir_workshop(move || {
+        c(&|ui, app| {
+            app.seccion = Seccion::Workshop;
+            app.ajustes_de = None;
+            app.estudio = None;
+            ui.set_mensaje("".into());
+            app.pintar(ui);
+            // No busca solo: la red se toca cuando se pulsa «Buscar».
+            if ui.get_ws_resultados().row_count() == 0 && !ui.get_ws_buscando() {
+                ui.set_ws_aviso(
+                    tr(
+                        "Escribe qué buscas, o pulsa «Buscar» con la caja vacía para ver lo más \
+                        popular. No hace falta cuenta de Steam.",
+                    )
+                    .into(),
+                );
+            }
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_buscar_workshop(move |texto, tipo, orden, pagina| {
+        c(&|ui, app| {
+            workshop::buscar(
+                ui,
+                app.rutas.clone(),
+                workshop::busqueda(&texto, tipo, orden, pagina),
+            );
+        });
+    });
+    let debil = ui.as_weak();
+    ui.on_suscribir_workshop(move |id| {
+        let ui_mensaje = wallux::workshop::abrir_en_steam(&id).map(|()| {
+            tr(
+                "Página abierta en Steam: pulsa «Suscribirse» allí. Al descargarse sale sola en la \
+                Biblioteca.",
+            )
+            .to_owned()
+        });
+        if let Some(ui) = debil.upgrade() {
+            mostrar(&ui, ui_mensaje);
+        }
     });
 }
 
@@ -1510,7 +1619,7 @@ fn conectar_playlists(ui: &Ventana) {
         });
     });
     let c = con_ui.clone();
-    ui.on_ajustar_playlist(move |intervalo, orden| {
+    ui.on_ajustar_playlist(move |intervalo, orden, al_terminar| {
         c(&|ui, app| {
             let ajustes = Ajustes {
                 intervalo_min: u32::try_from(intervalo).unwrap_or(30),
@@ -1519,6 +1628,7 @@ fn conectar_playlists(ui: &Ventana) {
                 } else {
                     Orden::Aleatorio
                 },
+                al_terminar,
             };
             let r = app.vista_playlist().and_then(|(nombre, origen)| {
                 app.editar_propias(|p| match origen {

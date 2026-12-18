@@ -86,11 +86,30 @@ pruebas en `nucleo`/`wallux`.
 waywallen puede desenfocar el último cuadro al pausar (`PauseEffectConfig`, radio acotado). En
 Wallux sería una capa en `main.qml` sobre el fondo quieto; sin coste en reposo.
 
+## Segunda tanda (2026-12-14, waywallen 52b80a6)
+
+Luis pidió «aplica todo» a las 8 ideas ofrecidas. Hechas en la rama `claude/project-thread-ge4cas`
+(estado R44–R50):
+
+1. **Cambiar al terminar el vídeo** (`al_terminar` por playlist).
+2. **Pausa por ventana con foco** y ventanas excluidas (nivel «foco» de la pausa automática).
+3. **Silenciar o pausar al sonar otra app**, con excepciones (MPRIS).
+4. **Preajustes de propiedades** por fondo.
+5. **Página de estado**: `wallux salud` y grupo «Estado» (como `waywallen-switch status`).
+6. **Lienzos**, girar y voltear (los `canvas` de waywallen, en la medida de Plasma).
+7. **Workshop desde Wallux**: waywallen inicia sesión en Steam y usa `QueryFiles` con su token;
+   Wallux no guarda credenciales: busca en la página pública, pide los datos a
+   `GetPublishedFileDetails` (sin clave) y deja la suscripción al cliente de Steam.
+8. **Modelos glTF**: waywallen tiene un renderizador aparte (`waywallen-gltf-renderer`); en Wallux
+   va como fondo web con un visor WebGL2 propio, así sirve en el plugin de Wallpaper Engine y en el
+   fondo «Wallux» sin otro proceso. Falta: luces y cámaras del propio modelo, mapas de normales y
+   oclusión, morphs, y vista previa al agregarlo.
+
 ## Lo que no se copia
 
 - **tokio, SQLite, WebSocket y plugins Lua**: van contra «el rotador no lanza hilos ni runtimes
   que no necesite» y su ~4 MB.
-- **Fuentes en línea** (Wallhaven, Pixiv, Sketchfab): necesitan red; `nucleo` es puro y Wallux es
+- **Fuentes en línea** (Wallhaven, Pixiv, Sketchfab; el Workshop sí, ver arriba): necesitan red; `nucleo` es puro y Wallux es
   un gestor de la biblioteca local. Wallhaven se probó y se retiró (ADR 0006): da imágenes quietas,
   no fondos animados.
 - **Bandeja**: descartada en P-06.
