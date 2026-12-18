@@ -103,12 +103,10 @@ fn pintar_opciones(ui: &Ventana, p: &Preferencias) {
         .map(|&m| ItemModo {
             nombre: tr(m.nombre()).into(),
             activo: en_uso.contains(&m),
-            indice: i32::try_from(m.indice()).unwrap_or(0),
+            indice: i32::try_from(m.posicion()).unwrap_or(0),
         })
         .collect();
-    let (a, b) = modos.split_at(7);
-    ui.set_modos_a(ModelRc::new(VecModel::from(a.to_vec())));
-    ui.set_modos_b(ModelRc::new(VecModel::from(b.to_vec())));
+    ui.set_modos(ModelRc::new(VecModel::from(modos)));
     ui.set_opciones_orden(nombres(&Orden::TODOS, Orden::nombre));
     ui.set_opciones_curva(nombres(&Curva::TODAS, Curva::nombre));
     ui.set_opciones_entrada(nombres(&Entrada::TODAS, Entrada::nombre));

@@ -43,17 +43,7 @@ fn forma(modo: Modo) -> Forma {
     match modo {
         Modo::Carrusel => Forma::Inclinada,
         Modo::Rejilla => Forma::Cuadrada,
-        Modo::Panal => Forma::Hexagono,
-        Modo::Triangulos => Forma::Triangulo,
-        Modo::Diamantes => Forma::Diamante,
-        Modo::Profundidad
-        | Modo::Abanico
-        | Modo::Rueda
-        | Modo::Pila
-        | Modo::Rebanadas
-        | Modo::Muro
-        | Modo::Coleccion
-        | Modo::Arena => Forma::Plana,
+        Modo::Abanico | Modo::Rebanadas | Modo::Muro => Forma::Plana,
     }
 }
 
@@ -147,8 +137,6 @@ struct Estado {
     lista_etiquetas: Vec<String>,
     /// Acciones del reverso.
     acciones: Vec<AccionReverso>,
-    /// Estantes del modo Colección: nombre y dónde empieza cada uno en `visibles`.
-    estantes: Vec<(String, usize)>,
     /// Animación de entrada de la última vez (para que «al azar» no la repita).
     entrada: Option<usize>,
     /// Vista previa animada de la elegida, si hay; la espera antes de arrancarla, y un número
@@ -263,17 +251,9 @@ impl Estado {
         self.biblioteca.por_id(id)?.vista_previa.clone()
     }
 
-    fn carta(&self, indice: usize, id: &str) -> Option<Carta> {
+    fn carta(&self, id: &str) -> Option<Carta> {
         let f = self.biblioteca.por_id(id)?;
-        let grupo = self
-            .estantes
-            .iter()
-            .rposition(|&(_, inicio)| inicio <= indice)
-            .unwrap_or(0);
-        let inicio = self.estantes.get(grupo).map_or(0, |&(_, i)| i);
         Some(Carta {
-            grupo: i32::try_from(grupo).unwrap_or(0),
-            en_grupo: i32::try_from(indice - inicio).unwrap_or(0),
             id: id.into(),
             titulo: f.titulo.as_str().into(),
             tipo: tr(f.tipo.nombre()).into(),
@@ -284,25 +264,8 @@ impl Estado {
     }
 
     fn pintar_lista(&self, ui: &Selector) {
-        let cartas: Vec<Carta> = self
-            .ids()
-            .iter()
-            .enumerate()
-            .filter_map(|(i, id)| self.carta(i, id))
-            .collect();
+        let cartas: Vec<Carta> = self.ids().iter().filter_map(|id| self.carta(id)).collect();
         self.cartas.set_vec(cartas);
-        let grupos: Vec<slint::SharedString> = self
-            .estantes
-            .iter()
-            .map(|(nombre, _)| {
-                if nombre.is_empty() {
-                    tr("Sin etiqueta").into()
-                } else {
-                    nombre.as_str().into()
-                }
-            })
-            .collect();
-        ui.set_grupos(ModelRc::new(VecModel::from(grupos)));
         ui.set_curva(i32::try_from(self.preferencias.curva.indice()).unwrap_or(0));
         ui.set_lista(self.listas[self.lista].nombre.as_str().into());
         ui.set_modo(i32::try_from(self.modo().indice()).unwrap_or(0));
@@ -761,7 +724,6 @@ impl Estado {
             &mut self.medidas,
             &self.rutas,
         );
-        self.agrupar();
         self.actual = elegido
             .as_ref()
             .and_then(|id| self.visibles.iter().position(|v| v == id))
@@ -783,48 +745,6 @@ impl Estado {
         let foco = self.actual as f32;
         self.foco = foco;
         self.pintar_abanico(ui, false);
-    }
-
-    /// En el modo Colección ordena los visibles por estantes; en los demás no hay estantes.
-    fn agrupar(&mut self) {
-        if self.modo() == Modo::Coleccion {
-            let (ids, estantes) = preferencias::agrupar(&self.visibles, &self.biblioteca);
-            self.visibles = ids;
-            self.estantes = estantes;
-        } else {
-            self.estantes.clear();
-        }
-    }
-
-    /// Como `agrupar`, sin perder el fondo elegido.
-    fn agrupar_quedandose(&mut self) {
-        let elegido = self.visibles.get(self.actual).cloned();
-        self.agrupar();
-        self.actual = elegido
-            .and_then(|id| self.visibles.iter().position(|v| *v == id))
-            .unwrap_or(0);
-    }
-
-    /// Salta al primer fondo del estante anterior o siguiente (modo Colección); en los demás
-    /// modos, cambia de lista.
-    fn mover_grupo(&mut self, ui: &Selector, paso: i32) {
-        if self.estantes.is_empty() {
-            self.cambiar_lista(ui, paso);
-            return;
-        }
-        let actual = self
-            .estantes
-            .iter()
-            .rposition(|&(_, inicio)| inicio <= self.actual)
-            .unwrap_or(0);
-        let ultimo = self.estantes.len() - 1;
-        let destino = usize::try_from(
-            (i64::try_from(actual).unwrap_or(0) + i64::from(paso))
-                .clamp(0, i64::try_from(ultimo).unwrap_or(0)),
-        )
-        .unwrap_or(0);
-        let inicio = self.estantes[destino].1;
-        self.ir_a(ui, inicio);
     }
 
     /// Repite la animación de entrada de las tarjetas con el estilo que toque.
@@ -1423,7 +1343,6 @@ pub fn montar_selector(opciones: OpcionesSelector) -> Result<Selector, slint::Pl
         texto_etiquetas: String::new(),
         lista_etiquetas: Vec::new(),
         acciones: Vec::new(),
-        estantes: Vec::new(),
         entrada: None,
         vivo: None,
         espera: slint::Timer::default(),
@@ -1438,7 +1357,6 @@ pub fn montar_selector(opciones: OpcionesSelector) -> Result<Selector, slint::Pl
         mapas: Vec::new(),
     };
     ui.set_cartas(ModelRc::from(estado.cartas.clone()));
-    estado.agrupar_quedandose();
     estado.pintar_lista(&ui);
     estado.medir(&ui);
     estado.precargar();
@@ -1566,7 +1484,6 @@ fn conectar_vista(ui: &Selector) {
             con_estado(|e| e.tocar_abanico(&ui, x, y));
         }
     });
-    unir!(ui, on_mover_grupo, mover_grupo, i32);
     unir!(ui, on_accionar, accionar, i32);
     unir!(ui, on_alternar_etiqueta, alternar_etiqueta, i32);
     unir!(ui, on_cambiar_coincidencia, cambiar_coincidencia);

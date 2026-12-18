@@ -18,7 +18,7 @@ pub const CHICA: (u32, u32) = (206, 416);
 /// Tarjeta central del selector (16:9).
 pub const GRANDE: (u32, u32) = (860, 484);
 
-/// Tarjeta 16:9 sin recortar en forma: profundidad, abanico, rueda y pila.
+/// Tarjeta 16:9 sin recortar en forma: abanico, rebanadas y muro.
 pub const PLANA: (u32, u32) = (384, 216);
 
 /// Forma de las tarjetas de cada modo del selector; cada una con su caché.
@@ -30,22 +30,6 @@ pub enum Forma {
     Inclinada,
     /// 16:9 (`PLANA`).
     Plana,
-    /// Hexágono con una punta arriba (`LADO`), el panal.
-    Hexagono,
-    /// Triángulos: arriba la tarjeta con la punta hacia arriba y abajo la misma imagen con la
-    /// punta hacia abajo (`LADO` de ancho, cada mitad `alto_triangulo`), para el mosaico que los
-    /// alterna sin girar la imagen.
-    Triangulo,
-    /// Rombo con las puntas en el centro de cada lado (`LADO`), el modo Diamantes.
-    Diamante,
-}
-
-/// Alto de un triángulo equilátero de base `LADO`.
-pub fn alto_triangulo() -> u32 {
-    // LADO · √3/2, unos 166 px.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let alto = (f64::from(LADO) * 3f64.sqrt() / 2.0).round() as u32;
-    alto
 }
 
 impl Forma {
@@ -55,9 +39,6 @@ impl Forma {
             Forma::Cuadrada => cache.to_path_buf(),
             Forma::Inclinada => cache_inclinadas(cache),
             Forma::Plana => cache.join("planas"),
-            Forma::Hexagono => cache.join("hexagonos"),
-            Forma::Triangulo => cache.join("triangulos"),
-            Forma::Diamante => cache.join("diamantes"),
         }
     }
 
@@ -70,31 +51,6 @@ impl Forma {
             Forma::Plana => imagen
                 .resize_to_fill(PLANA.0, PLANA.1, FilterType::Triangle)
                 .to_rgba8(),
-            Forma::Hexagono => {
-                let mut salida = imagen
-                    .resize_to_fill(LADO, LADO, FilterType::Triangle)
-                    .to_rgba8();
-                recortar_hexagono(&mut salida);
-                salida
-            }
-            Forma::Triangulo => {
-                let alto = alto_triangulo();
-                let base = imagen
-                    .resize_to_fill(LADO, alto, FilterType::Triangle)
-                    .to_rgba8();
-                let mut salida = RgbaImage::new(LADO, alto * 2);
-                image::imageops::replace(&mut salida, &base, 0, 0);
-                image::imageops::replace(&mut salida, &base, 0, i64::from(alto));
-                recortar_triangulos(&mut salida);
-                salida
-            }
-            Forma::Diamante => {
-                let mut salida = imagen
-                    .resize_to_fill(LADO, LADO, FilterType::Triangle)
-                    .to_rgba8();
-                recortar_diamante(&mut salida);
-                salida
-            }
         }
     }
 }
@@ -130,74 +86,6 @@ pub fn recortar_inclinada(salida: &mut RgbaImage) {
     }
 }
 
-/// Deja transparente lo que queda fuera del hexágono con una punta arriba que cabe en la imagen
-/// (de alto completo y ancho √3/2 del alto), con el borde suavizado.
-pub fn recortar_hexagono(salida: &mut RgbaImage) {
-    #[allow(clippy::cast_precision_loss)]
-    let (w, h) = (salida.width() as f32, salida.height() as f32);
-    let r = (h / 2.0).min(w / 3f32.sqrt());
-    let medio = 3f32.sqrt() / 2.0;
-    for (x, y, pixel) in salida.enumerate_pixels_mut() {
-        #[allow(clippy::cast_precision_loss)]
-        let (dx, dy) = (
-            (x as f32 + 0.5 - w / 2.0).abs(),
-            (y as f32 + 0.5 - h / 2.0).abs(),
-        );
-        // Distancia con signo al borde más cercano (positiva dentro).
-        let lado = r * medio - dx;
-        let inclinado = (r - dx / 3f32.sqrt() - dy) * medio;
-        let cobertura = (lado.min(inclinado) + 0.5).clamp(0.0, 1.0);
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // 0..=255
-        let alfa = (f32::from(pixel[3]) * cobertura).round() as u8;
-        pixel[3] = alfa;
-    }
-}
-
-/// Deja transparente lo que queda fuera del rombo que toca el centro de cada lado, con el borde
-/// suavizado.
-pub fn recortar_diamante(salida: &mut RgbaImage) {
-    #[allow(clippy::cast_precision_loss)]
-    let (w, h) = (salida.width() as f32, salida.height() as f32);
-    let norma = (1.0 / (w / 2.0)).hypot(1.0 / (h / 2.0));
-    for (x, y, pixel) in salida.enumerate_pixels_mut() {
-        #[allow(clippy::cast_precision_loss)]
-        let (dx, dy) = (
-            (x as f32 + 0.5 - w / 2.0).abs(),
-            (y as f32 + 0.5 - h / 2.0).abs(),
-        );
-        // Dentro si dx/(w/2) + dy/(h/2) ≤ 1; la distancia al borde, en píxeles.
-        let dentro = (1.0 - dx / (w / 2.0) - dy / (h / 2.0)) / norma;
-        let cobertura = (dentro + 0.5).clamp(0.0, 1.0);
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // 0..=255
-        let alfa = (f32::from(pixel[3]) * cobertura).round() as u8;
-        pixel[3] = alfa;
-    }
-}
-
-/// Deja transparente lo que queda fuera de los dos triángulos de `Forma::Triangulo`: en la mitad
-/// de arriba la punta va arriba, en la de abajo va abajo. Borde suavizado.
-pub fn recortar_triangulos(salida: &mut RgbaImage) {
-    #[allow(clippy::cast_precision_loss)]
-    let (w, h) = (salida.width() as f32, salida.height() as f32 / 2.0);
-    // Distancia de un punto a un lado inclinado: el lado tiene pendiente 2h/w.
-    let norma = (1.0 + (w / (2.0 * h)).powi(2)).sqrt();
-    for (x, y, pixel) in salida.enumerate_pixels_mut() {
-        #[allow(clippy::cast_precision_loss)]
-        let (cx, mut cy) = (x as f32 + 0.5, y as f32 + 0.5);
-        let abajo = cy >= h;
-        if abajo {
-            // La mitad de abajo es la de arriba volteada: se mide en espejo.
-            cy = 2.0 * h - cy;
-        }
-        // Dentro si |cx - w/2| ≤ (cy/h)·w/2.
-        let dentro = (cy * w / (2.0 * h) - (cx - w / 2.0).abs()) / norma;
-        let cobertura = (dentro + 0.5).clamp(0.0, 1.0);
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // 0..=255
-        let alfa = (f32::from(pixel[3]) * cobertura).round() as u8;
-        pixel[3] = alfa;
-    }
-}
-
 fn ruta_en_cache(cache: &Path, id: &str, vista_previa: &Path) -> PathBuf {
     let marca = std::fs::metadata(vista_previa)
         .and_then(|m| m.modified())
@@ -218,14 +106,7 @@ pub fn en_cache(cache: &Path, id: &str, vista_previa: &Path) -> Option<RgbaImage
 pub fn olvidar(cache: &Path, id: &str) -> usize {
     let prefijo = format!("{id}-");
     let mut borradas = 0;
-    let formas = [
-        Forma::Cuadrada,
-        Forma::Inclinada,
-        Forma::Plana,
-        Forma::Hexagono,
-        Forma::Triangulo,
-        Forma::Diamante,
-    ];
+    let formas = [Forma::Cuadrada, Forma::Inclinada, Forma::Plana];
     for forma in formas {
         let Ok(entradas) = std::fs::read_dir(forma.cache(cache)) else {
             continue;
@@ -333,50 +214,12 @@ mod pruebas {
     }
 
     #[test]
-    fn los_triangulos_apuntan_arriba_y_abajo() {
-        let original = image::DynamicImage::ImageRgba8(RgbaImage::from_pixel(
-            400,
-            300,
-            image::Rgba([200, 100, 50, 255]),
-        ));
-        let t = Forma::Triangulo.hacer(&original);
-        let alto = alto_triangulo();
-        assert_eq!((t.width(), t.height()), (LADO, alto * 2));
-        // Arriba: punta arriba (esquina superior vacía, centro de la base lleno).
-        assert_eq!(t.get_pixel(2, 2)[3], 0);
-        assert_eq!(t.get_pixel(LADO / 2, alto - 3)[3], 255);
-        assert_eq!(t.get_pixel(LADO / 2, 3)[3], 255);
-        // Abajo: punta abajo (la base arriba, esquina inferior vacía).
-        assert_eq!(t.get_pixel(2, alto + 2)[3], 255);
-        assert_eq!(t.get_pixel(2, alto * 2 - 3)[3], 0);
-    }
-
-    #[test]
-    fn el_hexagono_deja_las_esquinas_transparentes() {
+    fn la_plana_es_16_9() {
         let original = image::DynamicImage::ImageRgba8(RgbaImage::from_pixel(
             50,
             50,
             image::Rgba([0, 255, 0, 255]),
         ));
-        let t = Forma::Hexagono.hacer(&original);
-        let alfa = |x, y| t.get_pixel(x, y)[3];
-        assert_eq!(t.dimensions(), (LADO, LADO));
-        let c = LADO / 2;
-        assert_eq!(alfa(c, c), 255);
-        assert!(alfa(c, 1) > 0, "la punta de arriba queda dentro");
-        assert_eq!(alfa(2, 2), 0, "las esquinas quedan fuera");
-        assert_eq!(alfa(LADO - 3, LADO - 3), 0);
-        assert_eq!(alfa(4, c), 0, "los lados quedan un poco hacia dentro");
         assert_eq!(Forma::Plana.hacer(&original).dimensions(), PLANA);
-    }
-
-    #[test]
-    fn el_diamante_deja_las_esquinas_transparentes() {
-        let mut imagen = RgbaImage::from_pixel(100, 100, image::Rgba([255, 0, 0, 255]));
-        recortar_diamante(&mut imagen);
-        assert_eq!(imagen.get_pixel(2, 2)[3], 0);
-        assert_eq!(imagen.get_pixel(97, 97)[3], 0);
-        assert_eq!(imagen.get_pixel(50, 50)[3], 255);
-        assert_eq!(imagen.get_pixel(50, 3)[3], 255);
     }
 }

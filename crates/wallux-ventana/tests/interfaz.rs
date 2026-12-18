@@ -769,21 +769,18 @@ fn recorrido_por_la_ventana() {
     assert!(ui.get_sel_barra_abajo() && !ui.get_sel_ayuda());
 
     // Lo que salió de las teclas del selector: modos de M, orden, curva, animaciones y perfil.
-    assert_eq!(
-        ui.get_modos_a().row_count() + ui.get_modos_b().row_count(),
-        13
-    );
+    assert_eq!(ui.get_modos().row_count(), 5);
     assert!(
-        ui.get_modos_a().row_data(0).unwrap().activo,
+        ui.get_modos().row_data(0).unwrap().activo,
         "Carrusel, de fábrica"
     );
-    ui.invoke_alternar_modo(5, true);
+    ui.invoke_alternar_modo(2, false);
     ui.invoke_cambiar_opcion_selector(0, 1);
     ui.invoke_cambiar_opcion_selector(1, 2);
     ui.invoke_cambiar_opcion_selector(2, 1);
     ui.invoke_cambiar_opcion_selector(3, 2);
     let p = nucleo::selector::Preferencias::leer(&rutas.selector()).unwrap();
-    assert!(p.modos_en_uso().contains(&nucleo::selector::Modo::Panal));
+    assert!(!p.modos_en_uso().contains(&nucleo::selector::Modo::Abanico));
     assert_eq!(p.orden, nucleo::selector::Orden::Nombre);
     assert_eq!(p.curva, nucleo::selector::Curva::Cinta);
     assert_eq!(p.entrada, nucleo::selector::Entrada::Subir);
@@ -1000,9 +997,6 @@ fn selector_filtros_etiquetas_y_reverso() {
     let mut propias = nucleo::propias::Propias::default();
     propias.crear("Mía").unwrap();
     propias.guardar(&e.rutas.playlists_propias()).unwrap();
-    let mut p = nucleo::selector::Preferencias::default();
-    p.alternar_modo(nucleo::selector::Modo::Coleccion, true);
-    p.guardar(&e.rutas.selector()).unwrap();
     let ui = montar_selector(OpcionesSelector {
         rutas: e.rutas.clone(),
         shell: e.shell(),
@@ -1062,7 +1056,7 @@ fn selector_filtros_etiquetas_y_reverso() {
     assert!(ui.get_detalles().contains("Puesto desde Wallux: 0 veces"));
     tecla(&ui, Key::Escape);
 
-    coleccion(&ui);
+    quitar_filtro_de_etiqueta(&ui);
     ui.hide().unwrap();
 }
 
@@ -1076,8 +1070,8 @@ fn abrir_etiquetas(ui: &wallux_ventana::Selector) {
     assert!(!ui.get_volteada());
 }
 
-/// Quita el filtro de etiqueta y recorre los estantes de Colección (activado en Ajustes).
-fn coleccion(ui: &wallux_ventana::Selector) {
+/// Quita el filtro de etiqueta.
+fn quitar_filtro_de_etiqueta(ui: &wallux_ventana::Selector) {
     // Se quita el filtro de etiqueta.
     abrir_etiquetas(ui);
     let fila = ui
@@ -1089,21 +1083,4 @@ fn coleccion(ui: &wallux_ventana::Selector) {
     tecla(ui, Key::Return);
     tecla(ui, Key::Escape);
     assert_eq!(ui.get_cartas().row_count(), 3);
-
-    // Colección: estantes por etiqueta; ↑ ↓ saltan de estante.
-    while ui.get_modo() != 10 {
-        teclear(ui, "m");
-    }
-    let grupos: Vec<String> = ui.get_grupos().iter().map(|g| g.to_string()).collect();
-    assert!(grupos.len() >= 2, "{grupos:?}");
-    tecla(ui, Key::Home);
-    tecla(ui, Key::DownArrow);
-    let actual = usize::try_from(ui.get_actual()).unwrap();
-    let carta = ui.get_cartas().row_data(actual).unwrap();
-    assert_eq!((carta.grupo, carta.en_grupo), (1, 0));
-    assert_eq!(
-        ui.get_lista(),
-        "Biblioteca",
-        "en Colección ↓ no cambia de lista"
-    );
 }

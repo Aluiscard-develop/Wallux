@@ -567,11 +567,10 @@ export component Ventana inherits Window {
     in property <bool> optimizar-activo: true;
     in property <int> optimizar-lado: 2;
     callback cambiar-optimizar(bool, int);
-    // Organizar el selector en pantalla (también con L dentro del selector).
-    // Lo que antes se cambiaba con teclas dentro del selector: modos que recorre M (en dos filas),
-    // orden, curva, animación al abrir, animación al poner y perfil.
-    in property <[ItemModo]> modos-a;
-    in property <[ItemModo]> modos-b;
+    // Organizar el selector en pantalla.
+    // Lo que antes se cambiaba con teclas dentro del selector: modos que recorre M, orden, curva,
+    // animación al abrir, animación al poner y perfil.
+    in property <[ItemModo]> modos;
     in property <[string]> opciones-orden;
     in property <[string]> opciones-curva;
     in property <[string]> opciones-entrada;
@@ -1079,17 +1078,7 @@ export component Ventana inherits Window {
                                 vertical-alignment: center;
                                 color: Palette.foreground;
                             }
-                            for m in root.modos-a: CheckBox {
-                                text: m.nombre;
-                                checked: m.activo;
-                                toggled => { root.alternar-modo(m.indice, self.checked); }
-                            }
-                            Rectangle { horizontal-stretch: 1; }
-                        }
-                        HorizontalLayout {
-                            spacing: 8px;
-                            Rectangle { width: root.etiqueta-ajuste; }
-                            for m in root.modos-b: CheckBox {
+                            for m in root.modos: CheckBox {
                                 text: m.nombre;
                                 checked: m.activo;
                                 toggled => { root.alternar-modo(m.indice, self.checked); }

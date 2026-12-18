@@ -16,96 +16,81 @@ use crate::{Error, Resultado, escribir_atomico};
 /// Cuántos fondos puestos se recuerdan para el orden «Usados hace poco».
 pub const MAX_RECIENTES: usize = 100;
 
-/// Cómo se muestran las tarjetas.
+/// Cómo se muestran las tarjetas. Quedan cinco (antes trece: profundidad, rueda, panal, pila,
+/// triángulos, colección, arena y diamantes se quitaron para aligerar el selector). Un nombre que
+/// ya no existe en `selector.toml` se lee como el carrusel.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "lowercase", from = "String")]
 pub enum Modo {
     /// Tarjetas inclinadas en una fila, la elegida en grande.
     #[default]
     Carrusel,
     /// Varias filas de miniaturas.
     Rejilla,
-    /// Una fila que se aleja hacia los lados: las de lejos, más chicas y detrás.
-    Profundidad,
     /// Como una mano de cartas, giradas alrededor de un punto bajo la pantalla.
     Abanico,
-    /// Un anillo que gira: las de atrás, chicas y oscuras.
-    Rueda,
-    /// Panal de hexágonos.
-    Panal,
-    /// Un mazo: las siguientes apiladas detrás, las anteriores se van.
-    Pila,
-    /// Mosaico de triángulos, uno hacia arriba y otro hacia abajo.
-    Triangulos,
     /// Abanico de cuñas que nacen en el borde derecho; la elegida se abre a la izquierda (como
     /// «Slices» de skwd-wall).
     Rebanadas,
     /// Pared de miniaturas 16:9 sin huecos que llena la pantalla («Wall» de skwd-wall).
     Muro,
-    /// Estantes: una fila por etiqueta; ↑ ↓ cambian de estante («Collection»).
-    Coleccion,
-    /// La elegida en grande se arma con granos que caen («Sandy»), con una tira debajo.
-    Arena,
-    /// Mosaico de rombos («Geometric» con diamantes).
-    Diamantes,
+}
+
+impl From<String> for Modo {
+    fn from(nombre: String) -> Self {
+        match nombre.as_str() {
+            "rejilla" => Modo::Rejilla,
+            "abanico" => Modo::Abanico,
+            "rebanadas" => Modo::Rebanadas,
+            "muro" => Modo::Muro,
+            _ => Modo::Carrusel,
+        }
+    }
 }
 
 impl Modo {
-    pub const TODOS: [Modo; 13] = [
+    pub const TODOS: [Modo; 5] = [
         Modo::Carrusel,
         Modo::Rejilla,
-        Modo::Profundidad,
         Modo::Abanico,
-        Modo::Rueda,
-        Modo::Panal,
-        Modo::Pila,
-        Modo::Triangulos,
         Modo::Rebanadas,
         Modo::Muro,
-        Modo::Coleccion,
-        Modo::Arena,
-        Modo::Diamantes,
     ];
 
     pub fn nombre(self) -> &'static str {
         match self {
             Modo::Carrusel => "Carrusel",
             Modo::Rejilla => "Rejilla",
-            Modo::Profundidad => "Profundidad",
             Modo::Abanico => "Abanico",
-            Modo::Rueda => "Rueda",
-            Modo::Panal => "Panal",
-            Modo::Pila => "Pila",
-            Modo::Triangulos => "Triángulos",
             Modo::Rebanadas => "Rebanadas",
             Modo::Muro => "Muro",
-            Modo::Coleccion => "Colección",
-            Modo::Arena => "Arena",
-            Modo::Diamantes => "Diamantes",
         }
     }
 
     /// Filas y columnas: ↑ ↓ mueven una fila en vez de cambiar de lista.
     pub fn es_cuadricula(self) -> bool {
-        matches!(
-            self,
-            Modo::Rejilla | Modo::Panal | Modo::Triangulos | Modo::Muro | Modo::Diamantes
-        )
+        matches!(self, Modo::Rejilla | Modo::Muro)
     }
 
-    /// Posición en `TODOS`, que es el número que usa la interfaz.
+    /// Número que usa la interfaz (`modo` en selector.slint). Son los de antes de quitar modos,
+    /// para no renumerar los bloques del .slint.
     pub fn indice(self) -> usize {
+        match self {
+            Modo::Carrusel => 0,
+            Modo::Rejilla => 1,
+            Modo::Abanico => 3,
+            Modo::Rebanadas => 8,
+            Modo::Muro => 9,
+        }
+    }
+
+    /// Posición en `TODOS` (la de la casilla en «Ajustes»).
+    pub fn posicion(self) -> usize {
         Self::TODOS.iter().position(|&m| m == self).unwrap_or(0)
     }
 
-    /// Los que recorre la tecla M si no se eligieron otros en «Ajustes».
-    pub const DE_FABRICA: [Modo; 5] = [
-        Modo::Carrusel,
-        Modo::Rejilla,
-        Modo::Abanico,
-        Modo::Rebanadas,
-        Modo::Muro,
-    ];
+    /// Los que recorre la tecla M si no se eligieron otros en «Ajustes»: todos.
+    pub const DE_FABRICA: [Modo; 5] = Self::TODOS;
 
     /// El siguiente (`paso` > 0) o el anterior dentro de `lista`; si este no está en ella, el
     /// primero (o el último hacia atrás).
@@ -169,38 +154,6 @@ impl Curva {
     pub fn mover(self, paso: i32) -> Self {
         mover_en(&Self::TODAS, &self, paso)
     }
-}
-
-/// Ordena los ids en estantes por su primera etiqueta (los estantes por nombre y los sin etiqueta
-/// al final), respetando el orden de dentro. Devuelve los ids y, por estante, su nombre y dónde
-/// empieza.
-pub fn agrupar(ids: &[String], biblioteca: &Biblioteca) -> (Vec<String>, Vec<(String, usize)>) {
-    let mut grupos: BTreeMap<(bool, String), (String, Vec<String>)> = BTreeMap::new();
-    for id in ids {
-        let etiqueta = biblioteca
-            .por_id(id)
-            .and_then(|f| f.etiquetas.first())
-            .cloned();
-        let clave = (
-            etiqueta.is_none(),
-            etiqueta
-                .as_deref()
-                .map(crate::filtro::normalizar)
-                .unwrap_or_default(),
-        );
-        grupos
-            .entry(clave)
-            .or_insert_with(|| (etiqueta.unwrap_or_default(), Vec::new()))
-            .1
-            .push(id.clone());
-    }
-    let mut salida = Vec::with_capacity(ids.len());
-    let mut estantes = Vec::with_capacity(grupos.len());
-    for (nombre, miembros) in grupos.into_values() {
-        estantes.push((nombre, salida.len()));
-        salida.extend(miembros);
-    }
-    (salida, estantes)
 }
 
 /// Cómo llegan las tarjetas al abrir el selector, cambiar de modo o de lista.
@@ -575,7 +528,11 @@ impl Preferencias {
         if self.modos.is_empty() {
             Modo::DE_FABRICA.to_vec()
         } else {
-            self.modos.clone()
+            // Los nombres que ya no existen se leen como el carrusel: sin repetidos.
+            let mut modos = self.modos.clone();
+            modos.sort_by_key(|m| m.posicion());
+            modos.dedup();
+            modos
         }
     }
 
@@ -592,7 +549,7 @@ impl Preferencias {
         } else {
             modos.retain(|&m| m != modo);
         }
-        modos.sort_by_key(|m| m.indice());
+        modos.sort_by_key(|m| m.posicion());
         self.modos = if modos == Modo::DE_FABRICA {
             Vec::new()
         } else {
@@ -828,29 +785,43 @@ mod pruebas {
     #[test]
     fn la_tecla_m_recorre_solo_los_modos_elegidos() {
         let mut p = Preferencias::default();
-        assert_eq!(p.modos_en_uso(), Modo::DE_FABRICA.to_vec());
+        assert_eq!(p.modos_en_uso(), Modo::TODOS.to_vec());
         let lista = p.modos_en_uso();
         assert_eq!(Modo::Carrusel.mover_entre(&lista, 1), Modo::Rejilla);
         assert_eq!(Modo::Muro.mover_entre(&lista, 1), Modo::Carrusel);
-        assert_eq!(Modo::Panal.mover_entre(&lista, 1), Modo::Carrusel);
-        assert_eq!(Modo::Panal.mover_entre(&lista, -1), Modo::Muro);
 
-        assert!(p.alternar_modo(Modo::Panal, true));
-        assert!(!p.alternar_modo(Modo::Panal, true), "ya estaba");
-        assert_eq!(Modo::Abanico.mover_entre(&p.modos_en_uso(), 1), Modo::Panal);
-        assert!(p.alternar_modo(Modo::Panal, false));
+        assert!(p.alternar_modo(Modo::Abanico, false));
+        assert!(!p.alternar_modo(Modo::Abanico, false), "ya no estaba");
+        assert_eq!(
+            Modo::Rejilla.mover_entre(&p.modos_en_uso(), 1),
+            Modo::Rebanadas
+        );
+        assert_eq!(
+            Modo::Abanico.mover_entre(&p.modos_en_uso(), 1),
+            Modo::Carrusel
+        );
+        assert_eq!(Modo::Abanico.mover_entre(&p.modos_en_uso(), -1), Modo::Muro);
+        assert!(p.alternar_modo(Modo::Abanico, true));
         assert!(
             p.modos.is_empty(),
             "de vuelta a los de fábrica no se guarda nada"
         );
 
-        for m in Modo::DE_FABRICA {
+        for m in Modo::TODOS {
             p.alternar_modo(m, false);
         }
         assert_eq!(p.modos_en_uso().len(), 1, "siempre queda uno");
         let texto = toml::to_string_pretty(&p).unwrap();
         let leido: Preferencias = toml::from_str(&texto).unwrap();
         assert_eq!(leido.modos_en_uso(), p.modos_en_uso());
+    }
+
+    #[test]
+    fn los_modos_quitados_se_leen_como_carrusel() {
+        let p: Preferencias =
+            toml::from_str("modo = \"panal\"\nmodos = [\"pila\", \"muro\", \"arena\"]").unwrap();
+        assert_eq!(p.modo, Modo::Carrusel);
+        assert_eq!(p.modos_en_uso(), [Modo::Carrusel, Modo::Muro]);
     }
 
     fn biblioteca() -> Biblioteca {
@@ -974,8 +945,8 @@ mod pruebas {
         assert_eq!(p.modo, Modo::Rejilla);
         assert_eq!(p.entrada, Entrada::Azar);
         assert_eq!(p.al_poner, AlPoner::Ninguna);
-        let p: Preferencias = toml::from_str("modo = \"panal\"\nentrada = \"espiral\"").unwrap();
-        assert_eq!((p.modo, p.entrada), (Modo::Panal, Entrada::Espiral));
+        let p: Preferencias = toml::from_str("modo = \"muro\"\nentrada = \"espiral\"").unwrap();
+        assert_eq!((p.modo, p.entrada), (Modo::Muro, Entrada::Espiral));
     }
 
     #[test]
@@ -1005,15 +976,14 @@ mod pruebas {
     #[test]
     fn recorre_modos_ordenes_y_tipos() {
         assert_eq!(Modo::Carrusel.mover(1), Modo::Rejilla);
-        assert_eq!(Modo::Carrusel.mover(-1), Modo::Diamantes);
+        assert_eq!(Modo::Carrusel.mover(-1), Modo::Muro);
         assert_eq!(Modo::Rebanadas.indice(), 8);
-        assert_eq!(Modo::Diamantes.indice(), 12);
-        assert!(Modo::Triangulos.es_cuadricula() && !Modo::Rebanadas.es_cuadricula());
-        assert!(Modo::Muro.es_cuadricula() && !Modo::Arena.es_cuadricula());
+        assert_eq!(Modo::Muro.indice(), 9);
+        assert!(Modo::Rejilla.es_cuadricula() && !Modo::Rebanadas.es_cuadricula());
+        assert!(Modo::Muro.es_cuadricula() && !Modo::Abanico.es_cuadricula());
         assert_eq!(Curva::Plana.mover(-1), Curva::Cilindro);
         assert_eq!(Curva::Cilindro.indice(), 4);
-        assert_eq!(Modo::Pila.indice(), 6);
-        assert!(Modo::Panal.es_cuadricula() && !Modo::Rueda.es_cuadricula());
+        assert_eq!(Modo::Abanico.posicion(), 2);
         assert_eq!(Entrada::Acercar.mover(1), Entrada::Azar);
         assert_eq!(AlPoner::Ninguna.mover(-1), AlPoner::Persiana);
         assert_eq!(Orden::Lista.mover(-1), Orden::Aplicados);
@@ -1204,22 +1174,6 @@ mod pruebas {
         assert!(p.borrar_perfil("Nada"));
         assert!(p.perfil().is_none() && p.perfil_activo.is_none());
         assert!(!p.borrar_perfil("Nada"));
-    }
-
-    #[test]
-    fn agrupa_por_la_primera_etiqueta() {
-        let b = biblioteca();
-        let (ids_, estantes) = agrupar(&ids(&["3", "1", "2", "4"]), &b);
-        assert_eq!(ids_, ids(&["2", "4", "1", "3"]));
-        assert_eq!(
-            estantes,
-            [
-                ("Anime".to_owned(), 0),
-                ("Cyberpunk".to_owned(), 2),
-                (String::new(), 3)
-            ]
-        );
-        assert_eq!(agrupar(&[], &b), (Vec::new(), Vec::new()));
     }
 
     #[test]
