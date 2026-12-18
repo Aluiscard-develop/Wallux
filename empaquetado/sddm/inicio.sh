@@ -36,7 +36,7 @@ case "$accion" in
       echo "inicio.sh: no está el tema Breeze de SDDM ($BREEZE); en Arch viene con plasma-desktop" >&2
       exit 1
     fi
-    for f in wallux.js pantalla.js WalluxAnimado.qml WalluxVideo.qml; do
+    for f in wallux.js pantalla.js WalluxAnimado.qml WalluxVideo.qml encaje.js Difuso.qml; do
       [[ -f "$AQUI/$f" ]] || { echo "inicio.sh: falta $AQUI/$f" >&2; exit 1; }
     done
     nuevo="$TEMAS/.wallux.nuevo"
@@ -58,7 +58,7 @@ case "$accion" in
       -e 's|^import org.kde.breeze.components$|import org.kde.breeze.components\nimport "wallux.js" as Wallux|' \
       "$main"
     install -m 644 "$AQUI/wallux.js" "$AQUI/pantalla.js" "$AQUI/WalluxAnimado.qml" \
-      "$AQUI/WalluxVideo.qml" "$nuevo/"
+      "$AQUI/WalluxVideo.qml" "$AQUI/encaje.js" "$AQUI/Difuso.qml" "$nuevo/"
     sed -i -e 's/^Theme-Id=.*/Theme-Id=wallux/' -e 's/^Name=.*/Name=Wallux/' \
       -e '/^Name\[/d' -e '/^Description\[/d' \
       -e 's/^Description=.*/Description=Breeze con el fondo de cada pantalla (Wallux)/' \

@@ -90,7 +90,8 @@ SDDM="${XDG_DATA_HOME:-$HOME/.local/share}/wallux/sddm"
 mkdir -p "$SDDM"
 cp "$RAIZ/empaquetado/sddm/inicio.sh" "$RAIZ/empaquetado/sddm/wallux.js" \
   "$RAIZ/empaquetado/sddm/WalluxAnimado.qml" "$RAIZ/empaquetado/sddm/WalluxVideo.qml" \
-  "$FONDO/contents/ui/pantalla.js" "$SDDM/"
+  "$FONDO/contents/ui/pantalla.js" "$FONDO/contents/ui/encaje.js" \
+  "$FONDO/contents/ui/Difuso.qml" "$SDDM/"
 
 # Script de KWin que pasa el ratón al renderizador (Plasma no se lo da al fondo): parallax.
 if [ "$RENDER" = si ] && command -v kpackagetool6 >/dev/null 2>&1; then

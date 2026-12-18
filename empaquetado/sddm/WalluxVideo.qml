@@ -1,6 +1,8 @@
-// Vídeo del fondo en el inicio de sesión: en bucle, sin sonido, recortado como el escritorio.
+// Vídeo del fondo en el inicio de sesión: en bucle, sin sonido, con el encaje automático del
+// escritorio (recorta si se pierde poco; si no, entero sobre una copia desenfocada).
 import QtQuick
 import QtMultimedia
+import "encaje.js" as Encaje
 
 Item {
     id: raiz
@@ -23,10 +25,21 @@ Item {
         }
     }
 
+    readonly property var eleccion: Encaje.elegir(3,
+        salida.sourceRect.width / Math.max(1, salida.sourceRect.height),
+        width / Math.max(1, height))
+
+    Difuso {
+        anchors.fill: parent
+        fuente: salida
+        activo: raiz.eleccion.difuso && salida.visible
+        zona: salida.contentRect
+    }
+
     VideoOutput {
         id: salida
         anchors.fill: parent
-        fillMode: VideoOutput.PreserveAspectCrop
+        fillMode: raiz.eleccion.modo === 1 ? VideoOutput.PreserveAspectCrop : VideoOutput.PreserveAspectFit
         // Hasta el primer cuadro (o si falla) se ve la imagen quieta de abajo.
         visible: !raiz.fallo && reproductor.playbackState === MediaPlayer.PlayingState
                  && reproductor.mediaStatus !== MediaPlayer.LoadingMedia
