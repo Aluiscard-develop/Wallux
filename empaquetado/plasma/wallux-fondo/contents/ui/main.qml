@@ -59,7 +59,8 @@ WallpaperItem {
 
     Timer {
         id: cambio
-        interval: 50
+        // Dos cuadros a 60 Hz: basta para que la foto salga con lo de antes.
+        interval: 32
         onTriggered: {
             espera.restart();
             raiz.mostrada = raiz.pedida;
@@ -71,10 +72,11 @@ WallpaperItem {
         }
     }
 
-    // Si el fondo nuevo no avisa de que ya pinta, se destapa igual (mejor tarde que congelado).
+    // Si el fondo nuevo no avisa de que ya pinta en 2 s, se destapa igual (mejor tarde que
+    // congelado).
     Timer {
         id: espera
-        interval: 4000
+        interval: 2000
         onTriggered: transicion.empezar()
     }
 
@@ -353,6 +355,6 @@ WallpaperItem {
         fuente: caja
         efecto: raiz.configuration.Transicion || "azar"
         duracion: raiz.configuration.DuracionTransicion === undefined
-            ? 1100 : raiz.configuration.DuracionTransicion
+            ? 550 : raiz.configuration.DuracionTransicion
     }
 }

@@ -29,6 +29,13 @@ export struct ItemPantalla {
     voltear: int,
 }
 
+// Un modo del selector en «Ajustes»: si lo recorre la tecla M.
+export struct ItemModo {
+    nombre: string,
+    activo: bool,
+    indice: int,
+}
+
 // Una tecla configurable del selector, para «Ajustes».
 export struct ItemTecla {
     descripcion: string,
@@ -590,7 +597,19 @@ export component Ventana inherits Window {
     in property <bool> optimizar-activo: true;
     in property <int> optimizar-lado: 2;
     callback cambiar-optimizar(bool, int);
-    // Organizar el selector en pantalla (también con L dentro del selector).
+    // Organizar el selector en pantalla.
+    // Lo que antes se cambiaba con teclas dentro del selector: modos que recorre M, orden, curva,
+    // animación al abrir, animación al poner y perfil.
+    in property <[ItemModo]> modos;
+    in property <[string]> opciones-orden;
+    in property <[string]> opciones-curva;
+    in property <[string]> opciones-entrada;
+    in property <[string]> opciones-al-poner;
+    in property <[string]> opciones-perfil;
+    // En el orden de arriba: orden, curva, al abrir, al poner y perfil (0 = todo).
+    in property <[int]> sel-opciones: [0, 0, 0, 0, 0];
+    callback alternar-modo(int, bool);
+    callback cambiar-opcion-selector(int /* qué */, int /* valor */);
     in property <int> sel-tamano: 100;
     in property <int> sel-altura: 45;
     in property <bool> sel-barra-abajo;
@@ -1104,7 +1123,45 @@ export component Ventana inherits Window {
                         spacing: 8px;
                         TituloGrupo { text: @tr("Selector en pantalla"); }
                         Apoyo {
-                            text: @tr("También se organiza dentro del selector con la tecla L.");
+                            text: @tr("Dentro del selector quedan solo las teclas principales; esto se elige aquí.");
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: @tr("Modos con M");
+                                width: root.etiqueta-ajuste;
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            for m in root.modos: CheckBox {
+                                text: m.nombre;
+                                checked: m.activo;
+                                toggled => { root.alternar-modo(m.indice, self.checked); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+                        for o[k] in [
+                            { titulo: @tr("Orden"), opciones: root.opciones-orden },
+                            { titulo: @tr("Curva de las cuadrículas"), opciones: root.opciones-curva },
+                            { titulo: @tr("Animación al abrir"), opciones: root.opciones-entrada },
+                            { titulo: @tr("Animación al poner"), opciones: root.opciones-al-poner },
+                            { titulo: @tr("Perfil en uso"), opciones: root.opciones-perfil },
+                        ]: HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: o.titulo;
+                                width: root.etiqueta-ajuste;
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            ComboBox {
+                                width: 260px;
+                                model: o.opciones;
+                                current-index: root.sel-opciones[k];
+                                accessible-label: o.titulo;
+                                selected => { root.cambiar-opcion-selector(k, self.current-index); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
                         }
                         HorizontalLayout {
                             spacing: 8px;
@@ -1206,7 +1263,7 @@ export component Ventana inherits Window {
                         spacing: 8px;
                         TituloGrupo { text: @tr("Perfiles de biblioteca"); }
                         Apoyo {
-                            text: @tr("Un perfil esconde carpetas o etiquetas en el selector (tecla P para cambiar de perfil). No toca playlists ni la rotación.");
+                            text: @tr("Un perfil esconde carpetas o etiquetas en el selector (se elige en «Perfil en uso», arriba). No toca playlists ni la rotación.");
                         }
                         for p in root.perfiles: HorizontalLayout {
                             spacing: 8px;

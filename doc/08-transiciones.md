@@ -20,7 +20,6 @@ cero en GLSL para Qt Quick, no se copia código ni arte.
 | `grieta` | Un rayo parte la pantalla y la grieta se abre hacia los lados |
 | `barrido` | Las filas se estiran como pintura corrida |
 | `carta` | El nuevo nace como una carta en el centro y crece hasta llenar la pantalla |
-| `estrellas` | Estrellas que crecen y giran desde el centro |
 | `onda` | Un anillo de agua sale del centro |
 | `persianas` | Lamas verticales que giran sobre su eje, de izquierda a derecha |
 | `panal` | Celdas hexagonales que se voltean en ola desde un punto al azar |
@@ -33,14 +32,10 @@ cero en GLSL para Qt Quick, no se copia código ni arte.
 | `glitch` | Bloques corridos y canales de color separados |
 | `diafragma` | Un diafragma de cámara de seis láminas se cierra y se abre |
 | `lluvia` | Gotas que caen y dejan ver el nuevo a través del agua |
-| `cuadros` | El viejo se parte en cuadros que giran y se van |
-| `caleidoscopio` | La imagen se pliega en un caleidoscopio que gira |
 | `luz` | **Sigue la imagen:** el nuevo aparece primero por sus partes más claras |
 | `neon` | **Sigue la imagen:** los contornos del nuevo se encienden como neón y luego se rellena |
-| `arcoiris` | **Sigue la imagen:** el nuevo llega color por color, por el círculo de matices |
-| `zoom` | El viejo se acerca borroso y el nuevo llega desde lejos |
-| `deslizar` | El nuevo entra por la derecha con un rebote |
-| `cartas` | Una rejilla de cartas que se voltean en diagonal, como las del selector |
+| `zoom` | El viejo se acerca y se desvanece; el nuevo se asienta desde un poco más grande |
+| `deslizar` | El nuevo entra por la derecha y el viejo se corre detrás, sin rebote |
 | `arena` | El viejo se vuelve arena que cae por columnas y deja ver el nuevo |
 | `duna` | El viento barre la arena de izquierda a derecha en ondas de duna |
 | `reloj` | Reloj de arena: el nuevo se llena desde abajo mientras cae un chorro |
@@ -48,23 +43,33 @@ cero en GLSL para Qt Quick, no se copia código ni arte.
 | `carboncillo` | Trazos de carbón tapan el viejo y se borran sobre el nuevo |
 | `pincel` | Un pincel de tinta recorre la pantalla en zigzag |
 | `recortes` | Fotos del nuevo con marco blanco caen girando sobre la mesa |
-| `lamas` | Lamas horizontales que giran en 3D |
-| `corazon` | Un corazón de papel recortado crece desde el centro |
 | `arcade` | El viejo se apaga como un televisor de tubo y el nuevo enciende pixelado |
 | `polaroid` | El nuevo se revela como una foto instantánea |
 | `espiral` | Barrido en espiral desde el centro |
 | `gota` | Una gota cae en un punto al azar y su onda trae el nuevo |
-| `burbujas` | Burbujas que suben y crecen hasta juntarse |
 | `rasgado` | El viejo se rasga en dos por un borde irregular |
-| `telon` | Un telón rojo con pliegues se abre desde el centro |
+| `circulo` | El nuevo se abre en un círculo de borde suave desde el centro |
 | `azar` | Uno distinto cada vez, sin repetir el anterior (por defecto) |
 | `ninguna` | Cambio directo |
 
-Los tres que **siguen la imagen** (`luz`, `neon`, `arcoiris`) miran el fondo nuevo para decidir
-por dónde entra: claridad, contornos o color. Cada cambio se ve distinto según el fondo.
+Los dos que **siguen la imagen** (`luz`, `neon`) miran el fondo nuevo para decidir por dónde
+entra: claridad o contornos. Cada cambio se ve distinto según el fondo.
+
+De 44 se pasó a 36 (diciembre de 2026, a pedido de Luis): se quitaron `estrellas`, `cuadros`,
+`caleidoscopio`, `arcoiris`, `cartas`, `lamas`, `corazon`, `burbujas` y `telon`, y se añadió
+`circulo` (idea del «Circle» de sarthakaksh/windhawk-wallpaper-adaptive-widgets, MIT; código
+propio). Si la configuración guardada nombra uno que ya no existe, se usa `azar`.
+
+## Duración y curva
+
+Por defecto 550 ms (antes 1100). Los de varias fases (`polvo`, `boceto`, `tinta`, `fuego`, `arena`,
+`duna`, `reloj`, `acuarela`, `carboncillo`, `pincel`, `recortes`, `polaroid`) duran un 40 % más. La
+curva es `OutCubic`: el cambio se nota desde el primer cuadro y frena suave al final (antes
+`InOutSine`, que tardaba en arrancar). La foto del fondo de antes se saca a los 32 ms (antes 50) y,
+si el nuevo no avisa, se destapa a los 2 s (antes 4).
 
 Se eligen en Plasma: clic derecho en el escritorio → «Configurar escritorio y fondo…» → fondo
-«Wallux» → «Transición» y «Duración» (por defecto 1100 ms). Quedan en las claves `Transicion` y
+«Wallux» → «Transición» y «Duración» (por defecto 550 ms). Quedan en las claves `Transicion` y
 `DuracionTransicion` del fondo (`contents/config/main.xml`).
 
 ## Cómo funciona
@@ -82,7 +87,7 @@ Se eligen en Plasma: clic derecho en el escritorio → «Configurar escritorio y
     conectado a un nodo muerto (pantalla negra o congelada).
   - Vídeo: `MediaPlayer` en `BufferedMedia`.
   - Web: fin de la carga de la página.
-  - Si no avisa en 4 s, se destapa igual.
+  - Si no avisa en 2 s, se destapa igual.
 
 ## Probar sin Plasma
 

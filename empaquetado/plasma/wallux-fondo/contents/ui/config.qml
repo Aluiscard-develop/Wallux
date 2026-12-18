@@ -8,7 +8,7 @@ Kirigami.FormLayout {
     property alias formLayout: raiz
 
     property string cfg_Transicion: "azar"
-    property int cfg_DuracionTransicion: 1100
+    property int cfg_DuracionTransicion: 550
     property string cfg_PausaVentanas: "completa"
     property string cfg_Excluidas: ""
     property string cfg_AlBloquear: "pausar"
@@ -44,13 +44,13 @@ Kirigami.FormLayout {
     readonly property var opciones: [
         { clave: "azar", texto: "Al azar" },
         { clave: "fundido", texto: "Fundido" },
+        { clave: "circulo", texto: "Círculo" },
         { clave: "prisma", texto: "Prisma (esquirlas)" },
         { clave: "polvo", texto: "Polvo" },
         { clave: "boceto", texto: "Boceto a lápiz" },
         { clave: "grieta", texto: "Grieta" },
         { clave: "barrido", texto: "Pintura corrida" },
         { clave: "carta", texto: "Carta que crece" },
-        { clave: "estrellas", texto: "Estrellas" },
         { clave: "onda", texto: "Onda" },
         { clave: "persianas", texto: "Persianas que giran" },
         { clave: "panal", texto: "Panal" },
@@ -63,14 +63,10 @@ Kirigami.FormLayout {
         { clave: "glitch", texto: "Glitch" },
         { clave: "diafragma", texto: "Diafragma de cámara" },
         { clave: "lluvia", texto: "Lluvia" },
-        { clave: "cuadros", texto: "Cuadros que se van" },
-        { clave: "caleidoscopio", texto: "Caleidoscopio" },
         { clave: "luz", texto: "Luz (sigue la imagen)" },
         { clave: "neon", texto: "Neón (sigue la imagen)" },
-        { clave: "arcoiris", texto: "Arcoíris (sigue la imagen)" },
         { clave: "zoom", texto: "Zoom" },
-        { clave: "deslizar", texto: "Deslizar con rebote" },
-        { clave: "cartas", texto: "Cartas" },
+        { clave: "deslizar", texto: "Deslizar" },
         { clave: "arena", texto: "Arena que cae" },
         { clave: "duna", texto: "Duna (viento)" },
         { clave: "reloj", texto: "Reloj de arena" },
@@ -78,15 +74,11 @@ Kirigami.FormLayout {
         { clave: "carboncillo", texto: "Carboncillo" },
         { clave: "pincel", texto: "Pincel de tinta" },
         { clave: "recortes", texto: "Recortes de fotos" },
-        { clave: "lamas", texto: "Lamas que giran" },
-        { clave: "corazon", texto: "Corazón de papel" },
         { clave: "arcade", texto: "Arcade (televisor de tubo)" },
         { clave: "polaroid", texto: "Polaroid" },
         { clave: "espiral", texto: "Espiral" },
         { clave: "gota", texto: "Gota de agua" },
-        { clave: "burbujas", texto: "Burbujas" },
         { clave: "rasgado", texto: "Papel rasgado" },
-        { clave: "telon", texto: "Telón" },
         { clave: "ninguna", texto: "Ninguna" }
     ]
 
@@ -107,9 +99,9 @@ Kirigami.FormLayout {
 
     QQC2.SpinBox {
         Kirigami.FormData.label: "Duración (ms):"
-        from: 200
-        to: 5000
-        stepSize: 100
+        from: 150
+        to: 3000
+        stepSize: 50
         value: raiz.cfg_DuracionTransicion
         enabled: raiz.cfg_Transicion !== "ninguna"
         onValueModified: raiz.cfg_DuracionTransicion = value

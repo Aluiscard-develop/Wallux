@@ -8,12 +8,9 @@ export struct Carta {
     insignia: string,
     favorito: bool,
     miniatura: image,
-    // Modo Colección: estante y posición dentro de él.
-    grupo: int,
-    en-grupo: int,
 }
 
-// Una etiqueta del panel de etiquetas (tecla E).
+// Una etiqueta del panel de etiquetas (reverso → Etiquetas…).
 export struct Etiqueta {
     nombre: string,
     cuenta: int,
@@ -152,18 +149,18 @@ component Tarjeta inherits Rectangle {
     width: self.tw;
     height: self.th;
     animate x, y, width, height {
-        duration: root.suave ? 240ms : 0ms;
+        duration: root.suave ? 180ms : 0ms;
         easing: ease-out;
     }
     property <float> escala-suave: self.escala * (1 + 0.035 * self.realce);
     animate escala-suave {
-        duration: root.suave ? 240ms : 0ms;
+        duration: root.suave ? 180ms : 0ms;
         easing: ease-out;
     }
     // Un pequeño salto al quedar elegida.
     property <float> realce: self.elegida ? 1 : 0;
     animate realce {
-        duration: 320ms;
+        duration: 240ms;
         easing: ease-out-back;
     }
 
@@ -278,17 +275,14 @@ export component Selector inherits Window {
     in property <string> lista: @tr("Biblioteca");
     in property <string> pantalla;
     in property <string> mensaje;
-    // 0 carrusel, 1 rejilla, 2 profundidad, 3 abanico, 4 rueda, 5 panal, 6 pila, 7 triángulos,
-    // 8 rebanadas, 9 muro, 10 colección, 11 arena, 12 diamantes (el orden de `Modo::TODOS` en
-    // nucleo).
+    // 0 carrusel, 1 rejilla, 3 abanico, 8 rebanadas y 9 muro (`Modo::indice` en nucleo; se
+    // conservan los números de cuando había trece modos).
     in property <int> modo;
     out property <bool> rejilla: root.modo == 1;
     // Filas y columnas: ↑ ↓ mueven una fila.
-    out property <bool> cuadricula: root.modo == 1 || root.modo == 5 || root.modo == 7 || root.modo == 9 || root.modo == 12;
-    // Curva de las cuadrículas (0 plana, 1 arco, 2 cinta, 3 curva S, 4 cilindro), tecla K.
+    out property <bool> cuadricula: root.modo == 1 || root.modo == 9;
+    // Curva de las cuadrículas (0 plana, 1 arco, 2 cinta, 3 curva S, 4 cilindro), en Ajustes.
     in property <int> curva;
-    // Estantes del modo Colección.
-    in property <[string]> grupos;
     // Tipo, orden y favoritos activos, para la pastilla de arriba.
     in property <string> filtros;
     // Reverso de la tarjeta elegida (Espacio), con sus acciones.
@@ -297,7 +291,7 @@ export component Selector inherits Window {
     in property <[string]> acciones;
     in-out property <int> accion;
     in property <bool> insignias: true;
-    // Panel de etiquetas (E): la lista filtrada por lo escrito, la marcada y si se piden todas.
+    // Panel de etiquetas (reverso → Etiquetas…): la lista filtrada por lo escrito, la marcada y si se piden todas.
     in-out property <bool> etiquetando;
     in property <[Etiqueta]> etiquetas;
     in-out property <int> etiqueta-actual;
@@ -317,21 +311,18 @@ export component Selector inherits Window {
     // 2 cortina, 3 círculo, 4 persiana).
     in property <int> estilo-entrada;
     in property <int> estilo-poner;
-    // Organizar en pantalla (tecla L): tamaño de las tarjetas, altura del centro, barra arriba o
-    // abajo y ayuda. Rust los carga de `selector.toml` y los guarda con `guardar-disposicion`.
-    in-out property <float> tamano: 1.0;
-    in-out property <float> altura: 0.45;
-    in-out property <bool> barra-abajo;
-    in-out property <bool> sin-ayuda;
-    in-out property <bool> organizando;
-    callback guardar-disposicion();
-    // Teclas configurables, en el orden de `nucleo::teclas::Accion::TODAS`: azar, favorito,
-    // colores, modo, animación, curva, forma, color, carpeta, perfil, etiquetas, buscar y
-    // organizar. `teclas-mayus` son las mismas con Mayús.
-    in property <[string]> teclas: ["r", "f", "t", "m", "a", "k", "s", "c", "o", "p", "e", "/", "l"];
-    // Ayuda de teclas; Rust la rehace si se cambió alguna tecla.
-    in property <string> ayuda: @tr("← → ↑ ↓ elegir   ·   Ctrl+↑ ↓ lista   ·   Enter: esta pantalla   ·   Mayús+Enter: todas   ·   Esc: cerrar\n/ buscar   ·   Tab tipo   ·   Alt+← → orden   ·   R azar   ·   F favorito   ·   Mayús+F solo favoritos   ·   Espacio detalles\nM modo   ·   A animación al abrir   ·   Mayús+A animación al poner   ·   T colores (Mayús+T: claros)\nS forma   ·   C color   ·   O carpeta   ·   P perfil   ·   E etiquetas   ·   K curva   ·   L organizar");
-    in property <[string]> teclas-mayus: ["R", "F", "T", "M", "A", "K", "S", "C", "O", "P", "E", "/", "L"];
+    // Disposición en pantalla (Ajustes → Selector en pantalla): tamaño de las tarjetas, altura
+    // del centro, barra arriba o abajo y ayuda. Rust los carga de `selector.toml`.
+    in property <float> tamano: 1.0;
+    in property <float> altura: 0.45;
+    in property <bool> barra-abajo;
+    in property <bool> sin-ayuda;
+    // Teclas configurables, en el orden de `nucleo::teclas::Accion::TODAS`: azar, favorito, modo y
+    // buscar. `teclas-mayus` son las mismas con Mayús. Lo demás se elige en Ajustes.
+    in property <[string]> teclas: ["r", "f", "m", "/"];
+    // Ayuda de teclas, en una línea; Rust la rehace si se cambió alguna tecla.
+    in property <string> ayuda: @tr("← → elegir   ·   Enter poner (Mayús: todas)   ·   / buscar   ·   Tab tipo   ·   Ctrl+↑ ↓ lista   ·   F favorito   ·   R azar   ·   M modo   ·   Espacio detalles   ·   Esc cerrar");
+    in property <[string]> teclas-mayus: ["R", "F", "M", "/"];
 
     callback mover(int);
     callback cambiar-lista(int);
@@ -341,30 +332,20 @@ export component Selector inherits Window {
     callback favorito();
     callback solo-favoritos();
     callback cambiar-tipo(int);
-    callback cambiar-orden(int);
     callback cambiar-modo(int);
-    callback cambiar-entrada(int);
-    callback cambiar-al-poner(int);
     callback voltear();
     callback buscar(string);
-    // Colores del fondo elegido como esquema de Plasma; true: oscuro.
-    callback tema(bool);
     // Cambiaron las columnas o filas a la vista: hay que cargar más (o menos) imágenes.
     callback medir();
     // Clic en el abanico, en proporción del ancho y el alto.
     callback tocar-abanico(float, float);
-    // Filtros de forma (S), color (C), carpeta (O) y perfil (P).
-    callback cambiar-forma(int);
-    callback cambiar-color(int);
-    callback cambiar-carpeta(int);
-    callback cambiar-perfil(int);
-    // ↑ ↓ fuera de las cuadrículas: estante (Colección) o lista.
-    callback mover-grupo(int);
-    callback cambiar-curva(int);
     // Acción del reverso.
     callback accionar(int);
-    // Panel de etiquetas.
-    callback abrir-etiquetas();
+    // Panel de etiquetas (se abre desde el reverso de la tarjeta).
+    public function abrir-panel-etiquetas() {
+        root.etiquetando = true;
+        campo-etiqueta.focus();
+    }
     callback filtrar-etiquetas(string);
     callback alternar-etiqueta(int);
     callback cambiar-coincidencia();
@@ -391,38 +372,23 @@ export component Selector inherits Window {
     // el movimiento siga su curva y no una recta.
     property <float> foco: root.actual;
     animate foco {
-        duration: 320ms;
+        duration: 220ms;
         easing: ease-out;
     }
 
-    // Rejilla y panal: celdas cuadradas como las miniaturas (miniaturas.rs, LADO); en la rejilla
-    // con el título debajo; en el panal, hexágonos con las filas impares corridas.
+    // Rejilla: celdas cuadradas como las miniaturas (miniaturas.rs, LADO), con el título debajo.
     property <length> celda: 200px * root.tamano;
     property <length> alto-celda: self.celda + 34px;
     property <length> hueco: 18px;
     property <length> arriba-rejilla: root.barra-abajo ? 32px : 84px;
-    // Triángulos: base `celda`, alto √3/2 de la base; cada uno se mete medio paso bajo el vecino
-    // (uno con la punta arriba, el siguiente con la punta abajo).
-    property <length> base-triangulo: root.celda * 1.35;
-    property <length> alto-triangulo: root.base-triangulo * 0.866;
     // Muro: columnas de unos 320 px que llenan el ancho, sin huecos.
     property <int> columnas-muro: max(3, Math.floor(root.width / 320px));
     property <length> ancho-muro: root.width / root.columnas-muro;
-    // Diamantes: rombos de lado `celda` encajados, cada fila corrida medio paso.
-    property <length> paso-x: root.modo == 5 ? root.celda * 0.866 + 10px
-        : root.modo == 7 ? root.base-triangulo / 2 + 8px
-        : root.modo == 9 ? root.ancho-muro
-        : root.modo == 12 ? root.celda + 6px
-        : root.celda + root.hueco;
-    property <length> paso-y: root.modo == 5 ? root.celda * 0.75 + 9px
-        : root.modo == 7 ? root.alto-triangulo + 10px
-        : root.modo == 9 ? root.ancho-muro * 9 / 16
-        : root.modo == 12 ? root.celda / 2 + 3px
-        : root.alto-celda + root.hueco;
+    property <length> paso-x: root.modo == 9 ? root.ancho-muro : root.celda + root.hueco;
+    property <length> paso-y: root.modo == 9 ? root.ancho-muro * 9 / 16 : root.alto-celda + root.hueco;
     out property <int> columnas: root.modo == 9 ? root.columnas-muro
-        : max(1, Math.floor((root.width - 120px - (root.modo == 5 || root.modo == 12 ? root.paso-x / 2 : root.modo == 7 ? root.base-triangulo - root.paso-x : 0px)) / root.paso-x));
+        : max(1, Math.floor((root.width - 120px) / root.paso-x));
     out property <int> filas: root.modo == 9 ? max(1, Math.ceil(root.height / root.paso-y))
-        : root.modo == 12 ? max(1, Math.floor((root.height - self.arriba-rejilla - 150px - root.celda / 2) / root.paso-y))
         : max(1, Math.floor((root.height - self.arriba-rejilla - 150px) / root.paso-y));
     // Desplazamiento y escala de la curva para una columna (−1 a la izquierda, 1 a la derecha).
     pure function curva-u(columna: int) -> float {
@@ -440,18 +406,14 @@ export component Selector inherits Window {
     property <int> total-filas: Math.ceil(root.cartas.length / self.columnas);
     property <int> primera-fila: max(0, min(Math.floor(root.actual / root.columnas) - Math.floor(root.filas / 2), self.total-filas - self.filas));
     property <length> izquierda-rejilla: root.modo == 9 ? 0px
-        : root.modo == 5 || root.modo == 12
-        ? (root.width - (self.columnas * root.paso-x + root.paso-x / 2) + root.paso-x - root.celda) / 2
-        : root.modo == 7 ? (root.width - ((self.columnas - 1) * root.paso-x + root.base-triangulo)) / 2
         : (root.width - (self.columnas * root.paso-x - self.hueco)) / 2;
-    property <length> abajo-rejilla: self.arriba-rejilla + min(self.filas, max(1, self.total-filas)) * root.paso-y
-        + (root.modo == 5 ? root.celda - root.paso-y + 8px : 0px);
+    property <length> abajo-rejilla: self.arriba-rejilla + min(self.filas, max(1, self.total-filas)) * root.paso-y;
 
     // Animación de entrada: `entrada` va de 0 a 1 mientras dura y luego se queda en 1 sin pedir
     // más cuadros (`entrando` se apaga).
     property <bool> entrando;
     property <duration> inicio-entrada;
-    property <duration> dura-entrada: 1100ms;
+    property <duration> dura-entrada: 450ms;
     property <float> entrada: root.entrando ? clamp((animation-tick() - root.inicio-entrada) / root.dura-entrada, 0, 1) : 1;
     public function entrar() {
         root.inicio-entrada = animation-tick();
@@ -470,7 +432,7 @@ export component Selector inherits Window {
     // Animación al poner un fondo: `salida` va de 0 a 1 y luego Rust cierra el selector.
     property <bool> poniendo;
     property <duration> inicio-poner;
-    property <float> salida: root.poniendo ? clamp((animation-tick() - root.inicio-poner) / 650ms, 0, 1) : 0;
+    property <float> salida: root.poniendo ? clamp((animation-tick() - root.inicio-poner) / 400ms, 0, 1) : 0;
     // Con freno al final.
     property <float> salida-suave: 1 - Math.pow(1 - root.salida, 3);
     public function animar-poner() {
@@ -479,44 +441,10 @@ export component Selector inherits Window {
     }
     property <image> elegida-imagen: root.hay-vivo ? root.vivo : root.fondo;
 
-    // Arena: al cambiar de elegida, sus granos caen durante `dura-arena` y luego queda la imagen.
-    property <bool> armando;
-    property <duration> inicio-arena;
-    property <duration> dura-arena: 950ms;
-    property <float> arena-t: root.armando ? clamp((animation-tick() - root.inicio-arena) / root.dura-arena, 0, 1) : 1;
-    // Los granos se colocan con estas medidas (copiadas del modo para leerlas desde el `for`).
-    property <length> arena-ancho: min(root.width * 0.62, (root.height - 300px) * 16 / 9);
-    property <length> arena-alto: self.arena-ancho * 9 / 16;
-    property <length> arena-x: (root.width - self.arena-ancho) / 2;
-    property <length> arena-y: 90px;
-    property <int> arena-cols: 32;
-    property <int> arena-rens: 18;
-    property <float> arena-cw: root.fondo.width * 9 > root.fondo.height * 16 ? root.fondo.height * 16 / 9 : root.fondo.width;
-    property <float> arena-ch: root.fondo.width * 9 > root.fondo.height * 16 ? root.fondo.height : root.fondo.width * 9 / 16;
-    property <float> arena-ox: (root.fondo.width - self.arena-cw) / 2;
-    property <float> arena-oy: (root.fondo.height - self.arena-ch) / 2;
-    Timer {
-        interval: 100ms;
-        running: root.armando;
-        triggered => {
-            if animation-tick() - root.inicio-arena > root.dura-arena {
-                root.armando = false;
-            }
-        }
-    }
-    changed fondo => {
-        if root.modo == 11 {
-            root.inicio-arena = animation-tick();
-            root.armando = true;
-        }
-    }
-
     property <length> y-barra: root.barra-abajo ? root.height - 56px : 24px;
 
     // Donde van la pastilla del título y la ayuda, según el modo.
     property <length> pie: root.modo == 9 ? root.height - 150px
-        : root.modo == 10 ? root.height - 150px
-        : root.modo == 11 ? root.height - 130px
         : root.cuadricula ? self.abajo-rejilla + 6px
         : root.modo == 3 ? root.height * 0.66
         : root.modo == 8 ? root.height - 130px
@@ -692,40 +620,6 @@ export component Selector inherits Window {
             }
         }
 
-        // Profundidad: una fila que se aleja hacia los lados; las de lejos, chicas, detrás y
-        // oscuras.
-        if root.modo == 2: Rectangle {
-            for c[i] in root.cartas: Tarjeta {
-                property <float> rel: i - root.foco;
-                property <float> dist: abs(self.rel);
-                property <float> tam: 1 / (1 + 0.45 * self.dist);
-                property <float> lejos: 1 - 1 / (1 + 0.55 * self.dist);
-                visible: self.dist < 8.5;
-                z: 100 - self.dist;
-                suave: false;
-                tw: root.ancho-grande * self.tam;
-                th: root.alto-grande * self.tam;
-                tx: root.centro-x + (self.rel < 0 ? -1 : 1) * self.lejos * (root.width / 2 - 40px) - self.tw / 2;
-                ty: root.centro-y - self.th / 2;
-                oscuro: min(0.7, self.dist * 0.14);
-                opaco: clamp(8 - self.dist, 0, 1);
-                imagen: i == root.actual && root.elegida-imagen.width > 0 ? root.elegida-imagen : c.miniatura;
-                elegida: i == root.actual;
-                favorito: c.favorito;
-                insignia: root.insignias ? c.insignia : "";
-                estilo: root.estilo-entrada;
-                t: root.entrada;
-                orden: self.dist;
-                indice: i;
-                ventana-ancho: root.width;
-                ventana-alto: root.height;
-                tocar => {
-                    root.mover(i - root.actual);
-                    foco-teclas.focus();
-                }
-                doble => { root.poner(false); }
-            }
-        }
 
         // Abanico: como una mano de cartas, en arco alrededor de un punto bajo la pantalla; la
         // elegida sube un poco.
@@ -766,140 +660,8 @@ export component Selector inherits Window {
             }
         }
 
-        // Rueda: un anillo que gira; las de los lados se ponen de canto y las de atrás quedan
-        // arriba, chicas y oscuras.
-        if root.modo == 4: Rectangle {
-            for c[i] in root.cartas: Tarjeta {
-                property <float> rel: i - root.foco;
-                property <float> dist: abs(self.rel);
-                property <angle> angulo: self.rel * 30deg;
-                property <float> frente: Math.cos(self.angulo);
-                property <float> tam: 0.4 + 0.6 * (self.frente + 1) / 2;
-                visible: self.dist < 6.5;
-                z: 10 + self.frente * 10;
-                suave: false;
-                tw: root.ancho-grande * 0.72 * self.tam * (0.45 + 0.55 * abs(self.frente));
-                th: root.ancho-grande * 0.72 * 9 / 16 * self.tam;
-                tx: root.centro-x + Math.sin(self.angulo) * root.width * 0.34 - self.tw / 2;
-                ty: root.centro-y - (1 - self.frente) * root.height * 0.08 - self.th / 2;
-                oscuro: (1 - self.frente) * 0.4;
-                opaco: clamp(6.5 - self.dist, 0, 1);
-                imagen: i == root.actual && root.elegida-imagen.width > 0 ? root.elegida-imagen : c.miniatura;
-                elegida: i == root.actual;
-                favorito: c.favorito;
-                insignia: root.insignias ? c.insignia : "";
-                estilo: root.estilo-entrada;
-                t: root.entrada;
-                orden: self.dist;
-                indice: i;
-                ventana-ancho: root.width;
-                ventana-alto: root.height;
-                tocar => {
-                    root.mover(i - root.actual);
-                    foco-teclas.focus();
-                }
-                doble => { root.poner(false); }
-            }
-        }
 
-        // Panal: hexágonos (la imagen ya viene recortada) con las filas impares corridas medio
-        // paso.
-        if root.modo == 5: Rectangle {
-            for c[i] in root.cartas: hexagono := Tarjeta {
-                property <int> fila: Math.floor(i / root.columnas);
-                property <int> columna: Math.mod(i, root.columnas);
-                property <bool> sel: i == root.actual;
-                visible: self.fila >= root.primera-fila && self.fila < root.primera-fila + root.filas;
-                z: self.sel ? 2 : 1;
-                tx: root.izquierda-rejilla + self.columna * root.paso-x + (Math.mod(self.fila, 2) == 1 ? root.paso-x / 2 : 0px);
-                ty: root.arriba-rejilla + (self.fila - root.primera-fila) * root.paso-y + root.curva-dy(self.columna);
-                tw: root.celda;
-                th: root.celda;
-                escala: (self.sel ? 1.12 : 1) * root.curva-escala(self.columna);
-                opaco: self.sel ? 1 : 0.85;
-                recortar: false;
-                imagen: c.miniatura;
-                elegida: self.sel;
-                favorito: c.favorito;
-                insignia: root.insignias ? c.insignia : "";
-                estilo: root.estilo-entrada;
-                t: root.entrada;
-                orden: (self.fila - root.primera-fila) + self.columna * 0.5;
-                indice: i;
-                ventana-ancho: root.width;
-                ventana-alto: root.height;
-                tocar => {
-                    root.mover(i - root.actual);
-                    foco-teclas.focus();
-                }
-                doble => { root.poner(false); }
 
-                if hexagono.sel: Path {
-                    // Hexágono con punta arriba, como `recortar_hexagono`, en píxeles lógicos.
-                    property <float> l: self.width / 1px;
-                    property <float> r: self.l / 2 - 1.5;
-                    width: hexagono.ancho-cuerpo;
-                    height: hexagono.alto-cuerpo;
-                    viewbox-width: self.l;
-                    viewbox-height: self.l;
-                    stroke: #ffffffe8;
-                    stroke-width: 3px;
-                    commands: "M \{self.l / 2} \{self.l / 2 - self.r} L \{self.l / 2 + self.r * 0.866} \{self.l / 2 - self.r / 2} L \{self.l / 2 + self.r * 0.866} \{self.l / 2 + self.r / 2} L \{self.l / 2} \{self.l / 2 + self.r} L \{self.l / 2 - self.r * 0.866} \{self.l / 2 + self.r / 2} L \{self.l / 2 - self.r * 0.866} \{self.l / 2 - self.r / 2} Z";
-                }
-            }
-        }
-
-        // Triángulos: mosaico que alterna la punta arriba y abajo (la imagen trae las dos mitades,
-        // `Forma::Triangulo`). La elegida sube un poco hacia donde apunta y crece.
-        if root.modo == 7: Rectangle {
-            for c[i] in root.cartas: triangulo := Tarjeta {
-                property <int> fila: Math.floor(i / root.columnas);
-                property <int> columna: Math.mod(i, root.columnas);
-                property <bool> sel: i == root.actual;
-                property <bool> arriba: Math.mod(self.fila + self.columna, 2) == 0;
-                visible: self.fila >= root.primera-fila && self.fila < root.primera-fila + root.filas;
-                z: self.sel ? 2 : 1;
-                tx: root.izquierda-rejilla + self.columna * root.paso-x;
-                ty: root.arriba-rejilla + (self.fila - root.primera-fila) * root.paso-y
-                    + (self.sel ? (self.arriba ? -10px : 10px) : 0px) + root.curva-dy(self.columna);
-                tw: root.base-triangulo;
-                th: root.alto-triangulo;
-                escala: (self.sel ? 1.18 : 1) * root.curva-escala(self.columna);
-                opaco: self.sel ? 1 : 0.8;
-                recortar: false;
-                mitad: self.arriba ? 0 : 1;
-                imagen: c.miniatura;
-                elegida: self.sel;
-                favorito: c.favorito;
-                insignia: root.insignias ? c.insignia : "";
-                estrella: false;
-                estilo: root.estilo-entrada;
-                t: root.entrada;
-                orden: (self.fila - root.primera-fila) + self.columna * 0.25;
-                indice: i;
-                ventana-ancho: root.width;
-                ventana-alto: root.height;
-                tocar => {
-                    root.mover(i - root.actual);
-                    foco-teclas.focus();
-                }
-                doble => { root.poner(false); }
-
-                if triangulo.sel: Path {
-                    property <float> w: self.width / 1px;
-                    property <float> h: self.height / 1px;
-                    width: triangulo.ancho-cuerpo;
-                    height: triangulo.alto-cuerpo;
-                    viewbox-width: self.w;
-                    viewbox-height: self.h;
-                    stroke: #ffffffe8;
-                    stroke-width: 3px;
-                    commands: triangulo.arriba
-                        ? "M \{self.w / 2} 1.5 L \{self.w - 1.5} \{self.h - 1.5} L 1.5 \{self.h - 1.5} Z"
-                        : "M 1.5 1.5 L \{self.w - 1.5} 1.5 L \{self.w / 2} \{self.h - 1.5} Z";
-                }
-            }
-        }
 
         // Rebanadas: un abanico de cuñas que nacen en el borde derecho; la elegida se abre a la
         // izquierda. Lo pinta Rust entero (abanico.rs): este renderizador no recorta en diagonal.
@@ -952,40 +714,6 @@ export component Selector inherits Window {
             }
         }
 
-        // Pila: un mazo; las siguientes apiladas detrás y hacia arriba, las anteriores se van
-        // cayendo por delante.
-        if root.modo == 6: Rectangle {
-            for c[i] in root.cartas: Tarjeta {
-                property <float> rel: i - root.foco;
-                property <float> atras: max(0, self.rel);
-                property <float> ida: max(0, -self.rel);
-                property <float> tam: 1 - 0.07 * self.atras;
-                visible: self.rel > -1.5 && self.rel < 6.5;
-                z: 100 - self.rel;
-                suave: false;
-                tw: root.ancho-grande * 0.9 * self.tam;
-                th: root.ancho-grande * 0.9 * 9 / 16 * self.tam;
-                tx: root.centro-x - self.tw / 2 - self.ida * root.width * 0.18;
-                ty: root.centro-y + root.alto-grande * 0.08 - self.th / 2 - self.atras * 34px + self.ida * root.height * 0.55;
-                oscuro: min(0.7, self.atras * 0.13);
-                opaco: self.rel < 0 ? max(0, 1 - self.ida * 1.2) : clamp(6.5 - self.rel, 0, 1);
-                imagen: i == root.actual && root.elegida-imagen.width > 0 ? root.elegida-imagen : c.miniatura;
-                elegida: i == root.actual;
-                favorito: c.favorito;
-                insignia: root.insignias ? c.insignia : "";
-                estilo: root.estilo-entrada;
-                t: root.entrada;
-                orden: abs(self.rel);
-                indice: i;
-                ventana-ancho: root.width;
-                ventana-alto: root.height;
-                tocar => {
-                    root.mover(i - root.actual);
-                    foco-teclas.focus();
-                }
-                doble => { root.poner(false); }
-            }
-        }
 
         // Muro: pared 16:9 sin huecos que llena la pantalla; las demás, apagadas.
         if root.modo == 9: Rectangle {
@@ -1020,161 +748,8 @@ export component Selector inherits Window {
             }
         }
 
-        // Colección: un estante por etiqueta; el de la elegida en el centro y en grande.
-        if root.modo == 10: Rectangle {
-            property <int> grupo-actual: root.cartas.length > 0 ? root.cartas[root.actual].grupo : 0;
-            property <int> foco-actual: root.cartas.length > 0 ? root.cartas[root.actual].en-grupo : 0;
-            property <length> alto-estante: min(root.height * 0.27, 260px);
-            property <length> izquierda: root.width * 0.18;
-            for g[k] in root.grupos: Pastilla {
-                property <int> rel: k - parent.grupo-actual;
-                visible: abs(self.rel) <= 1;
-                x: 28px;
-                y: root.height * 0.42 + self.rel * (parent.alto-estante + 40px) - 30px;
-                tamano: self.rel == 0 ? 15px : 12px;
-                texto: g;
-            }
-            for c[i] in root.cartas: Tarjeta {
-                property <int> rel: c.grupo - parent.grupo-actual;
-                property <bool> sel: i == root.actual;
-                property <int> pos: self.rel == 0 ? c.en-grupo - parent.foco-actual : c.en-grupo;
-                property <float> tam: self.rel == 0 ? 1 : 0.62;
-                visible: abs(self.rel) <= 1 && self.pos >= -2 && self.pos < 9;
-                z: self.sel ? 2 : 1;
-                tw: parent.alto-estante * 16 / 9 * self.tam;
-                th: parent.alto-estante * self.tam;
-                tx: parent.izquierda + self.pos * (self.tw + 14px);
-                ty: root.height * 0.42 + self.rel * (parent.alto-estante + 40px);
-                escala: self.sel ? 1.06 : 1;
-                opaco: self.rel == 0 ? (self.pos < 0 ? 0.4 : 1) : 0.55;
-                imagen: c.miniatura;
-                elegida: self.sel;
-                favorito: c.favorito;
-                insignia: root.insignias ? c.insignia : "";
-                estilo: root.estilo-entrada;
-                t: root.entrada;
-                orden: abs(self.pos) + abs(self.rel) * 2;
-                indice: i;
-                ventana-ancho: root.width;
-                ventana-alto: root.height;
-                tocar => {
-                    root.mover(i - root.actual);
-                    foco-teclas.focus();
-                }
-                doble => { root.poner(false); }
-            }
-        }
 
-        // Arena: la elegida se arma con granos que caen al cambiar; debajo, una tira.
-        if root.modo == 11: Rectangle {
-            Rectangle {
-                x: root.arena-x;
-                y: root.arena-y;
-                width: root.arena-ancho;
-                height: root.arena-alto;
-                border-radius: 10px;
-                clip: true;
-                background: #0b0d12;
-                if !root.armando: Image {
-                    width: 100%;
-                    height: 100%;
-                    source: root.elegida-imagen;
-                    image-fit: cover;
-                }
-            }
-            if root.armando: Rectangle {
-                for k in root.arena-cols * root.arena-rens: Image {
-                    property <int> cx: Math.mod(k, root.arena-cols);
-                    property <int> cy: Math.floor(k / root.arena-cols);
-                    // Cada grano, con su retraso: los de abajo primero, con algo de azar.
-                    property <float> retraso: (1 - self.cy / root.arena-rens) * 0.45 + Math.mod(k * 37, 23) / 23 * 0.25;
-                    property <float> p: clamp((root.arena-t - self.retraso) / 0.3, 0, 1);
-                    property <length> gw: root.arena-ancho / root.arena-cols;
-                    property <length> gh: root.arena-alto / root.arena-rens;
-                    x: root.arena-x + self.cx * self.gw;
-                    y: root.arena-y + self.cy * self.gh - (1 - self.p) * (1 - self.p) * root.arena-alto * 0.6;
-                    width: self.gw + 1px;
-                    height: self.gh + 1px;
-                    opacity: self.p;
-                    visible: self.p > 0;
-                    source: root.fondo;
-                    image-fit: fill;
-                    source-clip-x: root.arena-ox + self.cx * root.arena-cw / root.arena-cols;
-                    source-clip-y: root.arena-oy + self.cy * root.arena-ch / root.arena-rens;
-                    source-clip-width: max(1, root.arena-cw / root.arena-cols);
-                    source-clip-height: max(1, root.arena-ch / root.arena-rens);
-                }
-            }
-            for c[i] in root.cartas: Tarjeta {
-                property <int> rel: i - root.actual;
-                property <bool> sel: self.rel == 0;
-                visible: abs(self.rel) <= 6;
-                tw: 160px;
-                th: 90px;
-                tx: root.width / 2 - self.tw / 2 + self.rel * (self.tw + 12px);
-                ty: root.arena-y + root.arena-alto + 30px;
-                opaco: self.sel ? 1 : max(0.25, 1 - abs(self.rel) * 0.13);
-                imagen: c.miniatura;
-                elegida: self.sel;
-                favorito: c.favorito;
-                insignia: "";
-                estilo: root.estilo-entrada;
-                t: root.entrada;
-                orden: abs(self.rel);
-                indice: i;
-                ventana-ancho: root.width;
-                ventana-alto: root.height;
-                tocar => {
-                    root.mover(i - root.actual);
-                    foco-teclas.focus();
-                }
-                doble => { root.poner(false); }
-            }
-        }
 
-        // Diamantes: rombos encajados (filas impares corridas medio paso).
-        if root.modo == 12: Rectangle {
-            for c[i] in root.cartas: diamante := Tarjeta {
-                property <int> fila: Math.floor(i / root.columnas);
-                property <int> columna: Math.mod(i, root.columnas);
-                property <bool> sel: i == root.actual;
-                visible: self.fila >= root.primera-fila && self.fila < root.primera-fila + root.filas;
-                z: self.sel ? 2 : 1;
-                tx: root.izquierda-rejilla + self.columna * root.paso-x + (Math.mod(self.fila, 2) == 1 ? root.paso-x / 2 : 0px);
-                ty: root.arriba-rejilla + (self.fila - root.primera-fila) * root.paso-y + root.curva-dy(self.columna);
-                tw: root.celda;
-                th: root.celda;
-                escala: (self.sel ? 1.14 : 1) * root.curva-escala(self.columna);
-                opaco: self.sel ? 1 : 0.85;
-                recortar: false;
-                imagen: c.miniatura;
-                elegida: self.sel;
-                favorito: c.favorito;
-                insignia: "";
-                estilo: root.estilo-entrada;
-                t: root.entrada;
-                orden: (self.fila - root.primera-fila) + self.columna * 0.5;
-                indice: i;
-                ventana-ancho: root.width;
-                ventana-alto: root.height;
-                tocar => {
-                    root.mover(i - root.actual);
-                    foco-teclas.focus();
-                }
-                doble => { root.poner(false); }
-
-                if diamante.sel: Path {
-                    property <float> l: self.width / 1px;
-                    width: diamante.ancho-cuerpo;
-                    height: diamante.alto-cuerpo;
-                    viewbox-width: self.l;
-                    viewbox-height: self.l;
-                    stroke: #ffffffe8;
-                    stroke-width: 3px;
-                    commands: "M \{self.l / 2} 1.5 L \{self.l - 1.5} \{self.l / 2} L \{self.l / 2} \{self.l - 1.5} L 1.5 \{self.l / 2} Z";
-                }
-            }
-        }
 
         // Reverso de la elegida en los modos sin tarjeta grande inclinada.
         if root.modo != 0 && root.cartas.length > 0: Detalles {
@@ -1192,7 +767,7 @@ export component Selector inherits Window {
             accion: root.accion;
         }
 
-        // Panel de etiquetas (E): escribir filtra la lista y Enter añade la etiqueta al elegido.
+        // Panel de etiquetas: escribir filtra la lista y Enter añade la etiqueta al elegido.
         if root.etiquetando: Rectangle {
             property <int> por-pagina: max(1, Math.floor((self.height - 150px) / 30px));
             property <int> primera: max(0, min(root.etiqueta-actual - Math.floor(self.por-pagina / 2), root.etiquetas.length - self.por-pagina));
@@ -1274,12 +849,13 @@ export component Selector inherits Window {
             y: root.y-barra;
             texto: "↑ ↓  " + root.lista;
         }
-        Pastilla {
+        // Solo si hay algo que contar: filtros activos y la pantalla (con más de una).
+        if root.filtros != "": Pastilla {
             x: (root.width - self.width) / 2;
             y: root.y-barra;
             texto: root.filtros;
         }
-        Pastilla {
+        if root.pantalla != "": Pastilla {
             x: root.width - self.width - 28px;
             y: root.y-barra;
             texto: root.pantalla;
@@ -1294,13 +870,7 @@ export component Selector inherits Window {
                 : root.cartas[root.actual].titulo + "  ·  " + root.cartas[root.actual].tipo
                   + "  ·  " + (root.actual + 1) + " / " + root.cartas.length;
         }
-        if root.organizando: Pastilla {
-            x: (root.width - self.width) / 2;
-            y: root.barra-abajo ? 24px : root.height - 56px;
-            tamano: 14px;
-            texto: @tr("Organizar:  ↑ ↓ altura   ·   ← → tamaño   ·   B barra arriba/abajo   ·   H ayuda   ·   0 como venía   ·   Enter o Esc: guardar");
-        }
-        if !root.organizando && (!root.sin-ayuda || root.mensaje != "" || root.buscando): Pastilla {
+        if (!root.sin-ayuda || root.mensaje != "" || root.buscando): Pastilla {
             x: (root.width - self.width) / 2;
             y: root.pie + (root.buscando || campo.text != "" ? 96px : 48px);
             tamano: 12px;
@@ -1504,25 +1074,6 @@ export component Selector inherits Window {
                 if e.modifiers.control && (e.text == "x" || e.text == "X") { root.quitar-etiqueta(root.etiqueta-actual); return accept; }
                 return reject;
             }
-            if root.organizando {
-                if e.text == Key.Escape || e.text == Key.Return || e.text == root.teclas[12] || e.text == root.teclas-mayus[12] {
-                    root.organizando = false;
-                    root.guardar-disposicion();
-                }
-                if e.text == Key.UpArrow { root.altura = max(0.25, root.altura - 0.02); }
-                if e.text == Key.DownArrow { root.altura = min(0.65, root.altura + 0.02); }
-                if e.text == Key.LeftArrow || e.text == "-" { root.tamano = max(0.6, root.tamano - 0.05); }
-                if e.text == Key.RightArrow || e.text == "+" { root.tamano = min(1.4, root.tamano + 0.05); }
-                if e.text == "b" || e.text == "B" { root.barra-abajo = !root.barra-abajo; }
-                if e.text == "h" || e.text == "H" { root.sin-ayuda = !root.sin-ayuda; }
-                if e.text == "0" {
-                    root.tamano = 1.0;
-                    root.altura = 0.45;
-                    root.barra-abajo = false;
-                    root.sin-ayuda = false;
-                }
-                return accept;
-            }
             if e.text == Key.Escape {
                 if root.volteada { root.voltear(); } else { root.cerrar(); }
                 return accept;
@@ -1535,16 +1086,14 @@ export component Selector inherits Window {
             }
             if e.modifiers.control && e.text == Key.UpArrow { root.cambiar-lista(-1); return accept; }
             if e.modifiers.control && e.text == Key.DownArrow { root.cambiar-lista(1); return accept; }
-            if e.modifiers.alt && e.text == Key.LeftArrow { root.cambiar-orden(-1); return accept; }
-            if e.modifiers.alt && e.text == Key.RightArrow { root.cambiar-orden(1); return accept; }
             if e.text == Key.LeftArrow { root.mover(-1); return accept; }
             if e.text == Key.RightArrow { root.mover(1); return accept; }
             if e.text == Key.UpArrow {
-                if root.cuadricula { root.mover(-root.columnas); } else { root.mover-grupo(-1); }
+                if root.cuadricula { root.mover(-root.columnas); } else { root.cambiar-lista(-1); }
                 return accept;
             }
             if e.text == Key.DownArrow {
-                if root.cuadricula { root.mover(root.columnas); } else { root.mover-grupo(1); }
+                if root.cuadricula { root.mover(root.columnas); } else { root.cambiar-lista(1); }
                 return accept;
             }
             if e.text == Key.PageUp { root.mover(root.cuadricula ? -root.columnas * root.filas : -5); return accept; }
@@ -1555,7 +1104,7 @@ export component Selector inherits Window {
             if e.text == Key.Tab { root.cambiar-tipo(e.modifiers.shift ? -1 : 1); return accept; }
             if e.text == Key.Backtab { root.cambiar-tipo(-1); return accept; }
             if e.text == " " { root.voltear(); return accept; }
-            if e.text == root.teclas[11] {
+            if e.text == root.teclas[3] {
                 root.buscando = true;
                 campo.focus();
                 return accept;
@@ -1563,29 +1112,8 @@ export component Selector inherits Window {
             if e.text == root.teclas[0] || e.text == root.teclas-mayus[0] { root.azar(); return accept; }
             if e.text == root.teclas[1] { root.favorito(); return accept; }
             if e.text == root.teclas-mayus[1] { root.solo-favoritos(); return accept; }
-            if e.text == root.teclas[2] { root.tema(true); return accept; }
-            if e.text == root.teclas-mayus[2] { root.tema(false); return accept; }
-            if e.text == root.teclas[3] { root.cambiar-modo(1); return accept; }
-            if e.text == root.teclas-mayus[3] { root.cambiar-modo(-1); return accept; }
-            if e.text == root.teclas[4] { root.cambiar-entrada(1); return accept; }
-            if e.text == root.teclas-mayus[4] { root.cambiar-al-poner(1); return accept; }
-            if e.text == root.teclas[5] { root.cambiar-curva(1); return accept; }
-            if e.text == root.teclas-mayus[5] { root.cambiar-curva(-1); return accept; }
-            if e.text == root.teclas[6] { root.cambiar-forma(1); return accept; }
-            if e.text == root.teclas-mayus[6] { root.cambiar-forma(-1); return accept; }
-            if e.text == root.teclas[7] { root.cambiar-color(1); return accept; }
-            if e.text == root.teclas-mayus[7] { root.cambiar-color(-1); return accept; }
-            if e.text == root.teclas[8] { root.cambiar-carpeta(1); return accept; }
-            if e.text == root.teclas-mayus[8] { root.cambiar-carpeta(-1); return accept; }
-            if e.text == root.teclas[9] { root.cambiar-perfil(1); return accept; }
-            if e.text == root.teclas-mayus[9] { root.cambiar-perfil(-1); return accept; }
-            if e.text == root.teclas[10] || e.text == root.teclas-mayus[10] {
-                root.abrir-etiquetas();
-                root.etiquetando = true;
-                campo-etiqueta.focus();
-                return accept;
-            }
-            if e.text == root.teclas[12] || e.text == root.teclas-mayus[12] { root.organizando = true; return accept; }
+            if e.text == root.teclas[2] { root.cambiar-modo(1); return accept; }
+            if e.text == root.teclas-mayus[2] { root.cambiar-modo(-1); return accept; }
             reject
         }
     }

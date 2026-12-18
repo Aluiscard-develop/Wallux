@@ -1,7 +1,9 @@
-//! Teclas configurables del selector (idea de skwd-wall). Cada acción tiene una tecla de un
-//! carácter; con Mayús hace la variante (por ejemplo F favorito, Mayús+F solo favoritos). Las
-//! flechas, Enter, Esc, Tab, Espacio y Ctrl/Alt+… no se cambian. Se guardan en `selector.toml`
-//! solo las que difieren de la de fábrica.
+//! Teclas configurables del selector (idea de skwd-wall). Solo las acciones principales tienen
+//! tecla; lo demás (orden, curva, animaciones, perfil, disposición) se elige en «Ajustes» y los
+//! filtros de forma, color y etiqueta se escriben en la búsqueda. Cada acción tiene una tecla de
+//! un carácter; con Mayús hace la variante (por ejemplo F favorito, Mayús+F solo favoritos). Las
+//! flechas, Enter, Esc, Tab, Espacio y Ctrl+… no se cambian. Se guardan en `selector.toml` solo
+//! las que difieren de la de fábrica (las de acciones que ya no existen se ignoran).
 
 use std::collections::BTreeMap;
 
@@ -12,52 +14,20 @@ use crate::{Error, Resultado};
 pub enum Accion {
     Azar,
     Favorito,
-    Colores,
     Modo,
-    Animacion,
-    Curva,
-    Forma,
-    Color,
-    Carpeta,
-    Perfil,
-    Etiquetas,
     Buscar,
-    Organizar,
 }
 
 impl Accion {
-    pub const TODAS: [Accion; 13] = [
-        Accion::Azar,
-        Accion::Favorito,
-        Accion::Colores,
-        Accion::Modo,
-        Accion::Animacion,
-        Accion::Curva,
-        Accion::Forma,
-        Accion::Color,
-        Accion::Carpeta,
-        Accion::Perfil,
-        Accion::Etiquetas,
-        Accion::Buscar,
-        Accion::Organizar,
-    ];
+    pub const TODAS: [Accion; 4] = [Accion::Azar, Accion::Favorito, Accion::Modo, Accion::Buscar];
 
     /// Nombre en `selector.toml`.
     pub fn clave(self) -> &'static str {
         match self {
             Accion::Azar => "azar",
             Accion::Favorito => "favorito",
-            Accion::Colores => "colores",
             Accion::Modo => "modo",
-            Accion::Animacion => "animacion",
-            Accion::Curva => "curva",
-            Accion::Forma => "forma",
-            Accion::Color => "color",
-            Accion::Carpeta => "carpeta",
-            Accion::Perfil => "perfil",
-            Accion::Etiquetas => "etiquetas",
             Accion::Buscar => "buscar",
-            Accion::Organizar => "organizar",
         }
     }
 
@@ -65,17 +35,8 @@ impl Accion {
         match self {
             Accion::Azar => 'r',
             Accion::Favorito => 'f',
-            Accion::Colores => 't',
             Accion::Modo => 'm',
-            Accion::Animacion => 'a',
-            Accion::Curva => 'k',
-            Accion::Forma => 's',
-            Accion::Color => 'c',
-            Accion::Carpeta => 'o',
-            Accion::Perfil => 'p',
-            Accion::Etiquetas => 'e',
             Accion::Buscar => '/',
-            Accion::Organizar => 'l',
         }
     }
 
@@ -84,28 +45,18 @@ impl Accion {
         match self {
             Accion::Azar => ("azar", None),
             Accion::Favorito => ("favorito", Some("solo favoritos")),
-            Accion::Colores => ("colores", Some("colores claros")),
             Accion::Modo => ("modo", Some("modo anterior")),
-            Accion::Animacion => ("animación al abrir", Some("animación al poner")),
-            Accion::Curva => ("curva", Some("curva anterior")),
-            Accion::Forma => ("forma", Some("forma anterior")),
-            Accion::Color => ("color", Some("color anterior")),
-            Accion::Carpeta => ("carpeta", Some("carpeta anterior")),
-            Accion::Perfil => ("perfil", Some("perfil anterior")),
-            Accion::Etiquetas => ("etiquetas", None),
             Accion::Buscar => ("buscar", None),
-            Accion::Organizar => ("organizar", None),
         }
     }
 }
 
-/// Teclas que el selector usa para otra cosa y no se pueden asignar (en «organizar», 0, B y H;
-/// el resto son de la búsqueda y la navegación).
-const RESERVADAS: [char; 5] = [' ', '0', 'b', 'h', '+'];
+/// Teclas que el selector usa para otra cosa y no se pueden asignar (Espacio voltea la tarjeta).
+const RESERVADAS: [char; 1] = [' '];
 
 /// Las teclas en uso, en el orden de [`Accion::TODAS`]. `cambios` tiene solo las distintas de la
 /// de fábrica (clave → tecla); las que no sirven se ignoran.
-pub fn en_uso(cambios: &BTreeMap<String, String>) -> [char; 13] {
+pub fn en_uso(cambios: &BTreeMap<String, String>) -> [char; 4] {
     Accion::TODAS.map(|a| {
         cambios
             .get(a.clave())
@@ -184,13 +135,19 @@ mod pruebas {
             cambiar(&mut c, Accion::Modo, "z").is_err(),
             "z ya es de azar"
         );
-        assert!(cambiar(&mut c, Accion::Modo, "0").is_err(), "reservada");
+        assert!(cambiar(&mut c, Accion::Modo, " ").is_err(), "reservada");
         assert!(cambiar(&mut c, Accion::Modo, "mm").is_err());
         assert!(cambiar(&mut c, Accion::Modo, "").is_err());
         assert_eq!(cambiar(&mut c, Accion::Azar, "r").unwrap(), 'r');
         assert!(c.is_empty(), "la de fábrica no se guarda");
         c.insert("modo".into(), "no vale".into());
-        assert_eq!(en_uso(&c)[3], 'm', "lo que no sirve se ignora");
+        assert_eq!(en_uso(&c)[2], 'm', "lo que no sirve se ignora");
+        c.insert("curva".into(), "k".into());
+        assert_eq!(
+            en_uso(&c).len(),
+            4,
+            "las acciones que ya no existen se ignoran"
+        );
         assert_eq!(mayuscula('ñ'), 'Ñ');
         assert_eq!(mayuscula('/'), '/');
     }
