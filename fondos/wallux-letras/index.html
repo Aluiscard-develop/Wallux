@@ -153,38 +153,38 @@ const CANCIONES = [
   { archivo: "insomnio", titulo: "Luces de neón", pista: 1, inicio: 30, pasos: [
     ["v", ["com", "la ciudad no duerme"]], ["p", 0.6],
     ["v", ["fn", "*insomnio"]],
-    ["v", ["si", "luna", "mira", "*ventana"]],
-    ["v", ["ll", "corazon", "latir", "120"]],
-    ["v", ["ll", "sueno", "*olvidar"]],
+    ["v", ["si", "luna", "watches", "*ventana"]],
+    ["v", ["ll", "corazon", "beat", "120"]],
+    ["v", ["ll", "sueno", "*forget"]],
     ["v", ["fin"]], ["v", ["fin"]], ["p", 0.8],
-    ["k", "Ctrl+S"], ["t", ["> formateando insomnio…", "> git blame insomnio", "!Autor: TÚ"]], ["p", 3],
+    ["k", "Ctrl+S"], ["t", ["> formatting insomnio…", "> git blame insomnio", "!Author: TÚ"]], ["p", 3],
   ] },
   { archivo: "ecos", titulo: "Ecos", pista: 2, inicio: 26, pasos: [
     ["v", ["com", "lo que dijiste sigue aquí"]],
     ["v", ["var", "voces", "[...]"]],
-    ["v", ["mientras", "silencio", "*duele"]], ["p", 0.5],
-    ["m", ["ll", "eco", "*repetir"], 8], ["p", 1.6],
+    ["v", ["mientras", "silencio", "*hurts"]], ["p", 0.5],
+    ["m", ["ll", "eco", "*repeat"], 8], ["p", 1.6],
     ["g"], ["p", 1.2],
   ] },
   { archivo: "amanecer", titulo: "Amanecer", pista: 3, inicio: 11, pasos: [
     ["v", ["var", "brillo", "10"]],
-    ["v", ["ll", "sol", "sale", "por", "*ti"]],
-    ["v", ["ll", "editor", "luz", "brillo"]], ["p", 0.4],
-    ["v", ["ll", "cuenta", "\"UNO\""]],
+    ["v", ["ll", "sol", "rises", "por", "*ti"]],
+    ["v", ["ll", "editor", "setBrightness", "brillo"]], ["p", 0.4],
+    ["v", ["ll", "count", "\"UNO\""]],
     ["v", ["sum", "brillo", "40"]],
     ["b"], ["p", 1],
-    ["v", ["ll", "cuenta", "\"DOS\""]],
-    ["v", ["ll", "sol", "*quema"]], ["p", 2], ["o"], ["p", 1],
+    ["v", ["ll", "count", "\"DOS\""]],
+    ["v", ["ll", "sol", "*burns"]], ["p", 2], ["o"], ["p", 1],
   ] },
   { archivo: "senal", titulo: "Señal perdida", pista: 4, inicio: 1, pasos: [
     ["v", ["com", "Señal perdida"]],
     ["v", ["com", "canal 404"]], ["p", 0.4],
     ["v", ["var", "queda", "[\"*miedo\"]"]],
-    ["v", ["si", "camino", "tieneGrietas"]],
-    ["v", ["ll", "yo", "*sigo"]],
+    ["v", ["si", "camino", "hasCracks"]],
+    ["v", ["ll", "yo", "*keepGoing"]],
     ["v", ["fin"]],
-    ["v", ["ll", "quien", "necesita", "otroMensaje"]], ["p", 0.5], ["x", 7], ["p", 0.3], ["a", "*Adios"],
-    ["p", 0.6], ["k", "Ctrl+Z"], ["t", ["> deshacer: 1 cambio", "!sin señal"]], ["p", 1.4], ["g"], ["p", 1.5],
+    ["v", ["ll", "quien", "needs", "anotherMessage"]], ["p", 0.5], ["x", 7], ["p", 0.3], ["a", "*Goodbye"],
+    ["p", 0.6], ["k", "Ctrl+Z"], ["t", ["> undo: 1 change", "!sin señal"]], ["p", 1.4], ["g"], ["p", 1.5],
   ] },
 ];
 
@@ -211,9 +211,9 @@ function versoDeLetra(t, i) {
 // ---------- bloques de JavaScript alrededor de cada verso ----------
 // Lógica de siempre (if, for, async/await, eventos, try/catch, flechas) con nombres sacados del
 // verso. «*» marca lo que brilla; \u0001…\u0002 ya viene marcado.
-const RELLENO = ["voz", "noche", "eco", "latido", "sombra", "ciudad", "miedo", "luz", "camino", "recuerdo"];
-const METODOS = ["sentir", "romper", "volver", "gritar", "caer", "buscar", "olvidar", "arder", "soltar", "esperar"];
-const EVENTOS = ["dolor", "silencio", "final", "caida", "amanecer", "ruido"];
+const RELLENO = ["voice", "night", "echo", "heart", "shadow", "city", "fear", "light", "road", "memory"];
+const METODOS = ["feel", "break", "rewind", "scream", "fall", "search", "forget", "burn", "release", "wait"];
+const EVENTOS = ["pain", "silence", "end", "fall", "dawn", "noise"];
 function hashTexto(t) { let h = 2166136261; for (const c of t) h = Math.imul(h ^ c.codePointAt(0), 16777619); return h >>> 0; }
 function bloqueJS(texto, i) {
   const h = hashTexto(texto + i), elige = (a, k = 0) => a[(h >>> (k * 3)) % a.length];
@@ -230,14 +230,14 @@ function bloqueJS(texto, i) {
   const corto = palabras.length > 0 && palabras.length <= 4 && !OTRA_ESCRITURA.test(texto);
   const plantillas = [
     () => [`const ${id} = await ${obj}.${m}("${cad}");`],
-    () => [`if (${obj}.${m}()) {`, `  cantar("${cad}");`, `}`],
+    () => [`if (${obj}.${m}()) {`, `  sing("${cad}");`, `}`],
     () => [`for (const ${x} of ${obj}s) {`, `  ${x}.${m}("${cad}");`, `}`],
     () => [`${obj}.on("${ev}", () => {`, `  return "${cad}";`, `});`],
     () => [`try {`, `  await ${obj}.${m}("${cad}");`, `} catch (err) {`, `  ${elige(RELLENO, 5)}.${elige(METODOS, 6)}(err);`, `}`],
     () => [`export const ${id} = (${x}) => "${cad}";`],
     () => [`console.log("${cad}");`],
     () => [`// ${cad}`],
-    () => [`while (!${obj}.${m}()) {`, `  await sleep(${(h % 9 + 1) * 100});`, `  eco.push("${cad}");`, `}`],
+    () => [`while (!${obj}.${m}()) {`, `  await sleep(${(h % 9 + 1) * 100});`, `  echo.push("${cad}");`, `}`],
     () => [`${obj} = ${obj} ?? "${cad}";`],
   ];
   if (corto && h % 3 === 0) return [codigoCrudo(versoDeLetra(texto, i), LENG.javascript)];
@@ -257,7 +257,7 @@ function cancionPropia() {
     else pasos.push(["v", v]);
     pasos.push(["p", 0.35]);
   });
-  pasos.push(["p", 0.6], ["t", ["> " + (conf.titulo || "mi canción"), "!" + versos[versos.length - 1].slice(0, 22)]], ["p", 3]);
+  pasos.push(["p", 0.6], ["t", ["> " + (conf.titulo || "my song"), "!" + versos[versos.length - 1].slice(0, 22)]], ["p", 3]);
   const nombre = limpia((conf.titulo || "mi cancion").toLowerCase().replace(/\s+/g, "_")) || "cancion";
   return { archivo: nombre, titulo: conf.titulo || "Mi canción", pista: 1, inicio: 1, pasos };
 }
@@ -390,7 +390,7 @@ function avanzar(dt) {
   if (s.brillo) {
     const b = s.brillo;
     b.v = Math.min(100, b.v + dt * 24 * conf.velocidad);
-    if (b.v >= 100) { b.t -= dt; if (b.t <= 0) { s.brillo = null; s.terminal = mkTerminal(["> brillo al 100 %", "> programadores despiertos: 0"]); } }
+    if (b.v >= 100) { b.t -= dt; if (b.t <= 0) { s.brillo = null; s.terminal = mkTerminal(["> brightness: 100%", "> developers online: 0"]); } }
     return;
   }
   if (s.espera > 0) { s.espera -= dt; return; }
@@ -595,7 +595,7 @@ function pintarTerminalPanel(x, y, w, h, tiempo) {
   ctx.fillText("TERMINAL", x + cw, yy + fs * 1.1);
   ctx.fillStyle = css(C.acento); ctx.fillRect(x + cw, yy + fs * 1.35, ctx.measureText("TERMINAL").width, 2);
   ctx.fillStyle = css(C.tenue);
-  ctx.fillText("SALIDA     PROBLEMAS", x + cw * 8.2, yy + fs * 1.1);
+  ctx.fillText("OUTPUT     PROBLEMS", x + cw * 8.2, yy + fs * 1.1);
   let ly = yy + fs * 2.6, cursor = null;
   const ultima = tm.lineas.find((l) => l.n < l.txt.length) || tm.lineas[tm.lineas.length - 1];
   for (const l of tm.lineas) {
@@ -635,7 +635,7 @@ function pintarBrillo(x, y, w, tiempo) {
   ctx.strokeStyle = css(C.borde); ctx.lineWidth = 1; ctx.stroke();
   ctx.font = fuente(0.9, 600);
   ctx.fillStyle = css(C.texto);
-  ctx.fillText("☼  Brillo", x + cw * 2, yy + fs * 1.25);
+  ctx.fillText("☼  Brightness", x + cw * 2, yy + fs * 1.25);
   ctx.textAlign = "right"; ctx.fillStyle = css(C.fn);
   ctx.fillText(`${Math.round(b.v)}%`, x + w - cw * 2, yy + fs * 1.25); ctx.textAlign = "left";
   const n = 30, bw = (w - cw * 4) / n;
@@ -709,7 +709,7 @@ function pintarVentana(tiempo) {
     ctx.fillText("▷  ⫴", x + w - fs * 3, y + tabsH * 0.64);
     // migas
     ctx.font = fuente(0.6, 500);
-    const migas = [["src", C.tenue], [" › ", C.tenue], [L.ext.toUpperCase(), C.fn], [` PISTA ${String(can.pista).padStart(3, "0")}`, C.tenue], [" › ◯ ", C.tenue], [sincronizando() ? `${musica.artista} — ${musica.titulo}`.slice(0, 48) : can.titulo, C.tenue]];
+    const migas = [["src", C.tenue], [" › ", C.tenue], [L.ext.toUpperCase(), C.fn], [` TRACK ${String(can.pista).padStart(3, "0")}`, C.tenue], [" › ◯ ", C.tenue], [sincronizando() ? `${musica.artista} — ${musica.titulo}`.slice(0, 48) : can.titulo, C.tenue]];
     let mx = x + fs * 1.2;
     for (const [t, c] of migas) { ctx.fillStyle = css(c); ctx.fillText(t, mx, y + tabsH + migasH * 0.62); mx += ctx.measureText(t).width; }
   }
@@ -731,11 +731,11 @@ function pintarVentana(tiempo) {
   ctx.font = fuente(0.6, 500);
   const ultima = s.lineas[s.lineas.length - 1];
   const items = terminal
-    ? [["⎇ main", C.tenue], ["zsh", C.tenue], [`${s.lineas.length} órdenes`, C.tenue],
+    ? [["⎇ main", C.tenue], ["zsh", C.tenue], [`${s.lineas.length} commands`, C.tenue],
       ...(sincronizando() ? [[`${musica.sonando ? "▶" : "⏸"} ${mmss(posicion())}${musica.dur ? " / " + mmss(musica.dur) : ""}`, C.fn]] : [])]
     : [["⎇ main", C.tenue], [`Ln ${ultima ? ultima.ln : can.inicio}`, C.tenue], [`{} ${L.nombre}`, C.tenue],
       ...(sincronizando() ? [[`${musica.sonando ? "▶" : "⏸"} ${mmss(posicion())}${musica.dur ? " / " + mmss(musica.dur) : ""}`, C.fn]] : []),
-      s.cursores > 1 ? [`${s.cursores} cursores`, C.acento] : [conf.tema === "claro" ? "☼ Claro" : "☾ Oscuro", C.tenue]];
+      s.cursores > 1 ? [`${s.cursores} cursors`, C.acento] : [conf.tema === "claro" ? "☼ Light" : "☾ Dark", C.tenue]];
   let ix = x + fs * 0.9;
   for (const [t, c] of items) { ctx.fillStyle = css(c); ctx.fillText(t, ix, by + barraH * 0.64); ix += ctx.measureText(t).width + fs * 1.3; }
   if (conf.reloj) { ctx.textAlign = "right"; ctx.fillStyle = css(C.tenue); ctx.fillText(reloj(), x + w - fs * 0.9, by + barraH * 0.64); ctx.textAlign = "left"; }
@@ -777,7 +777,7 @@ function pintarReloj(x0, y0, ancho, alto, tiempo) {
     for (const [t, c] of partes) { ctx.fillStyle = css(C[c]); ctx.fillText(t, x, y); x += ctx.measureText(t).width; }
   };
   const com = conf.modo === "terminal" ? "#" : "//";
-  linea(oy - Math.max(celda * 1.2, fs * 1.4), [[`${com} sin música: esperando una canción…`, "tenue"]]);
+  linea(oy - Math.max(celda * 1.2, fs * 1.4), [[`${com} no music: waiting for a song…`, "tenue"]]);
   ctx.font = fuente(0.74 * tam / fs, 800);
   ctx.textAlign = "center";
   const parpadeo = d.getSeconds() % 2 === 0;
@@ -816,8 +816,8 @@ function pintarReloj(x0, y0, ancho, alto, tiempo) {
     linea(yb, [["❯ ", "acento"], ["date ", "kw"], ["+%A %d %B", "str"]]);
     linea(yb + fs * 1.7, [[fecha, "texto"], [`  ${hh}:${mm}:${ss}`, "num"]]);
   } else {
-    linea(yb, [[L.nombre === "Python" ? "hoy = " : L.nombre === "Rust" ? "let hoy = " : L.nombre === "Go" ? "hoy := " : "const hoy = ", "kw"], [`"${fecha}"`, "str"], [L.nombre === "Python" || L.nombre === "Go" ? "" : ";", "tenue"]]);
-    linea(yb + fs * 1.7, [[`${com} ${hh}:${mm}:${ss}`, "tenue"], [musica.titulo ? `  ♪ ${musica.titulo}${musica.estado === "sin letra" ? " (sin letra)" : ""}` : "", "fn"]]);
+    linea(yb, [["const today = ", "kw"], [`"${fecha}"`, "str"], [";", "tenue"]]);
+    linea(yb + fs * 1.7, [[`${com} ${hh}:${mm}:${ss}`, "tenue"], [musica.titulo ? `  ♪ ${musica.titulo}${musica.estado === "sin letra" ? " (no lyrics)" : ""}` : "", "fn"]]);
   }
   ctx.restore();
 }
@@ -848,7 +848,7 @@ function sincronizando() {
 function relojActivo() {
   return conf.fuente === "musica" && !sincronizando();
 }
-const RELOJ_CANCION = { archivo: "reloj", titulo: "Esperando una canción", pista: 0, inicio: 1, pasos: [] };
+const RELOJ_CANCION = { archivo: "clock", titulo: "Waiting for a song", pista: 0, inicio: 1, pasos: [] };
 function cancionActual() {
   if (relojActivo()) return RELOJ_CANCION;
   if (sincronizando() && sinc.cancion) return sinc.cancion;
@@ -914,7 +914,7 @@ function empezarSinc() {
   if (musica.titulo) {
     const L = LENG[s.lenguaje];
     void L;
-    s.terminal = mkTerminal([`> play "${musica.titulo.slice(0, 40)}"`, musica.estado === "lista" ? `!${musica.titulo.slice(0, 22)}` : `> ${musica.estado}`]);
+    s.terminal = mkTerminal([`> play "${musica.titulo.slice(0, 40)}"`, musica.estado === "lista" ? `!${musica.titulo.slice(0, 22)}` : `> ${{ "sin letra": "no lyrics found", instrumental: "instrumental" }[musica.estado] || musica.estado}`]);
   }
 }
 
@@ -947,7 +947,7 @@ function avanzarSinc(dt) {
   const hueco = sig ? sig.t - pos : 0;
   if (sig && hueco > 6 && (!act || !act.txt) && sinc.aviso !== sinc.idx) {
     sinc.aviso = sinc.idx;
-    s.terminal = mkTerminal(["> ♪ instrumental", `> siguiente verso en ${Math.round(hueco)} s`]);
+    s.terminal = mkTerminal(["> ♪ instrumental", `> next line in ${Math.round(hueco)}s`]);
     if (conf.efectos && s.lineas.length) s.glitch = 1;
   }
   if (s.lineas.length > 80) s.lineas.splice(0, s.lineas.length - 80);
@@ -983,7 +983,7 @@ function ponerVerso(i) {
     if (conf.modo === "ide") {
       // en el editor sigue pareciendo código: una llamada con el verso partido en cadenas
       const h = hashTexto(v.txt);
-      const abre = ["cantar(", "console.log(", "await voz.gritar(", "eco.push(", "const verso = [", "return ["][h % 6];
+      const abre = ["sing(", "console.log(", "await voice.scream(", "echo.push(", "const lyric = [", "return ["][h % 6];
       const cierra = abre.endsWith("[") ? "];" : ");";
       lineasTxt = [abre, ...trozos.map((t, k) => `  "${t.trim().replace(/["\\]/g, "'")}"${k < trozos.length - 1 ? "," : ""}`), cierra];
     } else {
