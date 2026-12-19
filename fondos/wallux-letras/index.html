@@ -205,6 +205,7 @@ const limpia = (w) => w.replace(/[^\p{L}\p{N}_]/gu, "");
 function versoDeLetra(t, i) {
   t = t.trim();
   if (t.startsWith("//") || t.startsWith("#")) return ["com", t.replace(/^(\/\/|#)\s*/, "")];
+  if (OTRA_ESCRITURA.test(t)) return [i % 3 === 2 ? "com" : "dice", marcarUltima(t.replace(/["\\]/g, "'"))];
   let w = t.split(/\s+/).map(limpia).filter(Boolean);
   if (!w.length) return null;
   if (w.length > 5) {
@@ -246,13 +247,32 @@ const estado = {
 };
 let lista = CANCIONES;
 
+// Letras como las ve una persona (grafemas): un acento combinado, una sílaba tailandesa o un emoji
+// compuesto no se parten al escribir.
+const SEG = typeof Intl !== "undefined" && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
+const grafemas = (t) => (SEG ? Array.from(SEG.segment(t), (x) => x.segment) : Array.from(t));
+const PALABRAS = typeof Intl !== "undefined" && Intl.Segmenter ? new Intl.Segmenter("ja", { granularity: "word" }) : null;
+// Escrituras sin espacios, de derecha a izquierda o con letras que se unen: se escriben como texto
+// (print("…")) y nunca como nombres de funciones.
+const OTRA_ESCRITURA = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Tamil}]/u;
+// Marca para brillar la última palabra de un texto (sirve también sin espacios).
+function marcarUltima(t) {
+  // de derecha a izquierda: brilla el verso entero (partirlo desordenaría las palabras)
+  if (/[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(t)) return `\u0001${t}\u0002`;
+  const trozos = PALABRAS ? Array.from(PALABRAS.segment(t)) : t.split(/(\s+)/).map((segment) => ({ segment, isWordLike: /\S/.test(segment) }));
+  for (let i = trozos.length - 1; i >= 0; i--) {
+    if (trozos[i].isWordLike) { trozos[i] = { segment: `\u0001${trozos[i].segment}\u0002` }; break; }
+  }
+  return trozos.map((x) => x.segment).join("");
+}
+
 function tokens(texto, L) {
   const kw = conf.modo === "terminal" ? TERMINAL_KW : L.kw;
   const out = [];
   let enf = false;
   const com = /^\s*(\/\/|#)/.test(texto);
   let cadena = false;
-  const re = /\u0001|\u0002|\d+|[\p{L}_$][\p{L}\p{N}_$]*|\s+|./gu;
+  const re = /\u0001|\u0002|\d+|[\p{L}_$][\p{L}\p{M}\p{N}_$]*|\s+|./gu;
   let m, prev = "";
   while ((m = re.exec(texto))) {
     const s = m[0];
@@ -268,7 +288,7 @@ function tokens(texto, L) {
       const sig = texto[re.lastIndex] || "";
       col = sig === "(" || sig === "!" ? "fn" : prev === "." ? "prop" : prev === "-" ? "prop" : "texto";
     } else if (/[{}()[\]]/.test(s)) col = "tenue";
-    for (const ch of s) out.push({ ch, col: enf ? "acento" : col, enf });
+    for (const ch of grafemas(s)) out.push({ ch, col: enf ? "acento" : col, enf });
     if (s.trim()) prev = s;
   }
   return out;
@@ -389,7 +409,12 @@ function mkTerminal(lineas) {
 const lienzo = document.getElementById("lienzo");
 const ctx = lienzo.getContext("2d");
 let W = 0, H = 0, dpr = 1, fs = 16, cw = 9, P = {};
-const FUENTE = '"JetBrains Mono", "Fira Code", "Cascadia Code", "DejaVu Sans Mono", "Liberation Mono", monospace';
+// Monoespaciada para el código; detrás, fuentes de Linux y Windows con japonés, chino, coreano,
+// árabe, hebreo, tailandés, devanagari y emoji, para que cada letra salga con una fuente que la tiene.
+const FUENTE = '"JetBrains Mono", "Fira Code", "Cascadia Code", Consolas, "DejaVu Sans Mono", "Noto Sans Mono", '
+  + '"Liberation Mono", "Noto Sans Mono CJK JP", "Noto Sans CJK JP", "Source Han Sans JP", "Yu Gothic UI", "Yu Gothic", '
+  + 'Meiryo, "MS Gothic", "Microsoft YaHei", "Malgun Gothic", "Noto Sans Arabic", "Noto Sans Hebrew", "Noto Sans Thai", '
+  + '"Noto Sans Devanagari", "Segoe UI", "Noto Color Emoji", "Segoe UI Emoji", monospace';
 const fuente = (k = 1, peso = 500) => `${peso} ${Math.round(fs * k)}px ${FUENTE}`;
 
 function medir() {
@@ -478,16 +503,14 @@ function pintarCodigo(x0, y0, ancho, alto, tiempo, tapa) {
       ctx.fillRect(x - cw * 0.4, y - fs * 0.85, 2, fs * 1.1);
       x += cw * 3.2;
     }
-    ctx.font = fuente();
-    for (let j = 0; j < l.n && j < l.toks.length; j++) {
+    // Se pinta por tramos del mismo color, medidos: así el japonés ocupa su ancho, el árabe se une
+    // y va de derecha a izquierda dentro de su tramo. Durante la dispersión, letra a letra.
+    const hasta = Math.min(l.n, l.toks.length);
+    let j = 0;
+    while (j < hasta) {
       const t = l.toks[j];
-      let cx = x + j * cw, cy = y, ch = t.ch;
-      if (g > 0 && ch !== " ") {
-        const r = semilla(i * 97 + j), q = semilla(i * 31 + j * 7 + 1);
-        const e = Math.sin(Math.PI * (1 - g)) * fs * 3.2;
-        cx += (r - 0.5) * e * 2.2; cy += (q - 0.5) * e * 1.6;
-        if (semilla(j + Math.floor(tiempo * 14)) < g * 0.5) ch = RUIDO[(semilla(j * 3 + Math.floor(tiempo * 20)) * RUIDO.length) | 0];
-      }
+      let k = j + 1;
+      while (k < hasta && l.toks[k].col === t.col && l.toks[k].enf === t.enf) k++;
       if (t.enf) {
         ctx.shadowColor = css(C.acento, 0.9);
         ctx.shadowBlur = fs * (0.5 + s.pulso * 0.9);
@@ -498,7 +521,25 @@ function pintarCodigo(x0, y0, ancho, alto, tiempo, tapa) {
         ctx.fillStyle = css(C[t.col] || C.texto);
         ctx.font = fuente();
       }
-      ctx.fillText(ch, cx, cy);
+      const tramo = l.toks.slice(j, k).map((x) => x.ch).join("");
+      if (g > 0) {
+        let px = x;
+        for (let q = j; q < k; q++) {
+          let ch = l.toks[q].ch;
+          const w = ctx.measureText(ch).width;
+          if (ch !== " ") {
+            const r = semilla(i * 97 + q), u = semilla(i * 31 + q * 7 + 1);
+            const e = Math.sin(Math.PI * (1 - g)) * fs * 3.2;
+            if (semilla(q + Math.floor(tiempo * 14)) < g * 0.5) ch = RUIDO[(semilla(q * 3 + Math.floor(tiempo * 20)) * RUIDO.length) | 0];
+            ctx.fillText(ch, px + (r - 0.5) * e * 2.2, y + (u - 0.5) * e * 1.6);
+          }
+          px += w;
+        }
+      } else {
+        ctx.fillText(tramo, x, y);
+      }
+      x += ctx.measureText(tramo).width;
+      j = k;
     }
     ctx.shadowBlur = 0;
     // cursor
@@ -507,7 +548,7 @@ function pintarCodigo(x0, y0, ancho, alto, tiempo, tapa) {
       if (escribiendo || Math.sin(tiempo * 6.5) > 0) {
         ctx.fillStyle = css(C.acento);
         ctx.shadowColor = css(C.acento, 0.8); ctx.shadowBlur = fs * 0.6;
-        ctx.fillRect(x + Math.min(l.n, l.toks.length) * cw + 1, y - fs * 0.85, Math.max(2, fs * 0.12), fs * 1.05);
+        ctx.fillRect(x + 1, y - fs * 0.85, Math.max(2, fs * 0.12), fs * 1.05);
         ctx.shadowBlur = 0;
       }
     }
@@ -900,23 +941,25 @@ function ponerVerso(i) {
   if (!verso) return null;
   const sig = letra[i + 1];
   const hueco = Math.max(0.6, (sig ? sig.t : v.t + 4) - v.t);
-  // un verso que no cabe se parte en comentarios de una línea cada uno
-  const columnas = Math.floor(P.w / cw) - 9 - estado.sangria * 2;
-  const texto = codigo(verso, LENG[s.lenguaje]) || "";
-  if (texto.replace(/[\u0001\u0002]/g, "").length > columnas) {
-    const palabras = v.txt.split(/\s+/), trozos = [[]];
-    for (const w of palabras) {
+  // un verso que no cabe se parte en comentarios de una línea cada uno (medido: el japonés
+  // ocupa el doble que una letra latina)
+  ctx.font = fuente();
+  const ancho = (t) => ctx.measureText(t.replace(/[\u0001\u0002]/g, "")).width;
+  const cabe = P.w - cw * (9 + estado.sangria * 2);
+  if (ancho(codigo(verso, LENG[s.lenguaje]) || "") > cabe) {
+    const partes = PALABRAS ? Array.from(PALABRAS.segment(v.txt), (x) => x.segment) : v.txt.split(/(\s+)/);
+    const trozos = [""];
+    for (const w of partes) {
       const t = trozos[trozos.length - 1];
-      if (t.length && (t.join(" ").length + w.length + 4) > columnas) trozos.push([]);
-      trozos[trozos.length - 1].push(w);
+      if (t.trim() && ancho(t + w) + cw * 3 > cabe && w.trim()) trozos.push("");
+      trozos[trozos.length - 1] += trozos[trozos.length - 1] || w.trim() ? w : "";
     }
-    const ult = trozos[trozos.length - 1];
-    ult[ult.length - 1] = "*" + ult[ult.length - 1].replace(/[^\p{L}\p{N}_].*$/u, "");
-    const total = trozos.reduce((n, t) => n + t.join(" ").length, 0);
+    trozos[trozos.length - 1] = marcarUltima(trozos[trozos.length - 1]);
+    const total = trozos.reduce((n, t) => n + grafemas(t).length, 0);
     let espera = 0, primera = null;
     s.cursores = 1;
     for (const t of trozos) {
-      const lin = nuevaLinea(["com", ...t]);
+      const lin = nuevaLinea(["com", t.trim()]);
       if (!lin) continue;
       lin.vel = Math.min(0.055 / Math.max(0.2, conf.velocidad), (hueco * 0.7) / Math.max(1, total));
       lin.reloj = espera;
