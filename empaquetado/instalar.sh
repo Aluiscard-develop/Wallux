@@ -84,6 +84,23 @@ else
   rm -rf "$DESTINO" && mkdir -p "$DESTINO" && cp -r "$FONDO/." "$DESTINO/"
 fi
 
+# Fondos web de serie (carpeta fondos/): se copian a la carpeta de Wallux con el id que les daría
+# «wallux agregar» (wallux-<carpeta>), así salen en la biblioteca sin hacer nada. Cada instalación
+# los pone al día; uno que hayas desinstalado no vuelve, porque queda anotado en .incluidos.
+FONDOS="${XDG_DATA_HOME:-$HOME/.local/share}/wallux/fondos"
+mkdir -p "$FONDOS"
+touch "$FONDOS/.incluidos"
+for f in "$RAIZ"/fondos/*/; do
+  [ -f "$f/project.json" ] || continue
+  n="wallux-$(basename "$f")"
+  if [ -d "$FONDOS/$n" ]; then
+    cp -r "$f." "$FONDOS/$n/"
+  elif ! grep -qxF "$n" "$FONDOS/.incluidos"; then
+    rm -rf "$FONDOS/.$n.tmp" && cp -r "$f" "$FONDOS/.$n.tmp" && mv "$FONDOS/.$n.tmp" "$FONDOS/$n"
+  fi
+  grep -qxF "$n" "$FONDOS/.incluidos" || echo "$n" >>"$FONDOS/.incluidos"
+done
+
 # Tema de SDDM «wallux» (cada pantalla con su fondo al iniciar sesión). Solo se deja a mano: lo
 # instala «wallux inicio --instalar», que pide la contraseña de administrador.
 SDDM="${XDG_DATA_HOME:-$HOME/.local/share}/wallux/sddm"

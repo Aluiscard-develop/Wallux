@@ -143,7 +143,9 @@ wallux pantallas --json                        # fondos, playlists, pantallas y 
 ## Fondos incluidos
 
 Fondos web originales en `fondos/`, cada uno un único `index.html` sin subrecursos (no depende de
-`file://`). Se agregan con `wallux agregar fondos/<carpeta>` o «Agregar fondo…»; en Wallpaper Engine
+`file://`). `instalar.sh` los deja ya en la biblioteca (uno que desinstales no vuelve); desde AUR
+están en `/usr/share/wallux/fondos` y se agregan con `wallux agregar /usr/share/wallux/fondos/<carpeta>`.
+A mano, con `wallux agregar fondos/<carpeta>` o «Agregar fondo…»; en Wallpaper Engine
 se abren con «Abrir desde archivo» y sus opciones salen en las propiedades. En un navegador se
 prueban con parámetros, por ejemplo `index.html?paleta=rojo`.
 
@@ -155,6 +157,11 @@ prueban con parámetros, por ejemplo `index.html?paleta=rojo`.
 - `wallux-grieta`: cortes de luz que abren grietas con una galaxia dentro (solos o arrastrando
   el ratón).
 - `wallux-maquina`: doce viñetas de máquinas en tinta y un color de acento, con fallos.
+- `wallux-letras`: letras de canciones que se escriben como código (estilo «kinetic lyrics»), en un
+  editor (IDE) o en una terminal, en JavaScript, Python, Rust o Go: varios cursores, letras que se
+  dispersan, panel de terminal, brillo hasta tema claro y brillo con la música. Tu propia letra
+  (versos separados por `/`) y tus colores en las propiedades, p. ej.
+  `index.html?modo=terminal&lenguaje=rust&letra=uno dos / tres`.
 
 ## Problemas frecuentes
 

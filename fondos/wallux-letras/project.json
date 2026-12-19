@@ -1,0 +1,39 @@
+{
+  "title": "Wallux Letras",
+  "description": "Letras de canciones que se escriben como código: en un editor (modo IDE) o en una terminal, en JavaScript, Python, Rust o Go. Varios cursores, letras que se dispersan, panel de terminal, brillo que pasa a tema claro, atajos de teclado y brillo con la música. Escribe tu propia letra en las propiedades (versos separados por «/») y elige los colores. Original de Wallux.\n\nSong lyrics typed as code in an IDE or a terminal (JavaScript, Python, Rust or Go). Write your own lyrics in the properties (lines separated by \"/\") and pick your colors.",
+  "type": "web",
+  "file": "index.html",
+  "preview": "preview.gif",
+  "tags": ["Abstract", "Technology", "Music"],
+  "contentrating": "Everyone",
+  "general": {
+    "supportsaudioprocessing": true,
+    "properties": {
+      "modo": { "order": 0, "text": "Estilo", "type": "combo", "value": "ide", "options": [
+        { "label": "Editor (IDE)", "value": "ide" }, { "label": "Terminal", "value": "terminal" } ] },
+      "lenguaje": { "order": 1, "text": "Lenguaje", "type": "combo", "value": "javascript", "options": [
+        { "label": "JavaScript", "value": "javascript" }, { "label": "Python", "value": "python" },
+        { "label": "Rust", "value": "rust" }, { "label": "Go", "value": "go" },
+        { "label": "Uno distinto en cada canción", "value": "azar" } ] },
+      "letra": { "order": 2, "text": "Tu letra (versos separados por /)", "type": "textinput", "value": "" },
+      "titulo": { "order": 3, "text": "Título de tu canción", "type": "textinput", "value": "" },
+      "paleta": { "order": 4, "text": "Colores", "type": "combo", "value": "neon", "options": [
+        { "label": "Neón rosa", "value": "neon" }, { "label": "Cian", "value": "cian" },
+        { "label": "Ámbar", "value": "ambar" }, { "label": "Menta", "value": "menta" },
+        { "label": "Sangre", "value": "sangre" }, { "label": "Los míos (abajo)", "value": "propia" } ] },
+      "acento": { "order": 5, "text": "Color de acento", "type": "color", "value": "1 0.17 0.42",
+        "condition": "paleta.value == 'propia'" },
+      "fondo": { "order": 6, "text": "Color de fondo", "type": "color", "value": "0.05 0.04 0.07",
+        "condition": "paleta.value == 'propia'" },
+      "texto": { "order": 7, "text": "Color del texto", "type": "color", "value": "0.88 0.87 0.93",
+        "condition": "paleta.value == 'propia'" },
+      "velocidad": { "order": 8, "text": "Velocidad de escritura", "type": "slider", "min": 3, "max": 30, "value": 10, "editable": true },
+      "tamano": { "order": 9, "text": "Tamaño", "type": "slider", "min": 6, "max": 16, "value": 10, "editable": true },
+      "efectos": { "order": 10, "text": "Efectos (dispersión y brillo)", "type": "bool", "value": true },
+      "sonido": { "order": 11, "text": "Brillar con la música", "type": "bool", "value": true },
+      "particulas": { "order": 12, "text": "Símbolos de fondo", "type": "bool", "value": true },
+      "reloj": { "order": 13, "text": "Hora en la barra", "type": "bool", "value": true },
+      "fps": { "order": 14, "text": "Cuadros por segundo", "type": "slider", "min": 10, "max": 60, "value": 30, "editable": true }
+    }
+  }
+}

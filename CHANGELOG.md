@@ -7,6 +7,12 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### Español
 
+- **Fondo «Wallux Letras»** (`fondos/wallux-letras`): letras de canciones que se escriben como
+  código en un editor o en una terminal (JavaScript, Python, Rust o Go), con varios cursores,
+  dispersión, brillo hasta tema claro y brillo con la música; tu letra y tus colores en las
+  propiedades. Listo para subir al Workshop de Wallpaper Engine.
+- **Los fondos de serie ya vienen puestos**: `instalar.sh` copia los de `fondos/` a la biblioteca
+  (uno que desinstales no vuelve). El paquete de AUR los deja en `/usr/share/wallux/fondos`.
 - **Selector más simple**: dentro quedan solo las teclas principales (flechas, Enter, Esc,
   `/` buscar, Tab tipo, Ctrl+↑↓ lista, F favorito, R azar, M modo y Espacio detalles) con la
   ayuda en una línea. Orden, curva, animaciones, perfil y qué modos recorre M se eligen en
@@ -162,6 +168,12 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### English
 
+- **"Wallux Letras" wallpaper** (`fondos/wallux-letras`): song lyrics typed as code in an editor
+  or a terminal (JavaScript, Python, Rust or Go), with multiple cursors, scatter, brightness up to
+  a light theme and a glow that follows the music; your lyrics and colors in the properties.
+  Ready to upload to the Wallpaper Engine Workshop.
+- **Bundled wallpapers come preinstalled**: `instalar.sh` copies `fondos/` into the library (one
+  you uninstall stays gone). The AUR package puts them in `/usr/share/wallux/fondos`.
 - **Simpler selector**: only the main keys remain inside (arrows, Enter, Esc, `/` search,
   Tab type, Ctrl+↑↓ list, F favorite, R random, M mode and Space details), with one-line help.
   Sort, curve, animations, profile and which modes M cycles are picked in Settings → Selector on
