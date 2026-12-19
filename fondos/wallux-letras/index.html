@@ -15,13 +15,18 @@
 // Wallux Letras: letras de canciones que se escriben como código, en un editor
 // (modo IDE) o en una terminal, con efectos: varios cursores, letras que se
 // dispersan, panel de terminal, brillo que pasa a tema claro y atajos de teclado.
-// Las letras de serie son originales de Wallux; con la propiedad «Tu letra»
-// se escribe la tuya. Un único archivo, sin subrecursos.
+// Con música, la letra de lo que suena se baja de LRCLIB (lrclib.net) y cada
+// verso se escribe en su momento (integración de medios de Wallpaper Engine, o
+// MPRIS en Wallux). Sin música, canciones de demostración originales de Wallux
+// o la tuya («Tu letra»). Un único archivo, sin subrecursos.
 
 const conf = {
   modo: "ide",           // ide | terminal
+  tema: "oscuro",        // oscuro | claro
+  fuente: "musica",      // musica (la letra de lo que suena) | demo | propia
+  desfase: 0,            // segundos de adelanto (+) o retraso (-) de la letra sincronizada
   lenguaje: "javascript",// javascript | python | rust | go | azar
-  paleta: "neon",        // neon | cian | ambar | menta | sangre | propia
+  paleta: "neon",        // neon | cian | ambar | menta | sangre | caratula | propia
   acento: "1 0.17 0.42", // colores propios (formato de Wallpaper Engine: "r g b" de 0 a 1)
   fondo: "0.05 0.04 0.07",
   texto: "0.88 0.87 0.93",
@@ -58,7 +63,7 @@ const deWE = (s) => {
 };
 const mezcla = (a, b, t) => a.map((x, i) => Math.round(x + (b[i] - x) * t));
 const css = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
-let BASE = [], LUZ = CLARO.map(hex), C = {};
+let BASE = [], C = {}, colorCaratula = null;
 const NOMBRES = ["fondo", "panel", "barra", "borde", "texto", "tenue", "kw", "fn", "prop", "str", "num", "acento"];
 
 function prepararColores() {
@@ -69,12 +74,18 @@ function prepararColores() {
       mezcla(a, t, 0.25), mezcla(t, [255, 214, 110], 0.6), mezcla(t, [124, 196, 255], 0.55), mezcla(t, [166, 227, 161], 0.55),
       mezcla(t, [245, 169, 127], 0.6), a];
   } else {
-    BASE = (PALETAS[conf.paleta] || PALETAS.neon).map(hex);
+    const pal = conf.paleta === "caratula" ? PALETAS.neon.map(hex) : (PALETAS[conf.paleta] || PALETAS.neon).map(hex);
+    if (conf.paleta === "caratula" && colorCaratula) { pal[11] = colorCaratula; pal[6] = mezcla(colorCaratula, pal[4], 0.25); }
+    if (conf.tema === "claro") {
+      // tema claro: papel y tinta propios; el acento de la paleta, oscurecido para que se lea
+      BASE = CLARO.map(hex);
+      BASE[11] = mezcla(pal[11], [0, 0, 0], 0.25);
+      BASE[6] = mezcla(pal[6], [0, 0, 0], 0.35);
+    } else {
+      BASE = pal;
+    }
   }
-  colores();
-}
-function colores() {
-  NOMBRES.forEach((n, i) => { C[n] = mezcla(BASE[i], LUZ[i], estado.luz); });
+  NOMBRES.forEach((n, i) => { C[n] = BASE[i]; });
 }
 
 // ---------- lenguajes ----------
@@ -85,18 +96,22 @@ function colores() {
 const LENG = {
   javascript: { ext: "js", nombre: "JavaScript", kw: ["function", "if", "while", "const", "let", "return", "true", "false", "new"],
     com: (t) => `// ${t}`, fn: (n) => `function ${n}() {`, si: (c) => `if (${c}) {`, mientras: (c) => `while (${c}) {`, fin: "}",
-    ll: (c) => `${c};`, var: (n, v) => `const ${n} = ${v};`, sum: (n, v) => `${n} += ${v};`, lista: (v) => `[${v}]` },
+    ll: (c) => `${c};`, var: (n, v) => `const ${n} = ${v};`, sum: (n, v) => `${n} += ${v};`, lista: (v) => `[${v}]`,
+    dice: (t) => `console.log("${t}");` },
   python: { ext: "py", nombre: "Python", kw: ["def", "if", "while", "return", "True", "False", "not", "and", "in"],
     com: (t) => `# ${t}`, fn: (n) => `def ${n}():`, si: (c) => `if ${c}:`, mientras: (c) => `while ${c}:`, fin: null,
-    ll: (c) => c, var: (n, v) => `${n} = ${v}`, sum: (n, v) => `${n} += ${v}`, lista: (v) => `[${v}]` },
+    ll: (c) => c, var: (n, v) => `${n} = ${v}`, sum: (n, v) => `${n} += ${v}`, lista: (v) => `[${v}]`,
+    dice: (t) => `print("${t}")` },
   rust: { ext: "rs", nombre: "Rust", kw: ["fn", "if", "while", "let", "mut", "loop", "return", "true", "false", "vec"],
     com: (t) => `// ${t}`, fn: (n) => `fn ${n}() {`, si: (c) => `if ${c} {`, mientras: (c) => `while ${c} {`, fin: "}",
-    ll: (c) => `${c};`, var: (n, v) => `let ${n} = ${v};`, sum: (n, v) => `${n} += ${v};`, lista: (v) => `vec![${v}]` },
+    ll: (c) => `${c};`, var: (n, v) => `let ${n} = ${v};`, sum: (n, v) => `${n} += ${v};`, lista: (v) => `vec![${v}]`,
+    dice: (t) => `println!("${t}");` },
   go: { ext: "go", nombre: "Go", kw: ["func", "if", "for", "var", "return", "true", "false", "range"],
     com: (t) => `// ${t}`, fn: (n) => `func ${n}() {`, si: (c) => `if ${c} {`, mientras: (c) => `for ${c} {`, fin: "}",
-    ll: (c) => c, var: (n, v) => `${n} := ${v}`, sum: (n, v) => `${n} += ${v}`, lista: (v) => `[]string{${v}}` },
+    ll: (c) => c, var: (n, v) => `${n} := ${v}`, sum: (n, v) => `${n} += ${v}`, lista: (v) => `[]string{${v}}`,
+    dice: (t) => `fmt.Println("${t}")` },
 };
-const TERMINAL_KW = ["cd", "echo", "sudo", "cat", "grep", "while", "do", "done", "if", "then", "fi"];
+const TERMINAL_KW = ["cd", "echo", "play", "sudo", "cat", "grep", "while", "do", "done", "if", "then", "fi"];
 
 // «*palabra» se marca para resaltarla (también dentro de cadenas y listas)
 const marca = (t) => t.replace(/\*([\p{L}\p{N}_]+)/gu, "\u0001$1\u0002");
@@ -117,6 +132,7 @@ function codigoCrudo(v, L) {
   const [forma, ...p] = v;
   if (conf.modo === "terminal") {
     if (forma === "com") return `# ${p.join(" ")}`;
+    if (forma === "dice") return `echo "${p.join(" ")}"`;
     if (forma === "fin") return null;
     if (forma === "fn") return `cd ~/${p[0]}`;
     const w = p;
@@ -127,6 +143,7 @@ function codigoCrudo(v, L) {
   }
   switch (forma) {
     case "com": return L.com(p.join(" "));
+    case "dice": return L.dice(p.join(" "));
     case "fn": return L.fn(p[0]);
     case "si": return L.si(llamada(p));
     case "mientras": return L.mientras(llamada(p));
@@ -182,20 +199,35 @@ const CANCIONES = [
   ] },
 ];
 
+const limpia = (w) => w.replace(/[^\p{L}\p{N}_]/gu, "");
+// Un verso de letra como código: corto, una llamada (tu.voz(radio)); largo, una
+// línea que se lee entera (print("…") o un comentario). La última palabra brilla.
+function versoDeLetra(t, i) {
+  t = t.trim();
+  if (t.startsWith("//") || t.startsWith("#")) return ["com", t.replace(/^(\/\/|#)\s*/, "")];
+  let w = t.split(/\s+/).map(limpia).filter(Boolean);
+  if (!w.length) return null;
+  if (w.length > 5) {
+    const palabras = t.replace(/["\\]/g, "'").split(/\s+/);
+    const k = palabras.length - 1;
+    palabras[k] = palabras[k].replace(/^([\p{L}\p{N}_]+)/u, "*$1");
+    return [i % 3 === 2 ? "com" : "dice", ...palabras];
+  }
+  if (w.length > 3) w = [w[0], w[1] + w.slice(2, -1).map((x) => x[0].toUpperCase() + x.slice(1)).join(""), w[w.length - 1]];
+  w[w.length - 1] = "*" + w[w.length - 1];
+  return ["ll", ...w];
+}
+
 // Tu letra: «uno / dos / tres» → una canción con efectos repartidos.
 function cancionPropia() {
   const versos = conf.letra.split(/\s*[/|]\s*|\n/).map((s) => s.trim()).filter(Boolean);
   if (!versos.length) return null;
-  const limpia = (w) => w.replace(/[^\p{L}\p{N}_]/gu, "");
   const pasos = [];
   versos.forEach((t, i) => {
-    if (t.startsWith("//") || t.startsWith("#")) { pasos.push(["v", ["com", t.replace(/^(\/\/|#)\s*/, "")]]); return; }
-    let w = t.split(/\s+/).map(limpia).filter(Boolean);
-    if (!w.length) return;
-    if (w.length > 3) w = [w[0], w[1] + w.slice(2, -1).map((x) => x[0].toUpperCase() + x.slice(1)).join(""), w[w.length - 1]];
-    w[w.length - 1] = "*" + w[w.length - 1];
-    if (i % 6 === 5) pasos.push(["m", ["ll", ...w], 5], ["p", 1.2], ["g"]);
-    else pasos.push(["v", ["ll", ...w]]);
+    const v = versoDeLetra(t, i);
+    if (!v) return;
+    if (i % 6 === 5 && v[0] === "ll") pasos.push(["m", v, 5], ["p", 1.2], ["g"]);
+    else pasos.push(["v", v]);
     pasos.push(["p", 0.35]);
   });
   pasos.push(["p", 0.6], ["t", ["> " + (conf.titulo || "mi canción"), "!" + versos[versos.length - 1].slice(0, 22)]], ["p", 3]);
@@ -209,7 +241,7 @@ const estado = {
   lineas: [], // {toks, n, etiqueta}
   terminal: null, // {lineas:[{txt,n,grande}], t, abierta}
   atajo: null, // {txt, t}
-  glitch: 0, brillo: null, luz: 0, luzObj: 0, salida: 0,
+  glitch: 0, brillo: null, salida: 0,
   sangria: 0, ln: 1, cursores: 1, pulso: 0,
 };
 let lista = CANCIONES;
@@ -249,7 +281,7 @@ function lenguajeDe() {
 }
 
 function empezarCancion(i) {
-  const propia = cancionPropia();
+  const propia = conf.fuente === "demo" ? null : cancionPropia();
   lista = propia ? [propia] : CANCIONES;
   estado.cancion = i % lista.length;
   estado.paso = 0; estado.espera = 0.5; estado.lineas = []; estado.terminal = null;
@@ -283,6 +315,7 @@ function retraso(t) {
 
 function avanzar(dt) {
   const s = estado;
+  if (sincronizando()) return avanzarSinc(dt);
   const cancion = lista[s.cancion];
   if (!cancion) return empezarCancion(0);
   // escritura en curso
@@ -290,7 +323,7 @@ function avanzar(dt) {
   if (activas.length) {
     for (const l of activas) {
       l.reloj -= dt;
-      while (l.reloj <= 0 && l.n < l.toks.length) { l.n++; l.reloj += retraso(l.toks[l.n]); }
+      while (l.reloj <= 0 && l.n < l.toks.length) { l.n++; l.reloj += l.vel || retraso(l.toks[l.n]); }
     }
     return;
   }
@@ -313,8 +346,7 @@ function avanzar(dt) {
   if (s.brillo) {
     const b = s.brillo;
     b.v = Math.min(100, b.v + dt * 24 * conf.velocidad);
-    s.luzObj = b.v >= 95 ? 1 : b.v / 100 * 0.5;
-    if (b.v >= 100) { b.t -= dt; if (b.t <= 0) { s.brillo = null; s.terminal = mkTerminal(["> modo oscuro desactivado", "> programadores despiertos: 0"]); } }
+    if (b.v >= 100) { b.t -= dt; if (b.t <= 0) { s.brillo = null; s.terminal = mkTerminal(["> brillo al 100 %", "> programadores despiertos: 0"]); } }
     return;
   }
   if (s.espera > 0) { s.espera -= dt; return; }
@@ -335,7 +367,7 @@ function avanzar(dt) {
     }
     case "g": if (conf.efectos) s.glitch = 1; break;
     case "b": if (conf.efectos) s.brillo = { v: 10, t: 1.2 }; break;
-    case "o": s.luzObj = 0; s.terminal = null; break;
+    case "o": s.terminal = null; break;
     case "k": s.atajo = { txt: a, t: 1.6 }; break;
     case "x": s.borrar = a; s.reloj = 0.2; break;
     case "a": {
@@ -561,6 +593,7 @@ function pintarAtajo(cx, y) {
   });
 }
 
+const mmss = (x) => `${Math.floor(Math.max(0, x) / 60)}:${String(Math.floor(Math.max(0, x) % 60)).padStart(2, "0")}`;
 function reloj() {
   const d = new Date();
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -568,7 +601,7 @@ function reloj() {
 
 function pintarVentana(tiempo) {
   const { x, y, w, h } = P;
-  const s = estado, can = lista[s.cancion] || CANCIONES[0], L = LENG[s.lenguaje];
+  const s = estado, can = cancionActual(), L = LENG[s.lenguaje];
   const terminal = conf.modo === "terminal";
   // sombra y marco
   ctx.save();
@@ -605,7 +638,7 @@ function pintarVentana(tiempo) {
     ctx.fillText("▷  ⫴", x + w - fs * 3, y + tabsH * 0.64);
     // migas
     ctx.font = fuente(0.6, 500);
-    const migas = [["src", C.tenue], [" › ", C.tenue], [L.ext.toUpperCase(), C.fn], [` PISTA ${String(can.pista).padStart(3, "0")}`, C.tenue], [" › ◯ ", C.tenue], [can.titulo, C.tenue]];
+    const migas = [["src", C.tenue], [" › ", C.tenue], [L.ext.toUpperCase(), C.fn], [` PISTA ${String(can.pista).padStart(3, "0")}`, C.tenue], [" › ◯ ", C.tenue], [sincronizando() ? `${musica.artista} — ${musica.titulo}`.slice(0, 48) : can.titulo, C.tenue]];
     let mx = x + fs * 1.2;
     for (const [t, c] of migas) { ctx.fillStyle = css(c); ctx.fillText(t, mx, y + tabsH + migasH * 0.62); mx += ctx.measureText(t).width; }
   }
@@ -626,9 +659,11 @@ function pintarVentana(tiempo) {
   ctx.font = fuente(0.6, 500);
   const ultima = s.lineas[s.lineas.length - 1];
   const items = terminal
-    ? [["⎇ main", C.tenue], ["zsh", C.tenue], [`${s.lineas.length} órdenes`, C.tenue]]
+    ? [["⎇ main", C.tenue], ["zsh", C.tenue], [`${s.lineas.length} órdenes`, C.tenue],
+      ...(sincronizando() ? [[`${musica.sonando ? "▶" : "⏸"} ${mmss(posicion())}${musica.dur ? " / " + mmss(musica.dur) : ""}`, C.fn]] : [])]
     : [["⎇ main", C.tenue], [`Ln ${ultima ? ultima.ln : can.inicio}`, C.tenue], [`{} ${L.nombre}`, C.tenue],
-      s.cursores > 1 ? [`${s.cursores} cursores`, C.acento] : [s.luz > 0.5 ? "☼ Claro" : "☾ Oscuro", C.tenue]];
+      ...(sincronizando() ? [[`${musica.sonando ? "▶" : "⏸"} ${mmss(posicion())}${musica.dur ? " / " + mmss(musica.dur) : ""}`, C.fn]] : []),
+      s.cursores > 1 ? [`${s.cursores} cursores`, C.acento] : [conf.tema === "claro" ? "☼ Claro" : "☾ Oscuro", C.tenue]];
   let ix = x + fs * 0.9;
   for (const [t, c] of items) { ctx.fillStyle = css(c); ctx.fillText(t, ix, by + barraH * 0.64); ix += ctx.measureText(t).width + fs * 1.3; }
   if (conf.reloj) { ctx.textAlign = "right"; ctx.fillStyle = css(C.tenue); ctx.fillText(reloj(), x + w - fs * 0.9, by + barraH * 0.64); ctx.textAlign = "left"; }
@@ -645,6 +680,201 @@ if (window.wallpaperRegisterAudioListener) {
   });
 }
 
+// ---------- letra de lo que suena ----------
+// Wallpaper Engine (y Wallux, desde MPRIS) dicen qué suena y por dónde va; la
+// letra con tiempos se pide a LRCLIB y se guarda en localStorage.
+const musica = { titulo: "", artista: "", album: "", sonando: false, pausada: false, pos: 0, en: 0, dur: 0, letra: null, estado: "", pedida: "" };
+const sinc = { idx: -1, cancion: null, vistos: new Map(), aviso: 0 };
+
+function posicion() {
+  return musica.pos + (musica.sonando ? (performance.now() - musica.en) / 1000 : 0) + conf.desfase;
+}
+function sincronizando() {
+  return conf.fuente === "musica" && !!musica.letra && musica.letra.length > 0 && (musica.sonando || musica.pausada);
+}
+function cancionActual() {
+  if (sincronizando() && sinc.cancion) return sinc.cancion;
+  return lista[estado.cancion] || CANCIONES[0];
+}
+
+function leerLRC(texto) {
+  const out = [];
+  for (const linea of String(texto).split(/\r?\n/)) {
+    const marcas = [...linea.matchAll(/\[(\d+):(\d+(?:[.:]\d+)?)\]/g)];
+    if (!marcas.length) continue;
+    const txt = linea.replace(/\[[^\]]*\]/g, "").trim();
+    for (const m of marcas) out.push({ t: Number(m[1]) * 60 + Number(m[2].replace(":", ".")), txt });
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
+// Sin tiempos: los versos repartidos a lo largo de la canción.
+function repartir(texto, dur) {
+  const v = String(texto).split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+  const largo = dur > 0 ? dur : v.length * 3.5;
+  return v.map((txt, i) => ({ t: 8 + (i * (largo - 16)) / Math.max(1, v.length), txt }));
+}
+const limpiarTitulo = (t) => t.replace(/\s*[([](feat|ft|with|prod|remaster|live|en vivo|official|lyric|video|audio)[^)\]]*[)\]]/gi, "")
+  .replace(/\s+-\s+(remaster|live|radio edit|single|\d{4}).*$/i, "").trim();
+
+async function pedirLetra() {
+  const clave = `${musica.artista}|${musica.titulo}`;
+  if (!musica.titulo || musica.pedida === clave) return;
+  musica.pedida = clave; musica.letra = null; musica.estado = "buscando";
+  sinc.idx = -1; sinc.vistos.clear();
+  const guardada = (() => { try { return JSON.parse(localStorage.getItem("wl:" + clave)); } catch (_) { return null; } })();
+  let datos = guardada;
+  if (!datos) {
+    const titulo = limpiarTitulo(musica.titulo), artista = musica.artista.split(/,|&| feat\.? | ft\.? /i)[0].trim();
+    const q = (o) => Object.entries(o).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
+    try {
+      let r = await fetch(`https://lrclib.net/api/get?${q({ track_name: titulo, artist_name: artista, album_name: musica.album, duration: musica.dur > 0 ? Math.round(musica.dur) : 0 })}`);
+      datos = r.ok ? await r.json() : null;
+      if (!datos || (!datos.syncedLyrics && !datos.plainLyrics)) {
+        r = await fetch(`https://lrclib.net/api/search?${q({ track_name: titulo, artist_name: artista })}`);
+        const lista = r.ok ? await r.json() : [];
+        const cerca = (x) => (musica.dur > 0 ? Math.abs((x.duration || 0) - musica.dur) : 0);
+        datos = lista.filter((x) => x.syncedLyrics).sort((a, b) => cerca(a) - cerca(b))[0] || lista.find((x) => x.plainLyrics) || null;
+      }
+    } catch (_) { datos = null; }
+    if (musica.pedida !== clave) return; // ya suena otra
+    if (datos) try { localStorage.setItem("wl:" + clave, JSON.stringify({ syncedLyrics: datos.syncedLyrics || "", plainLyrics: datos.plainLyrics || "", instrumental: !!datos.instrumental })); } catch (_) { /* lleno */ }
+  }
+  if (musica.pedida !== clave) return;
+  const letra = datos && datos.syncedLyrics ? leerLRC(datos.syncedLyrics) : datos && datos.plainLyrics ? repartir(datos.plainLyrics, musica.dur) : [];
+  musica.letra = letra.length ? letra : null;
+  musica.estado = letra.length ? "lista" : datos && datos.instrumental ? "instrumental" : "sin letra";
+  empezarSinc();
+}
+
+function empezarSinc() {
+  const s = estado;
+  s.lineas = []; s.sangria = 0; s.cursores = 1; s.salida = 0; s.brillo = null; s.glitch = 0;
+  s.lenguaje = lenguajeDe(); s.ln = 1;
+  sinc.idx = -1; sinc.vistos.clear();
+  const nombre = limpia(limpiarTitulo(musica.titulo).toLowerCase().replace(/\s+/g, "_")) || "cancion";
+  sinc.cancion = { archivo: nombre, titulo: musica.artista || musica.titulo, pista: 1, inicio: 1, pasos: [] };
+  if (musica.titulo) {
+    const L = LENG[s.lenguaje];
+    void L;
+    s.terminal = mkTerminal([`> play "${musica.titulo.slice(0, 40)}"`, musica.estado === "lista" ? `!${musica.titulo.slice(0, 22)}` : `> ${musica.estado}`]);
+  }
+}
+
+function avanzarSinc(dt) {
+  const s = estado, letra = musica.letra, pos = posicion();
+  // escribir lo que va saliendo
+  for (const l of s.lineas) {
+    if (l.n >= l.toks.length) continue;
+    l.reloj -= dt;
+    while (l.reloj <= 0 && l.n < l.toks.length) { l.n++; l.reloj += l.vel || retraso(l.toks[l.n]); }
+  }
+  if (s.terminal && s.terminal.lineas.some((l) => l.n < l.txt.length)) {
+    const l = s.terminal.lineas.find((x) => x.n < x.txt.length);
+    l.n = Math.min(l.txt.length, l.n + dt * 40 * (l.grande ? 0.5 : 1));
+  }
+  let objetivo = -1;
+  while (objetivo + 1 < letra.length && letra[objetivo + 1].t <= pos) objetivo++;
+  if (objetivo < sinc.idx - 1 || objetivo > sinc.idx + 6) {
+    // saltó (adelante o atrás): se rehace con los tres versos anteriores ya escritos
+    const ultimo = sinc.idx;
+    s.lineas = []; s.sangria = 0; sinc.vistos.clear();
+    for (let i = Math.max(0, objetivo - 3); i <= objetivo; i++) { const l = ponerVerso(i); if (l && i < objetivo) l.n = l.toks.length; }
+    sinc.idx = objetivo;
+    void ultimo;
+    return;
+  }
+  while (sinc.idx < objetivo) ponerVerso(++sinc.idx);
+  // instrumental largo: aviso en la terminal
+  const sig = letra[sinc.idx + 1], act = letra[sinc.idx];
+  const hueco = sig ? sig.t - pos : 0;
+  if (sig && hueco > 6 && (!act || !act.txt) && sinc.aviso !== sinc.idx) {
+    sinc.aviso = sinc.idx;
+    s.terminal = mkTerminal(["> ♪ instrumental", `> siguiente verso en ${Math.round(hueco)} s`]);
+    if (conf.efectos && s.lineas.length) s.glitch = 1;
+  }
+  if (s.lineas.length > 80) s.lineas.splice(0, s.lineas.length - 80);
+}
+
+function ponerVerso(i) {
+  const s = estado, letra = musica.letra, v = letra[i];
+  if (!v) return null;
+  if (!v.txt) { s.cursores = 1; return null; } // verso vacío = pausa
+  if (s.terminal && i > 0) s.terminal = null;
+  const visto = sinc.vistos.get(v.txt) || 0;
+  sinc.vistos.set(v.txt, visto + 1);
+  let verso = versoDeLetra(v.txt, i);
+  if (!verso) return null;
+  const sig = letra[i + 1];
+  const hueco = Math.max(0.6, (sig ? sig.t : v.t + 4) - v.t);
+  // un verso que no cabe se parte en comentarios de una línea cada uno
+  const columnas = Math.floor(P.w / cw) - 9 - estado.sangria * 2;
+  const texto = codigo(verso, LENG[s.lenguaje]) || "";
+  if (texto.replace(/[\u0001\u0002]/g, "").length > columnas) {
+    const palabras = v.txt.split(/\s+/), trozos = [[]];
+    for (const w of palabras) {
+      const t = trozos[trozos.length - 1];
+      if (t.length && (t.join(" ").length + w.length + 4) > columnas) trozos.push([]);
+      trozos[trozos.length - 1].push(w);
+    }
+    const ult = trozos[trozos.length - 1];
+    ult[ult.length - 1] = "*" + ult[ult.length - 1].replace(/[^\p{L}\p{N}_].*$/u, "");
+    const total = trozos.reduce((n, t) => n + t.join(" ").length, 0);
+    let espera = 0, primera = null;
+    s.cursores = 1;
+    for (const t of trozos) {
+      const lin = nuevaLinea(["com", ...t]);
+      if (!lin) continue;
+      lin.vel = Math.min(0.055 / Math.max(0.2, conf.velocidad), (hueco * 0.7) / Math.max(1, total));
+      lin.reloj = espera;
+      espera += lin.vel * (lin.toks.length - lin.n);
+      primera ||= lin;
+    }
+    return primera;
+  }
+  const anterior = letra[i - 1];
+  let l;
+  if (anterior && anterior.txt === v.txt && conf.efectos && s.cursores < 8) {
+    // el mismo verso otra vez: un cursor más
+    s.cursores++;
+    l = nuevaLinea(verso, `#${s.cursores - 1}`);
+    if (s.cursores === 2) { const prev = s.lineas[s.lineas.length - 2]; if (prev && !prev.etiqueta) prev.etiqueta = "#0"; }
+  } else {
+    s.cursores = 1;
+    l = nuevaLinea(verso, visto ? `×${visto + 1}` : undefined);
+    if (visto >= 1 && conf.efectos && i % 4 === 0) s.glitch = 0.6;
+  }
+  if (!l) return null;
+  // se escribe en el 70 % del tiempo hasta el siguiente verso (como mucho a la velocidad normal)
+  const letras = Math.max(1, l.toks.length - l.n);
+  l.vel = Math.min(0.055 / Math.max(0.2, conf.velocidad), (hueco * 0.7) / letras);
+  l.reloj = 0;
+  return l;
+}
+
+function media(nombre, f) { if (typeof window[nombre] === "function") try { window[nombre](f); } catch (_) { /* sin integración */ } }
+media("wallpaperRegisterMediaPropertiesListener", (e) => {
+  musica.titulo = e.title || ""; musica.artista = e.artist || e.albumArtist || ""; musica.album = e.albumTitle || "";
+  if (!musica.titulo) { musica.letra = null; musica.pedida = ""; return; }
+  // el título llega antes que la duración: se espera un poco a la línea de tiempo
+  setTimeout(pedirLetra, 600);
+});
+media("wallpaperRegisterMediaPlaybackListener", (e) => {
+  const sonando = e.state === 1;
+  musica.pos = posicion() - conf.desfase; musica.en = performance.now();
+  musica.sonando = sonando; musica.pausada = e.state === 2;
+});
+media("wallpaperRegisterMediaTimelineListener", (e) => {
+  const p = Number(e.position) || 0, ahora = posicion() - conf.desfase;
+  musica.dur = Number(e.duration) || musica.dur;
+  // Wallpaper Engine da segundos enteros: solo se corrige si se sale de [p, p + 1]
+  if (!musica.sonando || ahora < p - 0.05 || ahora > p + 1.2) { musica.pos = p + (musica.sonando ? 0.3 : 0); musica.en = performance.now(); }
+});
+media("wallpaperRegisterMediaThumbnailListener", (e) => {
+  const c = /^#[0-9a-f]{6}$/i.test(e.highContrastColor || "") && e.highContrastColor !== "#000000" ? e.highContrastColor : e.primaryColor;
+  colorCaratula = c && c !== "#000000" ? hex(c) : null;
+  if (conf.paleta === "caratula") prepararColores();
+});
+
 // ---------- bucle ----------
 let ultimo = performance.now(), acum = 0, tiempo = 0;
 function cuadro(ahora) {
@@ -652,15 +882,14 @@ function cuadro(ahora) {
   const paso = Math.min(0.1, (ahora - ultimo) / 1000); ultimo = ahora; acum += paso;
   if (acum < 1 / Math.max(5, conf.fps)) return;
   const dt = Math.min(0.1, acum); acum = 0; tiempo += dt;
+  const s = estado, ahoraSinc = sincronizando();
+  if (s.enSinc && !ahoraSinc) empezarCancion(s.cancion);
+  s.enSinc = ahoraSinc;
   avanzar(dt);
-  const s = estado;
   if (s.glitch > 0) s.glitch = Math.max(0, s.glitch - dt / 1.6);
   if (s.atajo) { s.atajo.t -= dt; if (s.atajo.t <= 0) s.atajo = null; }
-  s.luz += (s.luzObj - s.luz) * Math.min(1, dt * 3);
-  if (Math.abs(s.luz - s.luzObj) < 0.002) s.luz = s.luzObj;
   const objetivo = conf.sonido ? energia : 0;
   s.pulso += (objetivo - s.pulso) * Math.min(1, dt * 8);
-  colores();
   fondo(dt);
   pintarVentana(tiempo);
 }
@@ -669,7 +898,8 @@ function cuadro(ahora) {
 window.wallpaperPropertyListener = {
   applyUserProperties(p) {
     let reiniciar = false;
-    for (const k of ["modo", "lenguaje", "paleta", "letra", "titulo"]) if (p[k]) { conf[k] = String(p[k].value); reiniciar ||= k !== "paleta"; }
+    for (const k of ["modo", "lenguaje", "paleta", "tema", "fuente", "letra", "titulo"]) if (p[k]) { conf[k] = String(p[k].value); reiniciar ||= k !== "paleta" && k !== "tema"; }
+    if (p.desfase) conf.desfase = Number(p.desfase.value) / 10;
     for (const k of ["acento", "fondo", "texto"]) if (p[k]) conf[k] = p[k].value;
     if (p.velocidad) conf.velocidad = Number(p.velocidad.value) / 10;
     if (p.tamano) conf.tamano = Number(p.tamano.value) / 10;
@@ -677,7 +907,7 @@ window.wallpaperPropertyListener = {
     for (const k of ["efectos", "sonido", "reloj", "particulas"]) if (p[k]) conf[k] = !!p[k].value;
     prepararColores();
     medir();
-    if (reiniciar) empezarCancion(0);
+    if (reiniciar) { empezarCancion(0); if (musica.letra) empezarSinc(); }
   },
   setPaused(pausado) { if (!pausado) ultimo = performance.now(); },
 };

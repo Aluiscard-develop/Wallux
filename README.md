@@ -157,9 +157,11 @@ prueban con parámetros, por ejemplo `index.html?paleta=rojo`.
 - `wallux-grieta`: cortes de luz que abren grietas con una galaxia dentro (solos o arrastrando
   el ratón).
 - `wallux-maquina`: doce viñetas de máquinas en tinta y un color de acento, con fallos.
-- `wallux-letras`: letras de canciones que se escriben como código (estilo «kinetic lyrics»), en un
-  editor (IDE) o en una terminal, en JavaScript, Python, Rust o Go: varios cursores, letras que se
-  dispersan, panel de terminal, brillo hasta tema claro y brillo con la música. Tu propia letra
+- `wallux-letras`: letras de canciones que se escriben como código (estilo «kinetic lyrics»),
+  sincronizadas con lo que suena (integración de medios de Wallpaper Engine o MPRIS en Wallux; la
+  letra con tiempos sale de LRCLIB), en un editor (IDE) o en una terminal, en JavaScript, Python,
+  Rust o Go, con tema oscuro o claro: un cursor más cuando un verso se repite, letras que se
+  dispersan, panel de terminal en los instrumentales y brillo con la música. Tu propia letra
   (versos separados por `/`) y tus colores en las propiedades, p. ej.
   `index.html?modo=terminal&lenguaje=rust&letra=uno dos / tres`.
 
