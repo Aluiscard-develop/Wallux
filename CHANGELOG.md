@@ -8,8 +8,8 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 ### Español
 
 - **Fondo «Wallux Letras»** (`fondos/wallux-letras`): letras de canciones que se escriben como
-  código, **sincronizadas con la canción que suena** (letras de LRCLIB), en un editor o en una
-  terminal (JavaScript, Python, Rust o Go), con **tema oscuro o claro**, varios cursores,
+  código, **sincronizadas con la canción que suena** (letras de LRCLIB), en un editor (con
+  JavaScript de mentira alrededor de cada verso) o en una terminal, con **tema oscuro o claro**, varios cursores,
   dispersión y brillo con la música; sin música, **hora y fecha en ASCII**; japonés, coreano, árabe y otras escrituras se ven bien; tu letra y tus
   colores (o los de la carátula) en las propiedades. Listo para subir al Workshop de Wallpaper Engine.
 - **Los fondos de serie ya vienen puestos**: `instalar.sh` copia los de `fondos/` a la biblioteca
@@ -170,8 +170,8 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 ### English
 
 - **"Wallux Letras" wallpaper** (`fondos/wallux-letras`): song lyrics typed as code, **synced to
-  the song that is playing** (lyrics from LRCLIB), in an editor or a terminal (JavaScript, Python,
-  Rust or Go), with a **dark or light theme**, multiple cursors, scatter and a glow that follows the
+  the song that is playing** (lyrics from LRCLIB), in an editor (with fake
+  JavaScript around each line) or a terminal, with a **dark or light theme**, multiple cursors, scatter and a glow that follows the
   music; your lyrics and colors (or the cover's) in the properties.
   Ready to upload to the Wallpaper Engine Workshop.
 - **Bundled wallpapers come preinstalled**: `instalar.sh` copies `fondos/` into the library (one

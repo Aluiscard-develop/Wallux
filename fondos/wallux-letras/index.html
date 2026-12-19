@@ -25,7 +25,6 @@ const conf = {
   tema: "oscuro",        // oscuro | claro
   fuente: "musica",      // musica (la letra de lo que suena) | demo | propia
   desfase: 0,            // segundos de adelanto (+) o retraso (-) de la letra sincronizada
-  lenguaje: "javascript",// javascript | python | rust | go | azar
   paleta: "neon",        // neon | cian | ambar | menta | sangre | caratula | propia
   acento: "1 0.17 0.42", // colores propios (formato de Wallpaper Engine: "r g b" de 0 a 1)
   fondo: "0.05 0.04 0.07",
@@ -94,22 +93,11 @@ function prepararColores() {
 // método argumento), var (nombre valor), sum (nombre += valor).
 // Una palabra con * delante se resalta y brilla.
 const LENG = {
-  javascript: { ext: "js", nombre: "JavaScript", kw: ["function", "if", "while", "const", "let", "return", "true", "false", "new"],
+  javascript: { ext: "js", nombre: "JavaScript", kw: ["function", "if", "else", "while", "for", "of", "const", "let", "return", "true", "false", "new",
+      "async", "await", "try", "catch", "export", "import", "from", "break", "null", "this", "typeof"],
     com: (t) => `// ${t}`, fn: (n) => `function ${n}() {`, si: (c) => `if (${c}) {`, mientras: (c) => `while (${c}) {`, fin: "}",
     ll: (c) => `${c};`, var: (n, v) => `const ${n} = ${v};`, sum: (n, v) => `${n} += ${v};`, lista: (v) => `[${v}]`,
     dice: (t) => `console.log("${t}");` },
-  python: { ext: "py", nombre: "Python", kw: ["def", "if", "while", "return", "True", "False", "not", "and", "in"],
-    com: (t) => `# ${t}`, fn: (n) => `def ${n}():`, si: (c) => `if ${c}:`, mientras: (c) => `while ${c}:`, fin: null,
-    ll: (c) => c, var: (n, v) => `${n} = ${v}`, sum: (n, v) => `${n} += ${v}`, lista: (v) => `[${v}]`,
-    dice: (t) => `print("${t}")` },
-  rust: { ext: "rs", nombre: "Rust", kw: ["fn", "if", "while", "let", "mut", "loop", "return", "true", "false", "vec"],
-    com: (t) => `// ${t}`, fn: (n) => `fn ${n}() {`, si: (c) => `if ${c} {`, mientras: (c) => `while ${c} {`, fin: "}",
-    ll: (c) => `${c};`, var: (n, v) => `let ${n} = ${v};`, sum: (n, v) => `${n} += ${v};`, lista: (v) => `vec![${v}]`,
-    dice: (t) => `println!("${t}");` },
-  go: { ext: "go", nombre: "Go", kw: ["func", "if", "for", "var", "return", "true", "false", "range"],
-    com: (t) => `// ${t}`, fn: (n) => `func ${n}() {`, si: (c) => `if ${c} {`, mientras: (c) => `for ${c} {`, fin: "}",
-    ll: (c) => c, var: (n, v) => `${n} := ${v}`, sum: (n, v) => `${n} += ${v}`, lista: (v) => `[]string{${v}}`,
-    dice: (t) => `fmt.Println("${t}")` },
 };
 const TERMINAL_KW = ["cd", "echo", "play", "sudo", "cat", "grep", "while", "do", "done", "if", "then", "fi"];
 
@@ -144,6 +132,7 @@ function codigoCrudo(v, L) {
   switch (forma) {
     case "com": return L.com(p.join(" "));
     case "dice": return L.dice(p.join(" "));
+    case "crudo": return p[0];
     case "fn": return L.fn(p[0]);
     case "si": return L.si(llamada(p));
     case "mientras": return L.mientras(llamada(p));
@@ -219,6 +208,42 @@ function versoDeLetra(t, i) {
   return ["ll", ...w];
 }
 
+// ---------- bloques de JavaScript alrededor de cada verso ----------
+// Lógica de siempre (if, for, async/await, eventos, try/catch, flechas) con nombres sacados del
+// verso. «*» marca lo que brilla; \u0001…\u0002 ya viene marcado.
+const RELLENO = ["voz", "noche", "eco", "latido", "sombra", "ciudad", "miedo", "luz", "camino", "recuerdo"];
+const METODOS = ["sentir", "romper", "volver", "gritar", "caer", "buscar", "olvidar", "arder", "soltar", "esperar"];
+const EVENTOS = ["dolor", "silencio", "final", "caida", "amanecer", "ruido"];
+function hashTexto(t) { let h = 2166136261; for (const c of t) h = Math.imul(h ^ c.codePointAt(0), 16777619); return h >>> 0; }
+function bloqueJS(texto, i) {
+  const h = hashTexto(texto + i), elige = (a, k = 0) => a[(h >>> (k * 3)) % a.length];
+  const palabras = texto.replace(/[\u0001\u0002*]/g, "").split(/\s+/).map(limpia).filter((w) => w && !OTRA_ESCRITURA.test(w) && /^\p{L}/u.test(w));
+  const camel = (ws) => ws.map((w, k) => (k ? w[0].toUpperCase() + w.slice(1) : w.toLowerCase())).join("");
+  const obj = palabras.length > 1 ? palabras[0].toLowerCase() : elige(RELLENO, 1);
+  const id = palabras.length > 2 ? camel(palabras.slice(1, 3)) : elige(RELLENO, 2);
+  const m = elige(METODOS, 3), ev = elige(EVENTOS, 4), x = obj[0] || "v";
+  const cad = OTRA_ESCRITURA.test(texto) ? marcarUltima(texto.replace(/["\\]/g, "'")) : (() => {
+    const w = texto.replace(/["\\]/g, "'").split(/\s+/);
+    w[w.length - 1] = w[w.length - 1].replace(/^([\p{L}\p{N}_]+)/u, "*$1");
+    return w.join(" ");
+  })();
+  const corto = palabras.length > 0 && palabras.length <= 4 && !OTRA_ESCRITURA.test(texto);
+  const plantillas = [
+    () => [`const ${id} = await ${obj}.${m}("${cad}");`],
+    () => [`if (${obj}.${m}()) {`, `  cantar("${cad}");`, `}`],
+    () => [`for (const ${x} of ${obj}s) {`, `  ${x}.${m}("${cad}");`, `}`],
+    () => [`${obj}.on("${ev}", () => {`, `  return "${cad}";`, `});`],
+    () => [`try {`, `  await ${obj}.${m}("${cad}");`, `} catch (err) {`, `  ${elige(RELLENO, 5)}.${elige(METODOS, 6)}(err);`, `}`],
+    () => [`export const ${id} = (${x}) => "${cad}";`],
+    () => [`console.log("${cad}");`],
+    () => [`// ${cad}`],
+    () => [`while (!${obj}.${m}()) {`, `  await sleep(${(h % 9 + 1) * 100});`, `  eco.push("${cad}");`, `}`],
+    () => [`${obj} = ${obj} ?? "${cad}";`],
+  ];
+  if (corto && h % 3 === 0) return [codigoCrudo(versoDeLetra(texto, i), LENG.javascript)];
+  return plantillas[h % plantillas.length]();
+}
+
 // Tu letra: «uno / dos / tres» → una canción con efectos repartidos.
 function cancionPropia() {
   const versos = conf.letra.split(/\s*[/|]\s*|\n/).map((s) => s.trim()).filter(Boolean);
@@ -228,6 +253,7 @@ function cancionPropia() {
     const v = versoDeLetra(t, i);
     if (!v) return;
     if (i % 6 === 5 && v[0] === "ll") pasos.push(["m", v, 5], ["p", 1.2], ["g"]);
+    else if (conf.modo === "ide") for (const linea of bloqueJS(t, i)) pasos.push(["v", ["crudo", linea]]);
     else pasos.push(["v", v]);
     pasos.push(["p", 0.35]);
   });
@@ -294,11 +320,8 @@ function tokens(texto, L) {
   return out;
 }
 
-function lenguajeDe() {
-  if (conf.lenguaje !== "azar") return LENG[conf.lenguaje] ? conf.lenguaje : "javascript";
-  const k = Object.keys(LENG);
-  return k[(Math.random() * k.length) | 0];
-}
+// Solo JavaScript: el código no tiene que funcionar, solo parecerlo.
+function lenguajeDe() { return "javascript"; }
 
 function empezarCancion(i) {
   const propia = conf.fuente === "demo" ? null : cancionPropia();
@@ -427,7 +450,7 @@ function medir() {
   if (vertical) {
     ancho = W * 0.92;
     fs = Math.max(10, ancho / 29 * conf.tamano);
-    alto = Math.min(H * 0.9, fs * (2.4 + 1.8 + 15 * 1.6 + 1.9 + 0.6));
+    alto = Math.min(H * 0.9, Math.max(H * 0.72, fs * (2.4 + 1.8 + 15 * 1.6 + 1.9 + 0.6)));
   } else {
     // en horizontal la ventana llena casi toda la pantalla: más columnas, letra legible
     ancho = W * 0.9; alto = H * 0.86;
@@ -946,20 +969,32 @@ function ponerVerso(i) {
   ctx.font = fuente();
   const ancho = (t) => ctx.measureText(t.replace(/[\u0001\u0002]/g, "")).width;
   const cabe = P.w - cw * (9 + estado.sangria * 2);
-  if (ancho(codigo(verso, LENG[s.lenguaje]) || "") > cabe) {
+  const bloque = conf.modo === "ide" ? bloqueJS(v.txt, i) : null;
+  const demasiado = bloque ? bloque.some((t) => ancho(marca(t)) > cabe) : ancho(codigo(verso, LENG[s.lenguaje]) || "") > cabe;
+  if (demasiado) {
     const partes = PALABRAS ? Array.from(PALABRAS.segment(v.txt), (x) => x.segment) : v.txt.split(/(\s+)/);
     const trozos = [""];
     for (const w of partes) {
       const t = trozos[trozos.length - 1];
-      if (t.trim() && ancho(t + w) + cw * 3 > cabe && w.trim()) trozos.push("");
+      if (t.trim() && ancho(t + w) + cw * 6 > cabe && w.trim()) trozos.push("");
       trozos[trozos.length - 1] += trozos[trozos.length - 1] || w.trim() ? w : "";
     }
-    trozos[trozos.length - 1] = marcarUltima(trozos[trozos.length - 1]);
-    const total = trozos.reduce((n, t) => n + grafemas(t).length, 0);
+    let lineasTxt;
+    if (conf.modo === "ide") {
+      // en el editor sigue pareciendo código: una llamada con el verso partido en cadenas
+      const h = hashTexto(v.txt);
+      const abre = ["cantar(", "console.log(", "await voz.gritar(", "eco.push(", "const verso = [", "return ["][h % 6];
+      const cierra = abre.endsWith("[") ? "];" : ");";
+      lineasTxt = [abre, ...trozos.map((t, k) => `  "${t.trim().replace(/["\\]/g, "'")}"${k < trozos.length - 1 ? "," : ""}`), cierra];
+    } else {
+      lineasTxt = trozos.map((t) => t.trim());
+    }
+    lineasTxt[lineasTxt.length - (conf.modo === "ide" ? 2 : 1)] = marcarUltima(lineasTxt[lineasTxt.length - (conf.modo === "ide" ? 2 : 1)]);
+    const total = lineasTxt.reduce((n, t) => n + grafemas(t).length, 0);
     let espera = 0, primera = null;
     s.cursores = 1;
-    for (const t of trozos) {
-      const lin = nuevaLinea(["com", t.trim()]);
+    for (const t of lineasTxt) {
+      const lin = nuevaLinea(conf.modo === "ide" ? ["crudo", t] : ["com", t]);
       if (!lin) continue;
       lin.vel = Math.min(0.055 / Math.max(0.2, conf.velocidad), (hueco * 0.7) / Math.max(1, total));
       lin.reloj = espera;
@@ -974,11 +1009,19 @@ function ponerVerso(i) {
     // el mismo verso otra vez: un cursor más
     s.cursores++;
     l = nuevaLinea(verso, `#${s.cursores - 1}`);
-    if (s.cursores === 2) { const prev = s.lineas[s.lineas.length - 2]; if (prev && !prev.etiqueta) prev.etiqueta = "#0"; }
   } else {
     s.cursores = 1;
-    l = nuevaLinea(verso, visto ? `×${visto + 1}` : undefined);
     if (visto >= 1 && conf.efectos && i % 4 === 0) s.glitch = 0.6;
+    if (conf.modo === "ide") {
+      // un bloque de varias líneas, escritas una tras otra en el 75 % del hueco
+      const lineas = bloque.map((t, k) => nuevaLinea(["crudo", t], k === 0 && visto ? `×${visto + 1}` : undefined)).filter(Boolean);
+      const total = lineas.reduce((n, x) => n + x.toks.length - x.n, 0);
+      const vel = Math.min(0.05 / Math.max(0.2, conf.velocidad), (hueco * 0.75) / Math.max(1, total));
+      let espera = 0;
+      for (const x of lineas) { x.vel = vel; x.reloj = espera; espera += vel * (x.toks.length - x.n); }
+      return lineas[0] || null;
+    }
+    l = nuevaLinea(verso, visto ? `×${visto + 1}` : undefined);
   }
   if (!l) return null;
   // se escribe en el 70 % del tiempo hasta el siguiente verso (como mucho a la velocidad normal)
@@ -1035,7 +1078,7 @@ function cuadro(ahora) {
 window.wallpaperPropertyListener = {
   applyUserProperties(p) {
     let reiniciar = false;
-    for (const k of ["modo", "lenguaje", "paleta", "tema", "fuente", "letra", "titulo"]) if (p[k]) { conf[k] = String(p[k].value); reiniciar ||= k !== "paleta" && k !== "tema"; }
+    for (const k of ["modo", "paleta", "tema", "fuente", "letra", "titulo"]) if (p[k]) { conf[k] = String(p[k].value); reiniciar ||= k !== "paleta" && k !== "tema"; }
     if (p.desfase) conf.desfase = Number(p.desfase.value) / 10;
     for (const k of ["acento", "fondo", "texto"]) if (p[k]) conf[k] = p[k].value;
     if (p.velocidad) conf.velocidad = Number(p.velocidad.value) / 10;

@@ -159,12 +159,12 @@ prueban con parámetros, por ejemplo `index.html?paleta=rojo`.
 - `wallux-maquina`: doce viñetas de máquinas en tinta y un color de acento, con fallos.
 - `wallux-letras`: letras de canciones que se escriben como código (estilo «kinetic lyrics»),
   sincronizadas con lo que suena (integración de medios de Wallpaper Engine o MPRIS en Wallux; la
-  letra con tiempos sale de LRCLIB), en un editor (IDE) o en una terminal, en JavaScript, Python,
-  Rust o Go, con tema oscuro o claro: un cursor más cuando un verso se repite, letras que se
+  letra con tiempos sale de LRCLIB), en un editor (IDE) con JavaScript de mentira alrededor de cada
+  verso (if, for, async, eventos, try/catch) o en una terminal, con tema oscuro o claro: un cursor más cuando un verso se repite, letras que se
   dispersan, panel de terminal en los instrumentales y brillo con la música. Sin música, hora y
   fecha en ASCII. En horizontal la ventana ocupa casi toda la pantalla. Tu propia letra
   (versos separados por `/`) y tus colores en las propiedades, p. ej.
-  `index.html?modo=terminal&lenguaje=rust&letra=uno dos / tres`.
+  `index.html?modo=terminal&letra=uno dos / tres`.
 
 ## Problemas frecuentes
 

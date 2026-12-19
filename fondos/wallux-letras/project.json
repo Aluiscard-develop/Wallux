@@ -1,6 +1,6 @@
 {
   "title": "Wallux Letras",
-  "description": "Letras de canciones que se escriben como código, sincronizadas con la canción que estás escuchando (Spotify o cualquier reproductor que Wallpaper Engine detecte; letras de LRCLIB). Modo editor (IDE) o terminal, en JavaScript, Python, Rust o Go; tema oscuro o claro; varios cursores cuando un verso se repite, dispersión, panel de terminal en los instrumentales y brillo con la música. Sin música: hora y fecha en ASCII, canciones de demostración originales o tu propia letra. Colores a tu gusto o los de la carátula. Original de Wallux.\n\nSong lyrics typed as code, synced to whatever you are playing (Spotify or any player Wallpaper Engine detects; lyrics from LRCLIB). IDE or terminal style, JavaScript, Python, Rust or Go, dark or light theme. Needs \"Media integration\" enabled in Wallpaper Engine settings. Sends the song title and artist to lrclib.net to find the lyrics.",
+  "description": "Letras de canciones que se escriben como código, sincronizadas con la canción que estás escuchando (Spotify o cualquier reproductor que Wallpaper Engine detecte; letras de LRCLIB). Modo editor (IDE) con JavaScript de mentira (if, for, async, eventos) alrededor de cada verso, o terminal; tema oscuro o claro; varios cursores cuando un verso se repite, dispersión, panel de terminal en los instrumentales y brillo con la música. Sin música: hora y fecha en ASCII, canciones de demostración originales o tu propia letra. Colores a tu gusto o los de la carátula. Original de Wallux.\n\nSong lyrics typed as code, synced to whatever you are playing (Spotify or any player Wallpaper Engine detects; lyrics from LRCLIB). IDE style with fake JavaScript around each line, or terminal style; dark or light theme. Needs \"Media integration\" enabled in Wallpaper Engine settings. Sends the song title and artist to lrclib.net to find the lyrics.",
   "type": "web",
   "file": "index.html",
   "preview": "preview.gif",
@@ -26,34 +26,6 @@
           {
             "label": "Terminal",
             "value": "terminal"
-          }
-        ]
-      },
-      "lenguaje": {
-        "order": 4,
-        "text": "Lenguaje",
-        "type": "combo",
-        "value": "javascript",
-        "options": [
-          {
-            "label": "JavaScript",
-            "value": "javascript"
-          },
-          {
-            "label": "Python",
-            "value": "python"
-          },
-          {
-            "label": "Rust",
-            "value": "rust"
-          },
-          {
-            "label": "Go",
-            "value": "go"
-          },
-          {
-            "label": "Uno distinto en cada canción",
-            "value": "azar"
           }
         ]
       },
