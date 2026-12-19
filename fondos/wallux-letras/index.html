@@ -316,6 +316,7 @@ function retraso(t) {
 function avanzar(dt) {
   const s = estado;
   if (sincronizando()) return avanzarSinc(dt);
+  if (relojActivo()) return;
   const cancion = lista[s.cancion];
   if (!cancion) return empezarCancion(0);
   // escritura en curso
@@ -397,13 +398,19 @@ function medir() {
   lienzo.width = Math.round(W * dpr); lienzo.height = Math.round(H * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const vertical = H > W;
-  const ancho = vertical ? W * 0.92 : Math.min(W * 0.62, H * 1.15);
-  fs = Math.max(10, ancho / (vertical ? 29 : 36) * conf.tamano);
+  let ancho, alto;
+  if (vertical) {
+    ancho = W * 0.92;
+    fs = Math.max(10, ancho / 29 * conf.tamano);
+    alto = Math.min(H * 0.9, fs * (2.4 + 1.8 + 15 * 1.6 + 1.9 + 0.6));
+  } else {
+    // en horizontal la ventana llena casi toda la pantalla: más columnas, letra legible
+    ancho = W * 0.9; alto = H * 0.86;
+    fs = Math.max(10, Math.min(ancho / 60, alto / 24) * conf.tamano);
+  }
   ctx.font = fuente();
   cw = ctx.measureText("M").width;
-  const filas = vertical ? 15 : 12;
-  const alto = fs * (2.4 + 1.8 + filas * 1.6 + 1.9 + 0.6);
-  P = { x: (W - ancho) / 2, y: (H - alto) / 2, w: ancho, h: alto, filas };
+  P = { x: (W - ancho) / 2, y: (H - alto) / 2, w: ancho, h: alto };
   particulas = Array.from({ length: Math.round((W * H) / 26000) }, () => nuevaParticula(true));
 }
 
@@ -647,7 +654,8 @@ function pintarVentana(tiempo) {
   const cy = y + tabsH + migasH, ch = h - tabsH - migasH - barraH;
   const altoPanel = Math.min(ch * 0.55, fs * 7.2);
   const tapa = s.terminal ? altoPanel * (1 - Math.pow(1 - s.terminal.t, 3)) : 0;
-  pintarCodigo(x, cy + fs * 0.4, w, ch - fs * 0.4, tiempo, tapa);
+  if (relojActivo()) pintarReloj(x, cy, w, ch - tapa, tiempo);
+  else pintarCodigo(x, cy + fs * 0.4, w, ch - fs * 0.4, tiempo, tapa);
   const usado = pintarTerminalPanel(x, cy + ch - altoPanel, w, altoPanel, tiempo);
   pintarBrillo(x, y + h - barraH - usado, w, tiempo);
   pintarAtajo(x + w / 2, y + h - barraH - usado - fs * 1.4);
@@ -667,6 +675,86 @@ function pintarVentana(tiempo) {
   let ix = x + fs * 0.9;
   for (const [t, c] of items) { ctx.fillStyle = css(c); ctx.fillText(t, ix, by + barraH * 0.64); ix += ctx.measureText(t).width + fs * 1.3; }
   if (conf.reloj) { ctx.textAlign = "right"; ctx.fillStyle = css(C.tenue); ctx.fillText(reloj(), x + w - fs * 0.9, by + barraH * 0.64); ctx.textAlign = "left"; }
+  ctx.restore();
+}
+
+// ---------- reloj ASCII ----------
+// Cifras de 5 x 7; cada punto encendido es una letra que cambia de vez en cuando.
+const CIFRAS = {
+  0: ["01110", "10001", "10011", "10101", "11001", "10001", "01110"],
+  1: ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
+  2: ["01110", "10001", "00001", "00010", "00100", "01000", "11111"],
+  3: ["11110", "00001", "00001", "01110", "00001", "00001", "11110"],
+  4: ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
+  5: ["11111", "10000", "11110", "00001", "00001", "10001", "01110"],
+  6: ["00110", "01000", "10000", "11110", "10001", "10001", "01110"],
+  7: ["11111", "00001", "00010", "00100", "01000", "01000", "01000"],
+  8: ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
+  9: ["01110", "10001", "10001", "01111", "00001", "00010", "01100"],
+  ":": ["000", "010", "010", "000", "010", "010", "000"],
+};
+const TINTA = "#@%&$WM8B0";
+function pintarReloj(x0, y0, ancho, alto, tiempo) {
+  const d = new Date();
+  const hh = String(d.getHours()).padStart(2, "0"), mm = String(d.getMinutes()).padStart(2, "0");
+  const glifos = [...hh, ":", ...mm];
+  const columnas = glifos.reduce((n, g) => n + CIFRAS[g][0].length, 0) + glifos.length - 1;
+  const celda = Math.min((ancho * 0.86) / columnas, (alto * 0.5) / 7);
+  const tam = celda * 0.5;
+  const anchoTotal = columnas * celda;
+  const ox = x0 + (ancho - anchoTotal) / 2, oy = y0 + alto * 0.18;
+  ctx.save();
+  caja(x0, y0, ancho, alto, 0); ctx.clip();
+  // líneas de código alrededor del reloj
+  ctx.font = fuente(0.9, 500);
+  const fecha = d.toLocaleDateString("es", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const linea = (y, partes) => {
+    let x = ox;
+    for (const [t, c] of partes) { ctx.fillStyle = css(C[c]); ctx.fillText(t, x, y); x += ctx.measureText(t).width; }
+  };
+  const com = conf.modo === "terminal" ? "#" : "//";
+  linea(oy - Math.max(celda * 1.2, fs * 1.4), [[`${com} sin música: esperando una canción…`, "tenue"]]);
+  ctx.font = fuente(0.74 * tam / fs, 800);
+  ctx.textAlign = "center";
+  const parpadeo = d.getSeconds() % 2 === 0;
+  let cx = ox;
+  glifos.forEach((g, gi) => {
+    const forma = CIFRAS[g];
+    for (let fy = 0; fy < 7; fy++) {
+      for (let fx = 0; fx < forma[fy].length; fx++) {
+        const enc = forma[fy][fx] === "1" && (g !== ":" || parpadeo);
+        // cada punto son 2 x 2 letras: trazos gruesos que se leen de lejos
+        for (let sy = 0; sy < 2; sy++) for (let sx = 0; sx < 2; sx++) {
+          const px = cx + (fx + sx / 2 + 0.25) * celda, py = oy + (fy + sy / 2 + 0.42) * celda;
+          const n = gi * 400 + fy * 40 + fx * 4 + sy * 2 + sx;
+          if (enc) {
+            const k = Math.floor(tiempo * 1.5 + semilla(n) * 9);
+            ctx.shadowColor = css(C.acento, 0.7); ctx.shadowBlur = celda * (0.25 + estado.pulso * 0.4);
+            ctx.fillStyle = css(C.acento);
+            ctx.fillText(TINTA[(semilla(n + k * 13) * TINTA.length) | 0], px, py);
+          } else if (conf.efectos && sx === 0 && sy === 0) {
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = css(C.tenue, 0.18);
+            ctx.fillText("·", px + celda * 0.25, py + celda * 0.25);
+          }
+        }
+      }
+    }
+    cx += (forma[0].length + 1) * celda;
+  });
+  ctx.shadowBlur = 0;
+  ctx.textAlign = "left";
+  ctx.font = fuente(0.95, 500);
+  const yb = oy + 7 * celda + Math.max(celda * 1.2, fs * 2);
+  const L = LENG[estado.lenguaje] || LENG.javascript;
+  const ss = String(d.getSeconds()).padStart(2, "0");
+  if (conf.modo === "terminal") {
+    linea(yb, [["❯ ", "acento"], ["date ", "kw"], ["+%A %d %B", "str"]]);
+    linea(yb + fs * 1.7, [[fecha, "texto"], [`  ${hh}:${mm}:${ss}`, "num"]]);
+  } else {
+    linea(yb, [[L.nombre === "Python" ? "hoy = " : L.nombre === "Rust" ? "let hoy = " : L.nombre === "Go" ? "hoy := " : "const hoy = ", "kw"], [`"${fecha}"`, "str"], [L.nombre === "Python" || L.nombre === "Go" ? "" : ";", "tenue"]]);
+    linea(yb + fs * 1.7, [[`${com} ${hh}:${mm}:${ss}`, "tenue"], [musica.titulo ? `  ♪ ${musica.titulo}${musica.estado === "sin letra" ? " (sin letra)" : ""}` : "", "fn"]]);
+  }
   ctx.restore();
 }
 
@@ -692,7 +780,13 @@ function posicion() {
 function sincronizando() {
   return conf.fuente === "musica" && !!musica.letra && musica.letra.length > 0 && (musica.sonando || musica.pausada);
 }
+// Sin música (con «La de la canción que suena»): reloj y fecha en ASCII.
+function relojActivo() {
+  return conf.fuente === "musica" && !sincronizando();
+}
+const RELOJ_CANCION = { archivo: "reloj", titulo: "Esperando una canción", pista: 0, inicio: 1, pasos: [] };
 function cancionActual() {
+  if (relojActivo()) return RELOJ_CANCION;
   if (sincronizando() && sinc.cancion) return sinc.cancion;
   return lista[estado.cancion] || CANCIONES[0];
 }

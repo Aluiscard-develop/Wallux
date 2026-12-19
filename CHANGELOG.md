@@ -10,8 +10,8 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 - **Fondo «Wallux Letras»** (`fondos/wallux-letras`): letras de canciones que se escriben como
   código, **sincronizadas con la canción que suena** (letras de LRCLIB), en un editor o en una
   terminal (JavaScript, Python, Rust o Go), con **tema oscuro o claro**, varios cursores,
-  dispersión y brillo con la música; tu letra y tus colores (o los de la carátula) en las
-  propiedades. Listo para subir al Workshop de Wallpaper Engine.
+  dispersión y brillo con la música; sin música, **hora y fecha en ASCII**; tu letra y tus
+  colores (o los de la carátula) en las propiedades. Listo para subir al Workshop de Wallpaper Engine.
 - **Los fondos de serie ya vienen puestos**: `instalar.sh` copia los de `fondos/` a la biblioteca
   (uno que desinstales no vuelve). El paquete de AUR los deja en `/usr/share/wallux/fondos`.
 - **Selector más simple**: dentro quedan solo las teclas principales (flechas, Enter, Esc,
