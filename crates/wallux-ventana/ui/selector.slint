@@ -680,22 +680,19 @@ export component Selector inherits Window {
                 }
                 double-clicked => { root.poner(false); }
             }
-            // El número del fondo que se ve en la cuña grande, en un círculo partido por el borde
-            // derecho: de él nacen las cuñas. El radio es el de `abanico::radio`.
+            // El número del fondo que se ve en la cuña grande, en un círculo entero que toca el
+            // borde derecho: de su centro nacen las cuñas (`abanico::centro` y `abanico::radio`).
             circulo := Rectangle {
                 property <length> radio: min(root.width, root.height) * 0.09;
                 width: self.radio * 2;
                 height: self.radio * 2;
-                x: root.width - self.radio;
+                x: root.width - self.radio * 2;
                 y: root.height / 2 - self.radio;
                 border-radius: self.radio;
                 background: #0b0d12f0;
                 border-width: 2px;
                 border-color: #ffffff38;
-                // El texto, en la mitad que se ve.
                 VerticalLayout {
-                    x: 0;
-                    width: parent.radio;
                     alignment: center;
                     Text {
                         text: root.numero-abanico + 1 < 10 ? "0" + (root.numero-abanico + 1) : root.numero-abanico + 1;

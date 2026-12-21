@@ -36,9 +36,11 @@ pub fn radio(ancho: f32, alto: f32) -> f32 {
     ancho.min(alto) * 0.09
 }
 
-/// Donde nace el abanico: en el mismo borde derecho, a media altura.
+/// Donde nace el abanico: en el centro del círculo del número, que toca el borde derecho por
+/// dentro (el círculo se ve entero). Lo que queda a la derecha del centro, arriba y abajo, lo
+/// cubren las cuñas que siguen girando más allá de los 90°.
 pub fn centro(ancho: f32, alto: f32) -> (f32, f32) {
-    (ancho, alto * 0.5)
+    (ancho - radio(ancho, alto), alto * 0.5)
 }
 
 /// Grados acumulados desde el centro de la elegida hasta la posición `x` (en tarjetas): cerca de
@@ -61,16 +63,16 @@ pub fn bordes(indice: usize, foco: f32, abierta: f32) -> (f32, f32) {
 }
 
 /// Ángulo de un punto visto desde el centro del abanico: 0° a la izquierda, −90° arriba, 90°
-/// abajo; `None` si está a la derecha del centro.
+/// abajo y ±180° a la derecha; `None` en el mismo centro.
 pub fn angulo(punto: (f32, f32), centro: (f32, f32)) -> Option<f32> {
     let dx = centro.0 - punto.0;
     let dy = punto.1 - centro.1;
-    (dx > 0.0 || (dx == 0.0 && dy != 0.0)).then(|| dy.atan2(dx).to_degrees())
+    (dx != 0.0 || dy != 0.0).then(|| dy.atan2(dx).to_degrees())
 }
 
 /// La tarjeta cuya cuña contiene el ángulo `a`, si hay alguna.
 pub fn tarjeta_en(a: f32, foco: f32, total: usize, abierta: f32) -> Option<usize> {
-    if !(-90.0..=90.0).contains(&a) || total == 0 {
+    if !(-180.0..=180.0).contains(&a) || total == 0 {
         return None;
     }
     // Los bordes crecen con el índice: se busca la primera cuña cuyo borde final pasa de `a`.
@@ -86,8 +88,8 @@ pub fn tarjeta_en(a: f32, foco: f32, total: usize, abierta: f32) -> Option<usize
     (bajo < total && bordes(bajo, foco, abierta).0 <= a).then_some(bajo)
 }
 
-/// Ángulo y distancia al centro del abanico de cada píxel, para un tamaño. Fuera del abanico
-/// (a la derecha del centro), ángulo `NAN`.
+/// Ángulo y distancia al centro del abanico de cada píxel, para un tamaño. En el mismo
+/// centro, ángulo `NAN`.
 pub struct Mapa {
     ancho: u32,
     alto: u32,
@@ -160,11 +162,11 @@ pub fn pintar<'a>(
     let mut salida = SharedPixelBuffer::<Rgba8Pixel>::new(ancho, alto);
     #[allow(clippy::cast_precision_loss)] // tamaños de pantalla
     let (anchof, altof) = (ancho as f32, alto as f32);
-    // Solo las cuñas que se ven: de −90° a 90°.
+    // Solo las cuñas que se ven: de −180° a 180°.
     let mut cunas: Vec<Cuna> = Vec::new();
     for i in 0..total {
         let (desde, hasta) = bordes(i, foco, mapa.abierta);
-        if hasta < -90.0 || desde > 90.0 {
+        if hasta < -180.0 || desde > 180.0 {
             continue;
         }
         let img = imagen(i);
@@ -199,7 +201,7 @@ pub fn pintar<'a>(
             }
             continue;
         }
-        // `NAN` no está en ningún rango: a la derecha del centro no se pinta.
+        // `NAN` (el mismo centro) no está en ningún rango: no se pinta.
         let cual = if (cunas[ultima].a..cunas[ultima].b).contains(&ang) {
             ultima
         } else if let Some(otra) = cunas.iter().position(|q| (q.a..q.b).contains(&ang)) {
@@ -283,8 +285,11 @@ mod pruebas {
         assert!(tarjeta_en(arriba, 3.0, 20, abre).is_none_or(|i| i < 3));
         let abajo = angulo((1500.0, 1075.0), c).unwrap();
         assert!(tarjeta_en(abajo, 3.0, 20, abre).unwrap() > 3);
-        // A la derecha del centro no hay nada.
-        assert_eq!(angulo((1921.0, 540.0), c), None);
+        // A la derecha del centro, arriba, sigue el abanico si hay tarjetas de sobra.
+        let derecha = angulo((1915.0, 5.0), c).unwrap();
+        assert!(derecha < -90.0);
+        assert!(tarjeta_en(derecha, 15.0, 30, abre).is_some_and(|i| i < 15));
+        assert_eq!(angulo(c, c), None);
         assert_eq!(tarjeta_en(a, 3.0, 0, abre), None);
     }
 
@@ -303,8 +308,8 @@ mod pruebas {
         // La elegida (2) a la izquierda, sin oscurecer.
         assert_eq!(px(20, 95).r, 140);
         // El abanico llega hasta el círculo del número, que queda vacío para la interfaz.
-        assert_eq!(px(300, 110).a, 255);
-        assert_eq!(px(318, 90).a, 0);
+        assert_eq!(px(250, 110).a, 255);
+        assert_eq!(px(304, 90).a, 0);
         // Una cuña de abajo trae la imagen de una siguiente, oscurecida.
         let abajo = px(250, 178);
         assert!(abajo.a == 255 && abajo.r < 200);
