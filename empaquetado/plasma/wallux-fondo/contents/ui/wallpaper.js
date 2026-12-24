@@ -223,6 +223,14 @@
         }
     }
 
+    // Una ruta elegida por ti, como la da Wallpaper Engine: sin la primera barra y codificada, para
+    // que la página le ponga «file:///» delante (espacios, acentos y «#» incluidos).
+    function valorDe(tipo, valor) {
+        if (tipo !== "file" || typeof valor !== "string" || valor[0] !== "/")
+            return valor;
+        return valor.slice(1).split("/").map(encodeURIComponent).join("/");
+    }
+
     // Como Wallpaper Engine: { clave: { type, value } }; los colores, «r g b» de 0 a 1.
     function propias(proyecto) {
         const fuera = {};
@@ -276,7 +284,7 @@
             const envio = {};
             for (const k in ahora)
                 if (JSON.stringify(ahora[k]) !== JSON.stringify(antes[k]))
-                    envio[k] = { value: ahora[k] };
+                    envio[k] = { value: valorDe((fabrica[k] || {}).type, ahora[k]) };
             for (const k in antes)
                 if (!(k in ahora) && k in fabrica)
                     envio[k] = fabrica[k];
@@ -298,7 +306,7 @@
             try { mias = JSON.parse(cambiadas || "{}"); } catch (_) { /* nada */ }
             const todas = Object.assign({}, fabrica);
             for (const k in mias)
-                todas[k] = Object.assign({}, todas[k], { value: mias[k] });
+                todas[k] = Object.assign({}, todas[k], { value: valorDe((todas[k] || {}).type, mias[k]) });
             oyente("applyUserProperties", todas);
             oyente("applyGeneralProperties", general);
             vigilar(id);

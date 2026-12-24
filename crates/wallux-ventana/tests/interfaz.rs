@@ -181,6 +181,10 @@ impl wallux::desinstalar::Sistema for SistemaFalso {
     fn elegir_fondo(&self) -> nucleo::Resultado<Option<std::path::PathBuf>> {
         Ok(self.1.borrow_mut().take())
     }
+
+    fn elegir_archivo(&self, _filtro: &str) -> nucleo::Resultado<Option<std::path::PathBuf>> {
+        Ok(self.1.borrow_mut().take())
+    }
 }
 
 /// kglobalaccel de mentira: rechaza Meta+L como si ya lo usara otra acción.
@@ -268,6 +272,7 @@ fn en_ingles() {
 /// Los ajustes de un fondo: se ven según su tipo, se guardan aparte y se devuelven a lo original.
 fn ajustes_de_un_fondo() {
     let e = Entorno::nuevo();
+    let sistema = Rc::new(SistemaFalso::default());
     let carpeta = e.rutas.steam.join("steamapps/workshop/content/431960/333");
     let datos = json!({"title": "Reloj web", "type": "web", "file": "f", "general": {"properties": {
         "titulo": {"type": "text", "text": "<b>Reloj</b>", "order": 0},
@@ -276,7 +281,8 @@ fn ajustes_de_un_fondo() {
         "segundos": {"type": "bool", "text": "Segundos", "value": false, "order": 3},
         "estilo": {"type": "combo", "text": "Estilo", "value": "a", "order": 4,
                    "options": [{"label": "Analógico", "value": "a"}, {"label": "Digital", "value": "d"}]},
-        "aguja": {"type": "color", "text": "Aguja", "value": "0 0 0", "order": 5, "condition": "estilo.value == 'a'"}
+        "aguja": {"type": "color", "text": "Aguja", "value": "0 0 0", "order": 5, "condition": "estilo.value == 'a'"},
+        "foto": {"type": "file", "text": "Foto", "value": "", "order": 6}
     }}});
     std::fs::write(carpeta.join("project.json"), datos.to_string()).unwrap();
     let bloqueo = std::sync::Arc::new(BloqueoFalso::default());
@@ -284,7 +290,7 @@ fn ajustes_de_un_fondo() {
         rutas: e.rutas.clone(),
         shell: e.shell(),
         miniaturas: false,
-        sistema: Rc::new(SistemaFalso::default()),
+        sistema: sistema.clone(),
         atajos: Rc::new(AtajosFalsos::default()),
         bloqueo: bloqueo.clone(),
         colores: Rc::new(ColoresFalsos::default()),
@@ -307,7 +313,9 @@ fn ajustes_de_un_fondo() {
     let claves = |ui: &Ventana| filas(ui).into_iter().map(|f| f.0).collect::<Vec<_>>();
     assert_eq!(
         claves(&ui),
-        ["titulo", "color", "vel", "segundos", "estilo", "aguja"]
+        [
+            "titulo", "color", "vel", "segundos", "estilo", "aguja", "foto"
+        ]
     );
     assert_eq!(filas(&ui)[1], ("color".into(), 3, "#ff0000".into()));
 
@@ -317,7 +325,7 @@ fn ajustes_de_un_fondo() {
     ui.invoke_cambiar_propiedad("segundos".into(), "si".into());
     assert_eq!(
         claves(&ui),
-        ["titulo", "color", "vel", "segundos", "estilo"],
+        ["titulo", "color", "vel", "segundos", "estilo", "foto"],
         "la aguja solo en analógico"
     );
     let guardado = nucleo::ajustes_fondo::cargar(&nucleo::ajustes_fondo::ruta(&e.rutas, "333"));
@@ -341,6 +349,23 @@ fn ajustes_de_un_fondo() {
     assert!(!ui.get_lista_propiedades().row_data(2).unwrap().cambiada);
     ui.invoke_propiedad_original("".into());
     assert!(!nucleo::ajustes_fondo::ruta(&e.rutas, "333").exists());
+    // Un archivo: cancelar no cambia nada; elegirlo guarda la ruta y enseña el nombre.
+    let foto = |ui: &Ventana| filas(ui).into_iter().find(|f| f.0 == "foto").unwrap();
+    ui.invoke_elegir_propiedad("foto".into());
+    assert_eq!(foto(&ui), ("foto".into(), 6, String::new()));
+    let imagen = e.rutas.config.join("mi foto.gif");
+    std::fs::create_dir_all(&e.rutas.config).unwrap();
+    std::fs::write(&imagen, b"GIF89a").unwrap();
+    *sistema.1.borrow_mut() = Some(imagen.clone());
+    ElementHandle::find_by_accessible_label(&ui, "Elegir archivo: Foto")
+        .next()
+        .unwrap()
+        .invoke_accessible_default_action();
+    assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
+    assert_eq!(foto(&ui).2, "mi foto.gif");
+    let guardado = nucleo::ajustes_fondo::cargar(&nucleo::ajustes_fondo::ruta(&e.rutas, "333"));
+    assert_eq!(guardado["foto"], json!(imagen.to_str().unwrap()));
+    ui.invoke_propiedad_original("foto".into());
     ui.invoke_cerrar_ajustes();
     assert_eq!(ui.get_vista(), -1);
     let datos_fondo = std::fs::read_to_string(carpeta.join("project.json")).unwrap();

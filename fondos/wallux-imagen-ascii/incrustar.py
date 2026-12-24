@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Mete una imagen dentro de index.html (como data:) para que el fondo no
+"""Mete una imagen, un GIF o un vídeo corto dentro de index.html (como data:) para que el fondo no
 dependa de cargar archivos por file://.
 
-Uso: python3 incrustar.py mi-imagen.jpg   (desde la carpeta del fondo)
-Conviene una imagen de hasta ~1920 px de ancho: se ve como ASCII igual.
+Uso: python3 incrustar.py mi-video.mp4   (desde la carpeta del fondo)
+Conviene algo pequeño (~1280 px de ancho): se ve como ASCII igual.
 """
 import base64
 import mimetypes
@@ -12,7 +12,7 @@ import re
 import sys
 
 if len(sys.argv) != 2:
-    sys.exit("uso: python3 incrustar.py <imagen>")
+    sys.exit("uso: python3 incrustar.py <archivo>")
 imagen = pathlib.Path(sys.argv[1])
 tipo = mimetypes.guess_type(imagen.name)[0] or "image/png"
 datos = base64.b64encode(imagen.read_bytes()).decode()

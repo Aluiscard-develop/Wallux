@@ -1808,6 +1808,7 @@ fn propiedades(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
                     .map_or(v.as_str(), |(_, e)| e);
                 format!("{etiqueta}  ({})", nombres.join(" | "))
             }
+            af::Tipo::Archivo(_) if af::en_texto(actual).is_empty() => "(ninguno)".into(),
             _ => af::en_texto(actual),
         };
         let marca = if cambios.contains_key(&p.clave) {

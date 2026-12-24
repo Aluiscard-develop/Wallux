@@ -1,0 +1,164 @@
+{
+  "title": "Wallux Cristal",
+  "description": "Tarjetas de cristal con hora, calendario, clima, música y sistema sobre tu imagen, GIF o vídeo, con agua que reacciona al ratón. Original de Wallux.",
+  "type": "web",
+  "file": "index.html",
+  "preview": "preview.gif",
+  "tags": [
+    "Abstract",
+    "Relaxing"
+  ],
+  "contentrating": "Everyone",
+  "general": {
+    "properties": {
+      "imagen": {
+        "order": 0,
+        "text": "Imagen, GIF o vídeo (vacío = luces de color)",
+        "type": "file",
+        "value": ""
+      },
+      "agua": {
+        "order": 1,
+        "text": "Agua",
+        "type": "combo",
+        "value": "calma",
+        "options": [
+          {
+            "label": "Calma",
+            "value": "calma"
+          },
+          {
+            "label": "Lluvia",
+            "value": "lluvia"
+          },
+          {
+            "label": "Solo con el ratón",
+            "value": "quieta"
+          }
+        ]
+      },
+      "donde": {
+        "order": 2,
+        "text": "Dónde se ve el agua",
+        "type": "combo",
+        "value": "cristal",
+        "options": [
+          {
+            "label": "En el cristal",
+            "value": "cristal"
+          },
+          {
+            "label": "En toda la pantalla",
+            "value": "todo"
+          }
+        ]
+      },
+      "posicion": {
+        "order": 3,
+        "text": "Posición de las tarjetas",
+        "type": "combo",
+        "value": "derecha",
+        "options": [
+          {
+            "label": "Izquierda",
+            "value": "izquierda"
+          },
+          {
+            "label": "Centro",
+            "value": "centro"
+          },
+          {
+            "label": "Derecha",
+            "value": "derecha"
+          }
+        ]
+      },
+      "tamano": {
+        "order": 4,
+        "text": "Tamaño de las tarjetas (%)",
+        "type": "slider",
+        "min": 50,
+        "max": 180,
+        "value": 100,
+        "editable": true
+      },
+      "desenfoque": {
+        "order": 5,
+        "text": "Desenfoque del cristal",
+        "type": "slider",
+        "min": 0,
+        "max": 100,
+        "value": 45,
+        "editable": true
+      },
+      "tinte": {
+        "order": 6,
+        "text": "Oscurecer el cristal",
+        "type": "slider",
+        "min": 0,
+        "max": 100,
+        "value": 30,
+        "editable": true
+      },
+      "acento": {
+        "order": 7,
+        "text": "Color de acento",
+        "type": "color",
+        "value": "1 0.318 0.278"
+      },
+      "hora": {
+        "order": 8,
+        "text": "Hora",
+        "type": "bool",
+        "value": true
+      },
+      "segundos": {
+        "order": 9,
+        "text": "Segundos",
+        "type": "bool",
+        "value": false,
+        "condition": "hora.value"
+      },
+      "formato24": {
+        "order": 10,
+        "text": "Formato 24 h",
+        "type": "bool",
+        "value": true,
+        "condition": "hora.value"
+      },
+      "calendario": {
+        "order": 11,
+        "text": "Calendario",
+        "type": "bool",
+        "value": true
+      },
+      "musica": {
+        "order": 12,
+        "text": "Música que suena",
+        "type": "bool",
+        "value": true
+      },
+      "sistema": {
+        "order": 13,
+        "text": "Sistema (CPU, GPU y RAM; en Wallux)",
+        "type": "bool",
+        "value": true
+      },
+      "ciudad": {
+        "order": 14,
+        "text": "Clima: tu ciudad (vacío = sin clima)",
+        "type": "textinput",
+        "value": ""
+      },
+      "fps": {
+        "order": 15,
+        "text": "Cuadros por segundo",
+        "type": "slider",
+        "min": 15,
+        "max": 60,
+        "value": 60,
+        "editable": true
+      }
+    }
+  }
+}

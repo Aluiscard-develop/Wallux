@@ -46,7 +46,7 @@ export struct ItemTecla {
 export struct ItemPropiedad {
     clave: string,
     texto: string,
-    // 0 rótulo, 1 interruptor, 2 deslizador, 3 color, 4 desplegable, 5 texto.
+    // 0 rótulo, 1 interruptor, 2 deslizador, 3 color, 4 desplegable, 5 texto, 6 archivo.
     tipo: int,
     activo: bool,
     numero: float,
@@ -56,7 +56,7 @@ export struct ItemPropiedad {
     color: color,
     opciones: [string],
     indice: int,
-    // Valor como texto: el número, el color en #rrggbb o el texto.
+    // Valor como texto: el número, el color en #rrggbb, el nombre del archivo o el texto.
     valor: string,
     cambiada: bool,
 }
@@ -64,6 +64,7 @@ export struct ItemPropiedad {
 component FilaPropiedad inherits Rectangle {
     in property <ItemPropiedad> datos;
     callback cambiar(string);
+    callback elegir();
     callback original();
     height: self.datos.tipo == 0 ? 30px : 40px;
     HorizontalLayout {
@@ -150,6 +151,22 @@ component FilaPropiedad inherits Rectangle {
             text: root.datos.valor;
             accessible-label: root.datos.texto;
             accepted(t) => { root.cambiar(t); }
+        }
+        if root.datos.tipo == 6: HorizontalLayout {
+            spacing: 8px;
+            Button {
+                text: @tr("Elegir…");
+                accessible-label: @tr("Elegir archivo: {}", root.datos.texto);
+                clicked => { root.elegir(); }
+            }
+            Text {
+                max-width: 320px;
+                text: root.datos.valor == "" ? @tr("Ninguno") : root.datos.valor;
+                vertical-alignment: center;
+                overflow: elide;
+                color: Palette.foreground;
+                opacity: root.datos.valor == "" ? 0.6 : 1;
+            }
         }
         Rectangle { horizontal-stretch: root.datos.tipo == 2 || root.datos.tipo == 5 ? 0 : 1; }
         if root.datos.cambiada: Button {
@@ -701,6 +718,7 @@ export component Ventana inherits Window {
     in property <[ItemPropiedad]> lista-propiedades;
     callback abrir-ajustes(string);
     callback cambiar-propiedad(string /* clave */, string /* valor */);
+    callback elegir-propiedad(string /* clave, de tipo archivo */);
     callback propiedad-original(string /* clave; vacía = todas */);
     // Preajustes del fondo (de waywallen): conjuntos de ajustes con nombre.
     in property <[string]> lista-preajustes;
@@ -1963,6 +1981,7 @@ export component Ventana inherits Window {
                     for p in root.lista-propiedades: FilaPropiedad {
                         datos: p;
                         cambiar(v) => { root.cambiar-propiedad(p.clave, v); }
+                        elegir => { root.elegir-propiedad(p.clave); }
                         original => { root.propiedad-original(p.clave); }
                     }
                 }

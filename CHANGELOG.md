@@ -12,6 +12,14 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
   JavaScript de mentira alrededor de cada verso) o en una terminal, con **tema oscuro o claro**, varios cursores,
   dispersión y brillo con la música; sin música, **hora y fecha en ASCII**; japonés, coreano, árabe y otras escrituras se ven bien; tu letra y tus
   colores (o los de la carátula) en las propiedades. Listo para subir al Workshop de Wallpaper Engine.
+- **«Wallux Imagen ASCII» acepta GIF y vídeo** y tiene un aspecto nuevo: plata con un solo color
+  vivo, pétalos que caen, luz desde arriba y zoom lento; reacciona al ratón y a la música. Ahora
+  dibuja con la gráfica (WebGL2). Barrido, fallos y reloj siguen ahí, apagados de fábrica.
+- **Fondo «Wallux Cristal»** (`fondos/wallux-cristal`): hora, calendario, clima, música y sistema en
+  tarjetas de cristal con agua, sobre tu imagen, GIF o vídeo.
+- **Elegir archivos en las propiedades de un fondo**: botón «Elegir…» en la ventana y ruta en
+  `wallux propiedades`. Vale también para los fondos web de Wallpaper Engine que piden una imagen o
+  un vídeo tuyos.
 - **Los fondos de serie ya vienen puestos**: `instalar.sh` copia los de `fondos/` a la biblioteca
   (uno que desinstales no vuelve). El paquete de AUR los deja en `/usr/share/wallux/fondos`.
 - **Selector más simple**: dentro quedan solo las teclas principales (flechas, Enter, Esc,
@@ -169,6 +177,12 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### English
 
+- **"Wallux Imagen ASCII" now takes GIFs and videos**, with a new look (silver plus one vivid color,
+  falling petals, light and slow zoom). It reacts to the mouse and to music, and draws on the GPU.
+- **"Wallux Cristal" wallpaper**: time, calendar, weather, music and system glass cards with water,
+  over your own image, GIF or video.
+- **Pick files in a wallpaper's properties** ("Choose…" in the window, a path in
+  `wallux propiedades`), including Wallpaper Engine web wallpapers that ask for one.
 - **"Wallux Letras" wallpaper** (`fondos/wallux-letras`): song lyrics typed as code, **synced to
   the song that is playing** (lyrics from LRCLIB), in an editor (with fake
   JavaScript around each line) or a terminal, with a **dark or light theme**, multiple cursors, scatter and a glow that follows the

@@ -1,6 +1,6 @@
 {
   "title": "Wallux Imagen ASCII",
-  "description": "Convierte tu imagen en arte ASCII a color con barrido, fallos y un reloj grande. Sin imagen muestra una escena nocturna. Original de Wallux.",
+  "description": "Convierte tu imagen, GIF o vídeo en arte ASCII: en plata con un solo color vivo o con los suyos, con pétalos, luz y zoom lento. Reacciona al ratón y a la música. Sin archivo muestra una escena nocturna. Original de Wallux.",
   "type": "web",
   "file": "index.html",
   "preview": "preview.gif",
@@ -13,13 +13,28 @@
     "properties": {
       "imagen": {
         "order": 0,
-        "text": "Imagen (vacío = escena nocturna)",
+        "text": "Imagen, GIF o vídeo (vacío = escena nocturna)",
         "type": "file",
-        "fileType": "image",
         "value": ""
       },
-      "tamano": {
+      "encaje": {
         "order": 1,
+        "text": "Encaje",
+        "type": "combo",
+        "value": "cubrir",
+        "options": [
+          {
+            "label": "Llenar la pantalla",
+            "value": "cubrir"
+          },
+          {
+            "label": "Entera, con bandas",
+            "value": "entera"
+          }
+        ]
+      },
+      "tamano": {
+        "order": 2,
         "text": "Tamaño de letra",
         "type": "slider",
         "min": 5,
@@ -28,7 +43,7 @@
         "editable": true
       },
       "glifos": {
-        "order": 2,
+        "order": 3,
         "text": "Caracteres",
         "type": "combo",
         "value": "ascii",
@@ -47,20 +62,41 @@
           }
         ]
       },
-      "color": {
-        "order": 3,
-        "text": "Colores de la imagen",
-        "type": "bool",
-        "value": true
+      "colores": {
+        "text": "Colores",
+        "type": "combo",
+        "value": "acento",
+        "options": [
+          {
+            "label": "Plata y un color",
+            "value": "acento"
+          },
+          {
+            "label": "Los del archivo",
+            "value": "imagen"
+          },
+          {
+            "label": "Un solo tono",
+            "value": "tono"
+          }
+        ],
+        "order": 4
+      },
+      "acento": {
+        "text": "Color que se conserva (y el de los pétalos)",
+        "type": "color",
+        "value": "0.89 0.07 0.12",
+        "order": 5
       },
       "tono": {
-        "order": 4,
-        "text": "Tono (si no usa colores)",
+        "order": 6,
+        "text": "Tono",
         "type": "color",
-        "value": "0.79 0.72 1"
+        "value": "0.79 0.72 1",
+        "condition": "colores.value == 'tono'"
       },
       "contraste": {
-        "order": 5,
+        "order": 7,
         "text": "Contraste (%)",
         "type": "slider",
         "min": 50,
@@ -68,54 +104,102 @@
         "value": 100,
         "editable": true
       },
-      "barrido": {
-        "order": 7,
-        "text": "Barrido de escaneo",
-        "type": "bool",
-        "value": true
-      },
-      "glitch": {
-        "order": 8,
-        "text": "Fallos (glitch)",
-        "type": "bool",
-        "value": true
-      },
-      "reloj": {
-        "order": 9,
-        "text": "Reloj",
-        "type": "bool",
-        "value": true
-      },
-      "segundos": {
-        "order": 10,
-        "text": "Segundos",
-        "type": "bool",
-        "value": false
-      },
-      "formato24": {
-        "order": 11,
-        "text": "Formato 24 h",
-        "type": "bool",
-        "value": true
-      },
-      "fps": {
-        "order": 12,
-        "text": "Cuadros por segundo",
-        "type": "slider",
-        "min": 10,
-        "max": 60,
-        "value": 30,
-        "editable": true
-      },
       "celdas": {
-        "order": 6,
+        "order": 8,
         "text": "Fondo de celdas (%)",
         "type": "slider",
         "min": 0,
         "max": 80,
         "value": 30,
         "editable": true
+      },
+      "petalos": {
+        "text": "Pétalos que caen",
+        "type": "slider",
+        "min": 0,
+        "max": 120,
+        "value": 40,
+        "editable": true,
+        "order": 9
+      },
+      "luz": {
+        "text": "Luz desde arriba (%)",
+        "type": "slider",
+        "min": 0,
+        "max": 100,
+        "value": 35,
+        "editable": true,
+        "order": 10
+      },
+      "acercar": {
+        "text": "Zoom lento",
+        "type": "bool",
+        "value": true,
+        "order": 11
+      },
+      "raton": {
+        "text": "Reacciona al ratón",
+        "type": "bool",
+        "value": true,
+        "order": 12
+      },
+      "musica": {
+        "text": "Reacciona a la música (%)",
+        "type": "slider",
+        "min": 0,
+        "max": 100,
+        "value": 60,
+        "editable": true,
+        "order": 13
+      },
+      "terminal": {
+        "text": "Consola abajo",
+        "type": "bool",
+        "value": false,
+        "order": 14
+      },
+      "barrido": {
+        "order": 15,
+        "text": "Barrido de escaneo",
+        "type": "bool",
+        "value": false
+      },
+      "glitch": {
+        "order": 16,
+        "text": "Fallos (glitch)",
+        "type": "bool",
+        "value": false
+      },
+      "reloj": {
+        "order": 17,
+        "text": "Reloj",
+        "type": "bool",
+        "value": false
+      },
+      "segundos": {
+        "order": 18,
+        "text": "Segundos",
+        "type": "bool",
+        "value": false,
+        "condition": "reloj.value"
+      },
+      "formato24": {
+        "order": 19,
+        "text": "Formato 24 h",
+        "type": "bool",
+        "value": true,
+        "condition": "reloj.value"
+      },
+      "fps": {
+        "order": 20,
+        "text": "Cuadros por segundo",
+        "type": "slider",
+        "min": 10,
+        "max": 60,
+        "value": 30,
+        "editable": true
       }
-    }
+    },
+    "supportsaudioprocessing": true
   }
 }

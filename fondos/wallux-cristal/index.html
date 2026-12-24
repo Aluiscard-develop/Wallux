@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Wallux Cristal</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0a1020; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  body { color: #fff; font: 400 14px/1.35 "Inter", "Noto Sans", "DejaVu Sans", sans-serif; }
+  /* Las tarjetas son solo texto: el cristal de detrás lo pinta la gráfica en el mismo sitio. */
+  #panel { position: fixed; display: grid; gap: 14px; grid-template-columns: repeat(var(--cols), 300px); zoom: var(--e); pointer-events: none; }
+  .tarjeta { box-sizing: border-box; height: 148px; padding: 18px 20px; overflow: hidden; text-shadow: 0 1px 3px rgba(0,0,0,.28); }
+  .ancha { grid-column: 1 / -1; }
+  [hidden] { display: none !important; }
+  .suave { opacity: .74; }
+  .fila { display: flex; align-items: center; height: 100%; gap: 18px; }
+  .una { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #hora b { font-weight: 200; font-size: 78px; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -2px; margin-left: -5px; }
+  #hora .derecha { margin-left: auto; }
+  .estrecho #hora b { font-size: 62px; }
+  .estrecho #hora .fila { gap: 8px; }
+  #hora svg { display: block; flex: none; width: 104px; height: 104px; }
+  .estrecho #hora svg { width: 88px; height: 88px; }
+  #dia { color: var(--acento); font-weight: 700; font-size: 13px; text-transform: capitalize; }
+  #num { font-weight: 300; font-size: 58px; line-height: 1.12; }
+  #mes { font-size: 12.5px; white-space: nowrap; }
+  #calendario .izq { flex: 0 0 104px; }
+  #dias { flex: 1; display: grid; grid-template-columns: repeat(7, 1fr); font-size: 10.5px; font-weight: 600; text-align: center; line-height: 17px; font-variant-numeric: tabular-nums; }
+  #dias .cab { opacity: .6; }
+  #dias .hoy { background: var(--acento); border-radius: 9px; width: 18px; justify-self: center; text-shadow: none; }
+  #grados { font-weight: 200; font-size: 50px; line-height: 1.05; }
+  #clima .izq { flex: 0 0 112px; font-size: 12.5px; min-width: 0; }
+  #horas { flex: 1; display: flex; justify-content: space-between; text-align: center; font-size: 12px; font-weight: 600; }
+  #horas svg { display: block; width: 24px; height: 24px; margin: 7px auto; }
+  #caratula { flex: 0 0 104px; height: 104px; border-radius: 14px; background: rgba(255,255,255,.14) center/cover; display: grid; place-items: center; font-size: 44px; }
+  #musica .datos { flex: 1; min-width: 0; }
+  #titulo { font-weight: 700; font-size: 16px; }
+  #barra { height: 4px; border-radius: 2px; background: rgba(255,255,255,.28); margin: 14px 0 5px; overflow: hidden; }
+  #barra i { display: block; height: 100%; width: 0; background: #fff; border-radius: 2px; }
+  #tiempos { display: flex; justify-content: space-between; font-size: 11px; font-variant-numeric: tabular-nums; }
+  #sistema .fila { justify-content: space-between; gap: 6px; }
+  .anillo { text-align: center; font-size: 11.5px; font-weight: 600; flex: 1; }
+  .anillo svg { display: block; width: 58px; height: 58px; margin: 0 auto 6px; }
+  .anillo text { font-size: 13px; font-weight: 700; fill: #fff; text-anchor: middle; dominant-baseline: central; }
+  #aviso { position: fixed; left: 50%; bottom: 12vh; transform: translateX(-50%); max-width: 80vw; padding: 12px 18px;
+    border-radius: 8px; background: rgba(0,0,0,.8); font-size: 16px; }
+</style>
+</head>
+<body>
+<canvas id="lienzo"></canvas>
+<div id="panel">
+  <section class="tarjeta" id="hora"><div class="fila">
+    <div><b id="reloj"></b><div id="saludo" class="suave"></div></div>
+    <svg class="derecha" viewBox="-52 -52 104 104" fill="none" stroke="#fff" stroke-linecap="round">
+      <g id="marcas" stroke-width="2"></g>
+      <path id="ah" d="M0 5V-24" stroke-width="5"/><path id="am" d="M0 6V-38" stroke-width="3.5"/>
+      <path id="as" d="M0 10V-42" stroke="var(--acento)" stroke-width="1.6"/><circle r="3" fill="var(--acento)" stroke="none"/>
+    </svg>
+  </div></section>
+  <section class="tarjeta" id="calendario"><div class="fila">
+    <div class="izq"><div id="dia"></div><div id="num"></div><div id="mes" class="suave"></div></div>
+    <div id="dias"></div>
+  </div></section>
+  <section class="tarjeta" id="clima" hidden><div class="fila">
+    <div class="izq"><div id="ciudad" class="una" style="font-weight:700;font-size:14px"></div><div id="grados"></div><div id="cielo" class="una"></div><div id="maxmin" class="suave una"></div></div>
+    <div id="horas"></div>
+  </div></section>
+  <section class="tarjeta" id="musica" hidden><div class="fila">
+    <div id="caratula">♪</div>
+    <div class="datos"><div id="titulo" class="una"></div><div id="artista" class="una suave"></div>
+      <div id="barra"><i></i></div><div id="tiempos" class="suave"><span></span><span></span></div></div>
+  </div></section>
+  <section class="tarjeta" id="sistema" hidden><div class="fila"></div></section>
+</div>
+<div id="aviso" hidden></div>
+<script>
+"use strict";
+// Wallux Cristal: tarjetas de cristal (hora, calendario, clima, música y sistema) sobre tu imagen,
+// GIF o vídeo, con agua que se mueve por dentro y reacciona al ratón. La idea de juntar cristal,
+// agua y tarjetas viene de lickintosh (github.com/kelian-4/lickintosh); el código es propio.
+//
+// Cada cuadro: el agua avanza (ecuación de onda en una textura pequeña), el fondo se desenfoca a un
+// cuarto de tamaño y un último paso pinta el fondo y, dentro de cada tarjeta, el cristal.
+
+const conf = {
+  imagen: "",
+  agua: "calma",        // calma | lluvia | quieta (solo el ratón)
+  donde: "cristal",     // cristal | todo
+  posicion: "derecha",  // izquierda | centro | derecha
+  tamano: 100,          // de las tarjetas, en %
+  desenfoque: 45,       // 0..100
+  tinte: 30,            // 0..100
+  acento: "#ff5147",
+  ciudad: "",           // vacía = sin clima y sin red
+  hora: true, calendario: true, musica: true, sistema: true,
+  segundos: false,
+  formato24: true,
+  fps: 60,
+};
+for (const [k, v] of new URLSearchParams(location.search)) {
+  if (!(k in conf)) continue;
+  conf[k] = typeof conf[k] === "number" ? Number(v) : typeof conf[k] === "boolean" ? v !== "0" && v !== "false" : v;
+}
+const $ = id => document.getElementById(id);
+const lienzo = $("lienzo");
+const gl = lienzo.getContext("webgl2", { alpha: false, antialias: false, powerPreference: "low-power" });
+
+// ---------- tu archivo: imagen, GIF o vídeo ----------
+// `medio.tomar()` da lo que hay que subir a la gráfica, o null si no cambió desde la última vez.
+// Los GIF (y WebP/APNG animados) se decodifican cuadro a cuadro con ImageDecoder: un <img> pintado
+// en un lienzo se queda en el primero.
+const VIDEO = /\.(mp4|webm|mkv|mov|m4v|ogv)$/i, ANIMADA = /\.(gif|webp|a?png|avif)$/i;
+let medio = null, turno = 0, enPausa = false;
+
+function direccion(valor) {
+  if (!valor || /^(file|data|https?|blob):/.test(valor)) return valor;
+  // «/home/…» sin codificar, o la ruta ya codificada que dan Wallpaper Engine y Wallux
+  return "file:///" + (valor[0] === "/" ? valor.slice(1).split("/").map(encodeURIComponent).join("/") : valor);
+}
+function nombreDe(url) {
+  try { return decodeURIComponent(url.split(/[?#]/)[0].split("/").pop()); } catch (_) { return url; }
+}
+function bytes(url) {
+  // XHR y no fetch: fetch no abre file://
+  return new Promise((bien, mal) => {
+    const x = new XMLHttpRequest();
+    x.open("GET", url); x.responseType = "arraybuffer";
+    x.onload = () => x.response && x.response.byteLength ? bien(x.response) : mal(new Error("vacío"));
+    x.onerror = () => mal(new Error("no se pudo leer"));
+    x.send();
+  });
+}
+
+function abrirVideo(url) {
+  return new Promise((bien, mal) => {
+    const v = document.createElement("video");
+    v.muted = v.loop = v.playsInline = true; v.preload = "auto";
+    let nuevo = false;
+    const marcar = () => { nuevo = true; v.requestVideoFrameCallback(marcar); };
+    v.onloadeddata = () => {
+      if (!v.videoWidth) return mal(new Error("sin imagen"));
+      nuevo = true; v.requestVideoFrameCallback(marcar);
+      if (!enPausa) v.play().catch(() => {});
+      bien({
+        ancho: v.videoWidth, alto: v.videoHeight, movil: true,
+        tomar() { const s = nuevo; nuevo = false; return s ? v : null; },
+        pausar(si) { if (si) v.pause(); else v.play().catch(() => {}); },
+        cerrar() { v.pause(); v.removeAttribute("src"); v.load(); },
+      });
+    };
+    v.onerror = () => mal(new Error("no existe o su formato no se puede reproducir"));
+    v.src = url;
+  });
+}
+
+async function abrirAnimada(url) {
+  const datos = await bytes(url), b = new Uint8Array(datos, 0, 12);
+  const tipo = b[0] === 0x47 ? "image/gif" : b[0] === 0x89 ? "image/png" : b[0] === 0x52 ? "image/webp" : "image/avif";
+  if (!await ImageDecoder.isTypeSupported(tipo)) return null;
+  const dec = new ImageDecoder({ data: datos, type: tipo });
+  await dec.tracks.ready;
+  const total = dec.tracks.selectedTrack.frameCount;
+  if (total < 2) { dec.close(); return null; }   // quieta: mejor como imagen normal
+  let listo = (await dec.decode({ frameIndex: 0 })).image, usado = null, cual = 0;
+  let toca = 0, pidiendo = false, cerrada = false;
+  const ancho = listo.displayWidth, alto = listo.displayHeight;
+  // Siempre con uno de adelanto; los tiempos menores de 20 ms son «100 ms», como en los navegadores.
+  const pedir = () => {
+    pidiendo = true;
+    cual = (cual + 1) % total;
+    dec.decode({ frameIndex: cual }).then(r => { if (cerrada) r.image.close(); else listo = r.image; }, () => {}).finally(() => { pidiendo = false; });
+  };
+  return {
+    ancho, alto, movil: true,
+    tomar() {
+      const ahora = performance.now();
+      if (!listo) { if (!pidiendo) pedir(); return null; }
+      if (ahora < toca) return null;
+      if (usado) usado.close();
+      usado = listo; listo = null;
+      const dura = (usado.duration || 0) / 1000;
+      const ms = dura < 20 ? 100 : dura;
+      toca = ahora - toca > 500 ? ahora + ms : toca + ms;
+      pedir();
+      return usado;
+    },
+    pausar() {},
+    cerrar() { cerrada = true; if (usado) usado.close(); if (listo) listo.close(); dec.close(); },
+  };
+}
+
+function abrirImagen(url) {
+  return new Promise((bien, mal) => {
+    const im = new Image();
+    im.onload = () => {
+      // Se reduce a 2560 px de lado: sobra para la pantalla y no llena la memoria de la gráfica.
+      const w = im.naturalWidth || 1920, h = im.naturalHeight || 1080, k = Math.min(1, 2560 / Math.max(w, h));
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+      const g = c.getContext("2d"); g.imageSmoothingQuality = "high";
+      g.drawImage(im, 0, 0, c.width, c.height);
+      let nuevo = true;
+      bien({ ancho: c.width, alto: c.height, movil: false, tomar() { const s = nuevo; nuevo = false; return s ? c : null; }, pausar() {}, cerrar() {} });
+    };
+    im.onerror = () => mal(new Error("no se pudo abrir"));
+    im.src = url;
+  });
+}
+
+async function cargar(valor) {
+  const mio = ++turno, url = direccion(valor);
+  let nuevo = null;
+  avisar("");
+  if (url) {
+    const nombre = url.startsWith("data:") ? "" : nombreDe(url);
+    try {
+      if (/^data:video\//.test(url) || VIDEO.test(nombre)) nuevo = await abrirVideo(url);
+      else {
+        if (window.ImageDecoder && (/^data:image\/(gif|webp|a?png|avif)/.test(url) || ANIMADA.test(nombre))) nuevo = await abrirAnimada(url).catch(() => null);
+        if (!nuevo) nuevo = await abrirImagen(url);
+      }
+    } catch (e) {
+      if (mio === turno) avisar(`No se pudo abrir ${nombre ? "«" + nombre + "»" : "el archivo"}: ${e.message}`);
+    }
+  }
+  if (mio !== turno) { if (nuevo) nuevo.cerrar(); return; }   // ya se eligió otro
+  if (medio) medio.cerrar();
+  medio = nuevo;
+  if (medio && enPausa) medio.pausar(true);
+  alCambiarMedio();
+}
+
+let borrarAviso = 0;
+function avisar(texto) {
+  const a = document.getElementById("aviso");
+  a.textContent = texto; a.hidden = !texto;
+  clearTimeout(borrarAviso);
+  if (texto) borrarAviso = setTimeout(() => { a.hidden = true; }, 15000);
+}
+
+function alCambiarMedio() { hayTextura = false; despertar(); }
+
+// ---------- gráfica ----------
+const VERTICES = `#version 300 es
+out vec2 uv;
+void main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0; uv = p; gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`;
+const CAB = `#version 300 es
+precision highp float;
+in vec2 uv; out vec4 sale;
+`;
+// Altura del agua en r y la del paso anterior en g; cada gota es una campana.
+const AGUA = CAB + `
+uniform sampler2D antes; uniform vec2 paso; uniform float aspecto; uniform vec4 gotas[8];
+void main() {
+  vec2 h = texture(antes, uv).rg;
+  float lados = texture(antes, uv + vec2(paso.x, 0)).r + texture(antes, uv - vec2(paso.x, 0)).r
+              + texture(antes, uv + vec2(0, paso.y)).r + texture(antes, uv - vec2(0, paso.y)).r;
+  float v = (h.r - h.g) * 0.985;
+  float n = (h.r + v + 0.2 * (lados * 0.25 - h.r) * 4.0 * 0.6) * 0.998;
+  for (int i = 0; i < 8; i++) {
+    vec2 d = (uv - gotas[i].xy) * vec2(aspecto, 1.0) / max(gotas[i].z, 1e-4);
+    n += gotas[i].w * exp(-dot(d, d));
+  }
+  sale = vec4(clamp(n, -2.0, 2.0), h.r, 0, 1);
+}`;
+// Fondo sin archivo: luces de color que derivan despacio.
+const AURORA = CAB + `
+uniform float t, aspecto;
+void main() {
+  vec2 p = (uv - 0.5) * vec2(aspecto, 1.0);
+  vec3 c = mix(vec3(0.02, 0.05, 0.16), vec3(0.10, 0.04, 0.22), uv.y);
+  for (int i = 0; i < 6; i++) {
+    float f = float(i);
+    vec2 q = vec2(sin(t * 0.05 * (1.0 + f * 0.23) + f * 2.1) * 0.75 * aspecto * 0.6, cos(t * 0.043 * (1.0 + f * 0.31) + f * 1.3) * 0.42);
+    vec3 k = 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + f * 1.05 + vec3(3.6, 3.2, 0.6));
+    c += k * 0.42 * exp(-dot(p - q, p - q) * (5.0 + f * 2.0));
+  }
+  float onda = sin(p.x * 3.0 + p.y * 5.0 + sin(p.x * 2.0 - t * 0.12) * 1.8);
+  c *= 0.86 + 0.16 * onda;
+  c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 160.0;
+  sale = vec4(1.0 - exp(-c * 1.5), 1);
+}`;
+const CUBRIR = CAB + `
+uniform sampler2D fuente; uniform vec2 escala; uniform float nivel;
+void main() { vec2 q = (uv - 0.5) * escala + 0.5; sale = vec4(textureLod(fuente, vec2(q.x, 1.0 - q.y), nivel).rgb, 1); }`;
+const DIFUSO = CAB + `
+uniform sampler2D fuente; uniform vec2 paso;
+void main() {
+  vec3 s = texture(fuente, uv).rgb * 0.227027;
+  s += (texture(fuente, uv + paso * 1.384615).rgb + texture(fuente, uv - paso * 1.384615).rgb) * 0.316216;
+  s += (texture(fuente, uv + paso * 3.230769).rgb + texture(fuente, uv - paso * 3.230769).rgb) * 0.070270;
+  sale = vec4(s, 1);
+}`;
+const FINAL = CAB + `
+uniform sampler2D fondo, difuso, agua;
+uniform vec2 tam, paso; uniform vec4 cajas[5]; uniform int cuantas;
+uniform float radio, e, borroso, tinte, enTodo, hayAgua;
+float caja(vec2 p, vec2 m) { vec2 q = abs(p) - m + radio; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radio; }
+vec2 pendiente(vec2 q) {
+  return vec2(texture(agua, q + vec2(paso.x, 0)).r - texture(agua, q - vec2(paso.x, 0)).r,
+              texture(agua, q + vec2(0, paso.y)).r - texture(agua, q - vec2(0, paso.y)).r) * hayAgua;
+}
+void main() {
+  vec2 px = uv * tam;
+  float d = 1e5; vec4 c = vec4(0);
+  for (int i = 0; i < cuantas; i++) { float k = caja(px - cajas[i].xy, cajas[i].zw); if (k < d) { d = k; c = cajas[i]; } }
+  vec2 g = pendiente(uv);
+  vec2 q = uv - g * 0.05 * enTodo;
+  vec3 col = texture(fondo, q).rgb;
+  col += enTodo * dot(g, vec2(-0.7, 0.7)) * 0.6;
+  // sombra suave bajo cada tarjeta
+  if (d > 0.0) {
+    float s = 1e5;
+    for (int i = 0; i < cuantas; i++) s = min(s, caja(px - cajas[i].xy + vec2(0, 8.0 * e), cajas[i].zw));
+    col *= 1.0 - 0.26 * exp(-max(s, 0.0) / (16.0 * e));
+  }
+  float dentro = clamp(0.5 - d, 0.0, 1.0);
+  if (dentro > 0.0) {
+    vec2 p = px - c.xy;
+    vec2 n = vec2(caja(p + vec2(1, 0), c.zw) - caja(p - vec2(1, 0), c.zw), caja(p + vec2(0, 1), c.zw) - caja(p - vec2(0, 1), c.zw));
+    n /= max(length(n), 1e-3);
+    // El canto es una lente: cuanto más cerca del borde, más dobla la luz hacia dentro.
+    float canto = clamp(1.0 + d / (22.0 * e), 0.0, 1.0);
+    vec2 dobla = -n * canto * canto * canto * 34.0 * e / tam - g * 0.075;
+    vec3 v;
+    // un poco de dispersión: cada color se dobla distinto
+    for (int i = 0; i < 3; i++) {
+      vec2 r = clamp(uv + dobla * (0.94 + 0.06 * float(i)), 0.0, 1.0);
+      v[i] = mix(texture(fondo, r)[i], texture(difuso, r)[i], borroso);
+    }
+    float luz = dot(texture(difuso, uv).rgb, vec3(0.2126, 0.7152, 0.0722));
+    // Sobre fondos claros el cristal se oscurece más: el texto blanco se lee siempre.
+    v = mix(v, vec3(0.06, 0.08, 0.12), clamp(tinte + smoothstep(0.35, 0.95, luz) * 0.42, 0.0, 0.85));
+    v = v * 1.06 + 0.02;
+    float ola = dot(g, vec2(-0.6, 0.8));
+    v += max(ola, 0.0) * 0.9 - max(-ola, 0.0) * 0.35;
+    // filo: brilla arriba a la izquierda y, menos, abajo a la derecha
+    float filo = smoothstep(-2.2 * e, -0.6 * e, d);
+    float ang = dot(n, normalize(vec2(-0.6, 0.8)));
+    v += filo * (0.10 + 0.55 * pow(max(ang, 0.0), 2.0) + 0.28 * pow(max(-ang, 0.0), 2.0));
+    v += 0.05 * canto * canto;
+    col = mix(col, v, dentro);
+  }
+  sale = vec4(col, 1);
+}`;
+
+function programa(pixeles) {
+  const p = gl.createProgram();
+  for (const [tipo, texto] of [[gl.VERTEX_SHADER, VERTICES], [gl.FRAGMENT_SHADER, pixeles]]) {
+    const s = gl.createShader(tipo);
+    gl.shaderSource(s, texto); gl.compileShader(s); gl.attachShader(p, s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s));
+  }
+  gl.linkProgram(p);
+  return { p, u: new Proxy({}, { get: (o, k) => k in o ? o[k] : (o[k] = gl.getUniformLocation(p, k)) }) };
+}
+function textura(min) {
+  const x = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, x);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, min);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return x;
+}
+// Textura en la que se puede pintar; `reales`: con decimales (el agua).
+function hoja(ancho, alto, reales) {
+  const x = textura(gl.LINEAR), f = gl.createFramebuffer();
+  if (reales) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, ancho, alto, 0, gl.RGBA, gl.HALF_FLOAT, null);
+  else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, ancho, alto, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, x, 0);
+  gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  return { x, f, ancho, alto };
+}
+const tirar = h => { if (h) { gl.deleteTexture(h.x); gl.deleteFramebuffer(h.f); } };
+
+let P, texFuente, hayTextura = false, anchoFuente = 1, altoFuente = 1, conAgua = false;
+let hFondo, hDif = [], hAgua = [], dpr = 1;
+function preparar() {
+  conAgua = !!gl.getExtension("EXT_color_buffer_float") || !!gl.getExtension("EXT_color_buffer_half_float");
+  P = { agua: programa(AGUA), aurora: programa(AURORA), cubrir: programa(CUBRIR), difuso: programa(DIFUSO), final: programa(FINAL) };
+  gl.bindVertexArray(gl.createVertexArray());
+  texFuente = textura(gl.LINEAR_MIPMAP_LINEAR);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+}
+function pintarEn(destino, prog, texturas, poner) {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, destino ? destino.f : null);
+  gl.viewport(0, 0, destino ? destino.ancho : lienzo.width, destino ? destino.alto : lienzo.height);
+  gl.useProgram(prog.p);
+  let i = 0;
+  for (const k in texturas) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, texturas[k]); gl.uniform1i(prog.u[k], i++); }
+  poner(prog.u);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+function medir() {
+  dpr = Math.min(devicePixelRatio || 1, 2);
+  const w = Math.max(1, Math.floor(innerWidth * dpr)), h = Math.max(1, Math.floor(innerHeight * dpr));
+  if (gl && (w !== lienzo.width || h !== lienzo.height || !hFondo)) {
+    lienzo.width = w; lienzo.height = h;
+    [hFondo, ...hDif, ...hAgua].forEach(tirar);
+    hFondo = hoja(w, h);
+    hDif = [0, 1].map(() => hoja(Math.ceil(w / 4), Math.ceil(h / 4)));
+    // El agua, con unos 540 px en el lado corto: ondas del mismo tamaño en cualquier pantalla.
+    const k = 540 / Math.min(w, h);
+    hAgua = conAgua ? [0, 1].map(() => hoja(Math.round(w * k), Math.round(h * k), true)) : [];
+    fondoViejo = true;
+  }
+  colocar();
+}
+addEventListener("resize", medir);
+
+// ---------- tarjetas ----------
+let cajas = new Float32Array(20), cuantas = 0, radio = 26;
+function colocar() {
+  const panel = $("panel"), vistas = [...panel.children].filter(t => !t.hidden);
+  const cols = innerWidth > innerHeight ? 2 : 1, filas = cols === 1 ? vistas.length : Math.ceil((vistas.length + (vistas[0]?.id === "hora" ? 1 : 0)) / 2);
+  // La hora va a todo lo ancho, y la última si se queda sola en su fila.
+  let hueco = 0;
+  vistas.forEach((t, i) => {
+    const sola = t.id === "hora" || (i === vistas.length - 1 && hueco % cols === 0);
+    t.classList.toggle("ancha", sola);
+    hueco += sola ? cols : 1;
+  });
+  let e = Math.min(innerWidth, innerHeight) / (cols === 1 ? 560 : 900) * conf.tamano / 100;
+  // que quepa siempre
+  e = Math.min(e, innerWidth * 0.94 / (cols * 314 - 14), innerHeight * 0.88 / Math.max(1, filas * 162 - 14));
+  panel.style.setProperty("--e", e);
+  panel.style.setProperty("--cols", cols);
+  panel.classList.toggle("estrecho", cols === 1);
+  const w = (cols * 314 - 14) * e, h = (filas * 162 - 14) * e;
+  const x = innerWidth > innerHeight ? { izquierda: 0.05 * innerWidth, derecha: 0.95 * innerWidth - w }[conf.posicion] ?? (innerWidth - w) / 2 : (innerWidth - w) / 2;
+  panel.style.left = x / e + "px"; panel.style.top = (innerHeight - h) / 2 / e + "px";
+  cuantas = Math.min(5, vistas.length); radio = 26 * e * dpr;
+  vistas.slice(0, 5).forEach((t, i) => {
+    const r = t.getBoundingClientRect();
+    cajas.set([(r.left + r.width / 2) * dpr, lienzo.height - (r.top + r.height / 2) * dpr, r.width / 2 * dpr, r.height / 2 * dpr], i * 4);
+  });
+  document.documentElement.style.setProperty("--acento", conf.acento);
+  despertar();
+}
+function ver(id, si) { if ($(id).hidden === si) { $(id).hidden = !si; colocar(); } }
+
+// ---- hora y calendario
+$("marcas").innerHTML = Array.from({ length: 12 }, (_, i) => `<path d="M0 -${i % 3 ? 47 : 43}V-49" transform="rotate(${i * 30})" opacity="${i % 3 ? .5 : 1}"/>`).join("");
+let fechaPuesta = "", horaPuesta = "";
+const dos = n => String(n).padStart(2, "0");
+function reloj() {
+  const d = new Date(), h = d.getHours(), m = d.getMinutes(), s = d.getSeconds();
+  const clave = `${h}:${m}:${s}:${conf.formato24}:${conf.segundos}`;
+  if (clave === horaPuesta) return;
+  horaPuesta = clave;
+  $("reloj").textContent = `${conf.formato24 ? dos(h) : h % 12 || 12}:${dos(m)}${conf.segundos ? ":" + dos(s) : ""}`;
+  $("saludo").textContent = h < 5 || h >= 19 ? "Buenas noches" : h < 12 ? "Buenos días" : "Buenas tardes";
+  $("ah").setAttribute("transform", `rotate(${(h % 12) * 30 + m / 2})`);
+  $("am").setAttribute("transform", `rotate(${m * 6 + s / 10})`);
+  $("as").setAttribute("transform", `rotate(${s * 6})`);
+  const hoy = d.toDateString();
+  if (hoy === fechaPuesta) return;
+  fechaPuesta = hoy;
+  $("dia").textContent = d.toLocaleDateString("es", { weekday: "long" });
+  $("num").textContent = d.getDate();
+  $("mes").textContent = d.toLocaleDateString("es", { month: "long", year: "numeric" });
+  const primero = (new Date(d.getFullYear(), d.getMonth(), 1).getDay() + 6) % 7;   // lunes = 0
+  const total = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  $("dias").innerHTML = [..."LMXJVSD"].map(l => `<span class="cab">${l}</span>`).join("") + "<span></span>".repeat(primero)
+    + Array.from({ length: total }, (_, i) => `<span${i + 1 === d.getDate() ? ' class="hoy"' : ""}>${i + 1}</span>`).join("");
+}
+
+// ---- música (Wallpaper Engine o MPRIS en Wallux)
+let suena = 0, hayTitulo = false;
+const mmss = s => `${Math.floor(s / 60)}:${dos(Math.floor(s % 60))}`;
+const verMusica = () => ver("musica", conf.musica && suena > 0 && hayTitulo);
+window.wallpaperRegisterMediaPlaybackListener?.(p => { suena = p.state; verMusica(); });
+window.wallpaperRegisterMediaPropertiesListener?.(p => {
+  hayTitulo = !!p.title;
+  $("titulo").textContent = p.title || ""; $("artista").textContent = p.artist || "";
+  verMusica();
+});
+window.wallpaperRegisterMediaThumbnailListener?.(p => {
+  $("caratula").style.backgroundImage = p.thumbnail ? `url(${JSON.stringify(p.thumbnail)})` : "";
+  $("caratula").textContent = p.thumbnail ? "" : "♪";
+});
+window.wallpaperRegisterMediaTimelineListener?.(p => {
+  const hay = p.duration > 0;
+  $("barra").hidden = $("tiempos").hidden = !hay;
+  if (!hay) return;
+  $("barra").firstElementChild.style.width = Math.min(100, p.position / p.duration * 100) + "%";
+  $("tiempos").children[0].textContent = mmss(p.position); $("tiempos").children[1].textContent = mmss(p.duration);
+});
+
+// ---- sistema (solo en Wallux: wallux-render manda los datos)
+const anillo = (nombre, pct, texto) => `<div class="anillo"><svg viewBox="-29 -29 58 58" fill="none" stroke-width="5" stroke-linecap="round"><circle r="24" stroke="#fff" opacity=".22"/><circle r="24" stroke="${pct > 85 ? "#ff6b5e" : "#5ee68a"}" pathLength="100" stroke-dasharray="${Math.max(0.1, Math.min(100, pct))} 100" transform="rotate(-90)"/><text>${texto}</text></svg>${nombre}</div>`;
+let haySistema = false;
+window.wallpaperRegisterSystemListener?.(d => {
+  if (!conf.sistema) return;
+  haySistema = true;
+  const ram = d.TotalRam ? 100 * (1 - d.CurrentRamAvail / d.TotalRam) : 0, n = Math.round;
+  const bat = typeof d.Bateria === "number" ? d.Bateria : undefined;
+  const temp = d.Temperatura;
+  let html = anillo("CPU", d.CurrentCpu, n(d.CurrentCpu)) + anillo("GPU", d.CurrentGpu3D, n(d.CurrentGpu3D)) + anillo("RAM", ram, n(ram));
+  if (bat !== undefined) html += anillo("Batería", bat, n(bat)).replace("#ff6b5e", "#5ee68a");
+  else if (temp) html += anillo("Temp.", temp, n(temp) + "°");
+  $("sistema").firstElementChild.innerHTML = html;
+  ver("sistema", true);
+});
+
+// ---- clima (Open-Meteo, sin cuenta; solo si escribes una ciudad)
+const NUBE = '<path d="M7 18a4 4 0 0 1-.4-8A5.6 5.6 0 0 1 17.300 9.200 4.400 4.400 0 0 1 17.500 18Z" fill="#fff"/>';
+const SOL = '<circle cx="12" cy="12" r="5" fill="#ffd043"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" stroke="#ffd043" stroke-width="2" stroke-linecap="round"/>';
+const LUNA = '<path d="M19 14.500A8 8 0 0 1 9.500 5a8 8 0 1 0 9.500 9.500Z" fill="#dfe6ff"/>';
+function cieloDe(codigo, dia) {
+  const s = t => `<svg viewBox="0 0 24 24">${t}</svg>`, arriba = `<g transform="translate(0 -3)">${NUBE}</g>`;
+  const astro = dia ? SOL : LUNA;
+  if (codigo <= 1) return ["Despejado", s(astro)];
+  if (codigo === 2) return ["Algo nublado", s(`<g transform="translate(7 -1) scale(.7)">${astro}</g><g transform="translate(-1 3) scale(.95)">${NUBE}</g>`)];
+  if (codigo === 3) return ["Nublado", s(NUBE)];
+  if (codigo <= 48) return ["Niebla", s(arriba + '<path d="M5 18h14M7 21.500h10" stroke="#fff" stroke-width="1.800" stroke-linecap="round"/>')];
+  if (codigo >= 95) return ["Tormenta", s(arriba + '<path d="M13 14l-3 4.500h3l-1.500 4 4.500-5.500h-3l1.500-3Z" fill="#ffd043"/>')];
+  if ((codigo >= 71 && codigo <= 77) || codigo === 85 || codigo === 86) return ["Nieve", s(arriba + '<g fill="#fff"><circle cx="8" cy="18.500" r="1.300"/><circle cx="12" cy="21" r="1.300"/><circle cx="16" cy="18.500" r="1.300"/></g>')];
+  return [codigo <= 57 ? "Llovizna" : "Lluvia", s(arriba + '<path d="M8 17.500l-1 3.500M12 17.500l-1 3.500M16 17.500l-1 3.500" stroke="#7cc6ff" stroke-width="1.800" stroke-linecap="round"/>')];
+}
+let climaPedido = 0, proximoClima = 0;
+async function clima() {
+  clearTimeout(proximoClima);
+  const mio = ++climaPedido, ciudad = conf.ciudad.trim();
+  if (!ciudad) return ver("clima", false);
+  let espera = 30;
+  try {
+    const pedir = async url => { const r = await fetch(url); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); };
+    // «San José, Costa Rica»: se busca lo de antes de la coma y se elige por lo de después
+    const [nombre, donde = ""] = ciudad.split(",").map(t => t.trim().toLowerCase());
+    const lista = (await pedir(`https://geocoding-api.open-meteo.com/v1/search?count=20&language=es&name=${encodeURIComponent(nombre)}`)).results || [];
+    if (mio !== climaPedido) return;
+    const lugar = lista.find(l => donde && [l.country, l.admin1, l.country_code].some(t => t && t.toLowerCase() === donde)) || lista[0];
+    if (!lugar) { ver("clima", false); return avisar(`Clima: no encuentro «${ciudad}»`); }
+    const c = await pedir(`https://api.open-meteo.com/v1/forecast?latitude=${lugar.latitude}&longitude=${lugar.longitude}&timezone=auto&forecast_days=2&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min`);
+    if (mio !== climaPedido) return;
+    const g = v => Math.round(v) + "°";
+    $("ciudad").textContent = lugar.name; $("grados").textContent = g(c.current.temperature_2m);
+    $("cielo").textContent = cieloDe(c.current.weather_code, c.current.is_day)[0];
+    $("maxmin").textContent = `Máx ${g(c.daily.temperature_2m_max[0])} Mín ${g(c.daily.temperature_2m_min[0])}`;
+    const i0 = c.hourly.time.findIndex(t => t > c.current.time);
+    $("horas").innerHTML = [0, 1, 2, 3].map(k => i0 + k).map(i => `<div>${Number(c.hourly.time[i].slice(11, 13))}h${cieloDe(c.hourly.weather_code[i], c.hourly.is_day[i])[1]}${g(c.hourly.temperature_2m[i])}</div>`).join("");
+    ver("clima", true);
+  } catch (e) { console.warn("clima:", e.message); espera = 5; }   // sin red: se queda lo último y se reintenta
+  if (mio === climaPedido) proximoClima = setTimeout(clima, espera * 60000);
+}
+
+// ---------- agua ----------
+let gotas = [], raton = null, hastaMs = 0;
+// Algo se mueve: se sigue pintando un rato. Con todo quieto no se gasta gráfica.
+function despertar(ms = 400) { hastaMs = Math.max(hastaMs, performance.now() + ms); }
+function gota(x, y, r, fuerza) {
+  if (gotas.length < 64) gotas.push([x, y, r, fuerza]);
+  despertar(6000);
+}
+addEventListener("mousemove", ev => {
+  const x = ev.clientX / innerWidth, y = 1 - ev.clientY / innerHeight;
+  if (raton) {
+    const dist = Math.hypot((x - raton[0]) * innerWidth, (y - raton[1]) * innerHeight);
+    if (dist < 6) return;
+    if (dist < 400) gota(x, y, 0.022, Math.min(0.16, 0.03 + dist * 0.0016));
+  }
+  raton = [x, y];
+});
+addEventListener("mousedown", ev => gota(ev.clientX / innerWidth, 1 - ev.clientY / innerHeight, 0.035, -0.9));
+let sobra = 0;
+const paquete = new Float32Array(32);
+function moverAgua(dt) {
+  if (!hAgua.length) return;
+  // gotas por segundo de cada estilo
+  const ritmo = { calma: 0.6, lluvia: 14 }[conf.agua] || 0;
+  if (Math.random() < ritmo * dt) {
+    if (conf.agua === "lluvia") gota(Math.random(), Math.random(), 0.008 + Math.random() * 0.007, -0.35 - Math.random() * 0.4);
+    else gota(Math.random(), Math.random(), 0.05 + Math.random() * 0.04, 0.12);
+  }
+  sobra = Math.min(sobra + dt, 0.1);
+  for (; sobra >= 1 / 60; sobra -= 1 / 60) {
+    paquete.fill(0);
+    gotas.splice(0, 8).forEach((g, i) => paquete.set(g, i * 4));
+    pintarEn(hAgua[1], P.agua, { antes: hAgua[0].x }, u => {
+      gl.uniform2f(u.paso, 1 / hAgua[0].ancho, 1 / hAgua[0].alto);
+      gl.uniform1f(u.aspecto, lienzo.width / lienzo.height);
+      gl.uniform4fv(u.gotas, paquete);
+    });
+    hAgua.reverse();
+  }
+}
+
+// ---------- dibujo ----------
+let fondoViejo = true, proximaAurora = 0;
+function pintarFondo(t) {
+  let toca = fondoViejo;
+  if (medio) {
+    const cuadro = medio.tomar();
+    if (cuadro) {
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texFuente);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cuadro);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      anchoFuente = medio.ancho; altoFuente = medio.alto; hayTextura = toca = true;
+    }
+    if (!toca || !hayTextura) return false;
+    const ap = lienzo.width / lienzo.height, af = anchoFuente / altoFuente;
+    const ex = af > ap ? ap / af : 1, ey = af > ap ? 1 : af / ap;
+    pintarEn(hFondo, P.cubrir, { fuente: texFuente }, u => {
+      gl.uniform2f(u.escala, ex, ey);
+      gl.uniform1f(u.nivel, Math.max(0, Math.log2(altoFuente * ey / lienzo.height)));
+    });
+  } else {
+    // las luces van tan despacio que con 15 cuadros por segundo basta
+    if (!toca && t < proximaAurora) return false;
+    proximaAurora = t + 1 / 15;
+    pintarEn(hFondo, P.aurora, {}, u => { gl.uniform1f(u.t, t); gl.uniform1f(u.aspecto, lienzo.width / lienzo.height); });
+  }
+  fondoViejo = false;
+  const [a, b] = hDif;
+  pintarEn(a, P.cubrir, { fuente: hFondo.x }, u => { gl.uniform2f(u.escala, 1, -1); gl.uniform1f(u.nivel, 0); });
+  const k = 0.6 + conf.desenfoque / 100 * 1.9;
+  for (const m of [1, 2]) {
+    pintarEn(b, P.difuso, { fuente: a.x }, u => gl.uniform2f(u.paso, k * m / a.ancho, 0));
+    pintarEn(a, P.difuso, { fuente: b.x }, u => gl.uniform2f(u.paso, 0, k * m / a.alto));
+  }
+  return true;
+}
+
+let tiempo = 40, ultimo = performance.now(), acum = 0;
+function cuadro(ahora) {
+  if (enPausa) return;
+  requestAnimationFrame(cuadro);
+  const dt = Math.min(0.1, (ahora - ultimo) / 1000); ultimo = ahora; acum += dt;
+  if (acum < 1 / Math.max(10, conf.fps) - 0.002) return;
+  const paso = acum; tiempo += acum; acum = 0;
+  reloj();
+  const cambio = pintarFondo(tiempo);
+  if (conf.agua !== "quieta") despertar();
+  if (!cambio && ahora > hastaMs) return;
+  moverAgua(paso);
+  pintarEn(null, P.final, { fondo: hFondo.x, difuso: hDif[0].x, agua: (hAgua[0] || hDif[0]).x }, u => {
+    gl.uniform2f(u.tam, lienzo.width, lienzo.height);
+    gl.uniform2f(u.paso, hAgua[0] ? 1 / hAgua[0].ancho : 0, hAgua[0] ? 1 / hAgua[0].alto : 0);
+    gl.uniform4fv(u.cajas, cajas); gl.uniform1i(u.cuantas, cuantas);
+    gl.uniform1f(u.radio, radio); gl.uniform1f(u.e, radio / 26);
+    gl.uniform1f(u.borroso, Math.min(1, conf.desenfoque / 30));
+    gl.uniform1f(u.tinte, conf.tinte / 100 * 0.6);
+    gl.uniform1f(u.enTodo, conf.donde === "todo" ? 1 : 0);
+    gl.uniform1f(u.hayAgua, hAgua.length ? 1 : 0);
+  });
+}
+
+window.wallpaperPropertyListener = {
+  applyUserProperties(p) {
+    for (const k of ["tamano", "desenfoque", "tinte", "fps"]) if (p[k]) conf[k] = Number(p[k].value);
+    for (const k of ["agua", "donde", "posicion"]) if (p[k]) conf[k] = p[k].value;
+    for (const k of ["hora", "calendario", "musica", "sistema", "segundos", "formato24"]) if (p[k]) conf[k] = !!p[k].value;
+    if (p.acento) conf.acento = "#" + p.acento.value.split(" ").map(v => Math.round(Number(v) * 255).toString(16).padStart(2, "0")).join("");
+    if (p.ciudad && String(p.ciudad.value) !== conf.ciudad) { conf.ciudad = String(p.ciudad.value); clima(); }
+    aplicar();
+    if (gl && p.imagen) cargar(p.imagen.value);
+  },
+  setPaused(si) {
+    if (si === enPausa) return;
+    enPausa = si;
+    if (medio) medio.pausar(si);
+    if (!si && gl) { ultimo = performance.now(); requestAnimationFrame(cuadro); }
+  },
+};
+function aplicar() {
+  $("hora").hidden = !conf.hora; $("calendario").hidden = !conf.calendario;
+  $("musica").hidden = !(conf.musica && suena > 0 && hayTitulo);
+  $("sistema").hidden = !(conf.sistema && haySistema);
+  fondoViejo = true;
+  reloj(); medir();
+}
+
+if (gl) {
+  lienzo.addEventListener("webglcontextlost", e => { e.preventDefault(); enPausa = true; });
+  lienzo.addEventListener("webglcontextrestored", () => location.reload());
+  preparar(); aplicar();
+  if (conf.imagen) cargar(conf.imagen);
+  if (conf.ciudad) clima();
+  requestAnimationFrame(cuadro);
+} else {
+  avisar("Este fondo necesita WebGL2 (aceleración gráfica).");
+}
+</script>
+</body>
+</html>
