@@ -17,6 +17,10 @@ pub trait Sistema {
     fn elegir_fondo(&self) -> Resultado<Option<PathBuf>> {
         Ok(None)
     }
+    /// Diálogo para elegir un archivo de esos tipos (`*.png *.mp4`); `None` si se cancela.
+    fn elegir_archivo(&self, _filtro: &str) -> Resultado<Option<PathBuf>> {
+        Ok(None)
+    }
 }
 
 /// Página del Workshop de Wallpaper Engine en el cliente de Steam: al suscribirte, Steam descarga
@@ -95,37 +99,34 @@ impl Sistema for SistemaReal {
         )))
     }
 
-    /// `kdialog` (viene con Plasma) o, si no está, `zenity`.
     fn elegir_fondo(&self) -> Resultado<Option<PathBuf>> {
-        let inicio = std::env::var("HOME").unwrap_or_else(|_| "/".into());
-        if hay("kdialog") {
-            let filtro = format!("Fondos ({FILTRO})");
-            return dialogo(
-                "kdialog",
-                &[
-                    "--title",
-                    "Agregar fondo a Wallux",
-                    "--getopenfilename",
-                    &inicio,
-                    &filtro,
-                ],
-            );
-        }
-        if hay("zenity") {
-            let filtro = format!("Fondos | {FILTRO}");
-            return dialogo(
-                "zenity",
-                &[
-                    "--file-selection",
-                    "--title=Agregar fondo a Wallux",
-                    &format!("--file-filter={filtro}"),
-                ],
-            );
-        }
-        Err(Error::usuario(
-            "no encuentro kdialog ni zenity para elegir el archivo; usa «wallux agregar <ruta>»",
-        ))
+        let orden = "wallux agregar <ruta>";
+        elegir("Agregar fondo a Wallux", "Fondos", FILTRO, orden)
     }
+
+    fn elegir_archivo(&self, filtro: &str) -> Resultado<Option<PathBuf>> {
+        let orden = "wallux propiedades <id> <clave> <ruta>";
+        elegir("Elegir archivo", "Archivos", filtro, orden)
+    }
+}
+
+/// `kdialog` (viene con Plasma) o, si no está, `zenity`; `None` si se cancela. `orden` es lo que se
+/// puede escribir en la terminal si no hay ninguno de los dos.
+fn elegir(titulo: &str, nombre: &str, filtro: &str, orden: &str) -> Resultado<Option<PathBuf>> {
+    if hay("kdialog") {
+        let inicio = std::env::var("HOME").unwrap_or_else(|_| "/".into());
+        let filtro = format!("{nombre} ({filtro})");
+        let args = ["--title", titulo, "--getopenfilename", &inicio, &filtro];
+        return dialogo("kdialog", &args);
+    }
+    if hay("zenity") {
+        let titulo = format!("--title={titulo}");
+        let filtro = format!("--file-filter={nombre} | {filtro}");
+        return dialogo("zenity", &["--file-selection", &titulo, &filtro]);
+    }
+    Err(Error::usuario(format!(
+        "no encuentro kdialog ni zenity para elegir el archivo; usa «{orden}»"
+    )))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

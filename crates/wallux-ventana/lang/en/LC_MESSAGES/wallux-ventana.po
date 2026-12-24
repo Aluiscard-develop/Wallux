@@ -752,3 +752,12 @@ msgstr "{} missing…"
 
 msgid "Buscar en el Workshop los que faltan"
 msgstr "Find the missing ones in the Workshop"
+
+msgid "Elegir…"
+msgstr "Choose…"
+
+msgid "Elegir archivo: {}"
+msgstr "Choose file: {}"
+
+msgid "Ninguno"
+msgstr "None"

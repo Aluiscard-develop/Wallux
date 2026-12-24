@@ -72,6 +72,16 @@ fn fila(p: &Propiedad, actual: &Value, cambiada: bool) -> ItemPropiedad {
                 .unwrap_or(-1);
         }
         Tipo::Texto => item.tipo = 5,
+        Tipo::Archivo(_) => {
+            item.tipo = 6;
+            // Solo el nombre: la ruta entera no cabe.
+            let ruta = af::en_texto(actual);
+            let nombre = std::path::Path::new(&ruta).file_name();
+            item.valor = nombre
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default()
+                .into();
+        }
     }
     item
 }
@@ -154,6 +164,23 @@ impl App {
         af::guardar(&ruta, &cambios)
     }
 
+    /// Abre el diálogo de archivos y guarda el elegido; `false` si se cancela.
+    fn elegir_propiedad(&self, clave: &str) -> Resultado<bool> {
+        let Some(id) = &self.ajustes_de else {
+            return Ok(false);
+        };
+        let (_, lista) = self.lista_de(id)?;
+        let Some(Tipo::Archivo(medio)) = lista.iter().find(|p| p.clave == clave).map(|p| &p.tipo)
+        else {
+            return Ok(false);
+        };
+        let Some(ruta) = self.sistema.elegir_archivo(medio.filtro())? else {
+            return Ok(false);
+        };
+        self.cambiar_propiedad(clave, &ruta.to_string_lossy())?;
+        Ok(true)
+    }
+
     fn propiedad_original(&self, clave: &str) -> Resultado<()> {
         let Some(id) = &self.ajustes_de else {
             return Ok(());
@@ -225,6 +252,16 @@ pub(crate) fn conectar_ajustes(ui: &Ventana) {
             let r = app.cambiar_propiedad(&clave, &valor);
             let r = r.and_then(|()| app.pintar_ajustes(ui));
             mostrar(ui, r.map(|()| tr("Guardado.").into()));
+        });
+    });
+    let c = con_ui(ui);
+    ui.on_elegir_propiedad(move |clave| {
+        c(&|ui, app| match app.elegir_propiedad(&clave) {
+            Ok(false) => {}
+            r => {
+                let r = r.and_then(|_| app.pintar_ajustes(ui));
+                mostrar(ui, r.map(|()| tr("Guardado.").into()));
+            }
         });
     });
     let c = con_ui(ui);

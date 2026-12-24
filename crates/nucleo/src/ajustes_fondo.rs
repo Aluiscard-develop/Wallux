@@ -10,6 +10,28 @@ use serde_json::{Map, Value};
 use crate::rutas::Rutas;
 use crate::{Error, Resultado};
 
+/// Qué archivos pide una propiedad `file` (su `fileType`; sin él, imágenes y vídeos).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Medio {
+    Imagen,
+    Video,
+    Cualquiera,
+}
+
+impl Medio {
+    /// Patrones para el diálogo de elegir archivo.
+    pub fn filtro(self) -> &'static str {
+        match self {
+            Self::Imagen => "*.png *.jpg *.jpeg *.webp *.gif *.bmp *.avif *.svg",
+            Self::Video => "*.mp4 *.webm *.mkv *.mov *.m4v *.ogv",
+            Self::Cualquiera => {
+                "*.png *.jpg *.jpeg *.webp *.gif *.bmp *.avif *.svg \
+                 *.mp4 *.webm *.mkv *.mov *.m4v *.ogv"
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Tipo {
     Interruptor,
@@ -23,6 +45,8 @@ pub enum Tipo {
     /// (valor, etiqueta) de cada opción.
     Desplegable(Vec<(String, String)>),
     Texto,
+    /// Ruta de un archivo tuyo; vacío = ninguno.
+    Archivo(Medio),
     /// Solo un título o una explicación: no tiene valor.
     Rotulo,
 }
@@ -96,6 +120,11 @@ fn tipo_de(p: &Value) -> Tipo {
                 .unwrap_or_default(),
         ),
         "textinput" => Tipo::Texto,
+        "file" => Tipo::Archivo(match p.get("fileType").and_then(Value::as_str) {
+            Some("image") => Medio::Imagen,
+            Some("video") => Medio::Video,
+            _ => Medio::Cualquiera,
+        }),
         _ => Tipo::Rotulo,
     }
 }
@@ -185,6 +214,43 @@ fn color(texto: &str) -> Option<String> {
     (partes.len() == 3 && partes.iter().all(|c| (0.0..=1.0).contains(c))).then(|| t.to_owned())
 }
 
+/// `%20` y compañía → bytes (las direcciones `file://` que se copian de Dolphin).
+fn descodificar(texto: &str) -> String {
+    let b = texto.as_bytes();
+    let mut fuera = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let par = texto.get(i + 1..i + 3).filter(|_| b[i] == b'%');
+        if let Some(v) = par.and_then(|h| u8::from_str_radix(h, 16).ok()) {
+            fuera.push(v);
+            i += 3;
+        } else {
+            fuera.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&fuera).into_owned()
+}
+
+/// Ruta completa de un archivo que existe: acepta `file://`, `~/` y rutas relativas.
+fn archivo(texto: &str) -> Result<String, String> {
+    let ruta = match (texto.strip_prefix("file://"), texto.strip_prefix("~/")) {
+        (Some(url), _) => PathBuf::from(descodificar(url)),
+        (_, Some(resto)) => match std::env::var_os("HOME") {
+            Some(casa) => Path::new(&casa).join(resto),
+            None => PathBuf::from(texto),
+        },
+        _ => PathBuf::from(texto),
+    };
+    let ruta = std::path::absolute(&ruta).map_err(|e| e.to_string())?;
+    if !ruta.is_file() {
+        return Err(format!("no existe el archivo {}", ruta.display()));
+    }
+    ruta.into_os_string()
+        .into_string()
+        .map_err(|_| "el nombre del archivo no es UTF-8".into())
+}
+
 /// El valor que guardar para `texto`, comprobado según el tipo de la propiedad.
 pub fn interpretar(p: &Propiedad, texto: &str) -> Resultado<Value> {
     let malo = |que: &str| Error::usuario(format!("«{}»: {que}", p.texto));
@@ -226,6 +292,8 @@ pub fn interpretar(p: &Propiedad, texto: &str) -> Resultado<Value> {
             })
         }
         Tipo::Texto => Ok(Value::String(texto.to_owned())),
+        Tipo::Archivo(_) if texto.is_empty() => Ok(Value::String(String::new())),
+        Tipo::Archivo(_) => archivo(texto).map(Value::String).map_err(|e| malo(&e)),
         Tipo::Rotulo => Err(malo("no se puede cambiar")),
     }
 }
@@ -396,6 +464,31 @@ mod pruebas {
         assert!(interpretar(por("modo"), "tres").is_err());
         assert_eq!(interpretar(por("ver"), "no").unwrap(), json!(false));
         assert!(interpretar(por("titulo"), "x").is_err());
+    }
+
+    #[test]
+    fn archivo_con_ruta_completa_y_que_exista() {
+        let p = de_proyecto(&json!({"general": {"properties": {
+            "a": {"type": "file", "text": "Foto", "value": "", "fileType": "image", "order": 0},
+            "b": {"type": "file", "text": "Fondo", "value": "", "order": 1}
+        }}}));
+        assert_eq!(p[0].tipo, Tipo::Archivo(Medio::Imagen));
+        assert_eq!(p[1].tipo, Tipo::Archivo(Medio::Cualquiera));
+        let dir = std::env::temp_dir().join(format!("wallux-archivo-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let foto = dir.join("mi foto ñ.png");
+        std::fs::write(&foto, b"x").unwrap();
+        let ruta = foto.to_str().unwrap();
+        assert_eq!(interpretar(&p[0], ruta).unwrap(), json!(ruta));
+        let url = format!("file://{}", ruta.replace(' ', "%20").replace('ñ', "%C3%B1"));
+        assert_eq!(interpretar(&p[0], &url).unwrap(), json!(ruta));
+        assert_eq!(interpretar(&p[0], "").unwrap(), json!(""));
+        assert!(interpretar(&p[0], "/no/existe.png").is_err());
+        assert!(
+            interpretar(&p[0], dir.to_str().unwrap()).is_err(),
+            "carpeta"
+        );
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
