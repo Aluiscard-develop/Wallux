@@ -1,6 +1,6 @@
 {
-  "title": "Wallux Imagen ASCII",
-  "description": "Convierte tu imagen, GIF o vídeo en arte ASCII: en plata con un solo color vivo o con los suyos, con pétalos, luz y zoom lento. Reacciona al ratón y a la música. Sin archivo muestra una escena nocturna. Original de Wallux.",
+  "title": "Wallux ASCII",
+  "description": "Arte ASCII animado: tu imagen, GIF o vídeo, o una escena (noche, humo, planeta, lluvia de símbolos u ondas). Reacciona al ratón y a la música. Original de Wallux.",
   "type": "web",
   "file": "index.html",
   "preview": "preview.gif",
@@ -13,12 +13,84 @@
     "properties": {
       "imagen": {
         "order": 0,
-        "text": "Imagen, GIF o vídeo (vacío = escena nocturna)",
+        "text": "Imagen, GIF o vídeo (vacío = una escena)",
         "type": "file",
         "value": ""
       },
+      "escena": {
+        "text": "Escena sin archivo",
+        "type": "combo",
+        "value": "noche",
+        "options": [
+          {
+            "label": "Noche",
+            "value": "noche"
+          },
+          {
+            "label": "Humo",
+            "value": "humo"
+          },
+          {
+            "label": "Planeta con anillo",
+            "value": "planeta"
+          },
+          {
+            "label": "Lluvia de símbolos",
+            "value": "lluvia"
+          },
+          {
+            "label": "Ondas",
+            "value": "ondas"
+          }
+        ],
+        "condition": "!imagen.value",
+        "order": 1
+      },
+      "paleta": {
+        "order": 2,
+        "text": "Colores de la escena",
+        "type": "combo",
+        "value": "terminal",
+        "options": [
+          {
+            "label": "Terminal verde",
+            "value": "terminal"
+          },
+          {
+            "label": "Ámbar",
+            "value": "ambar"
+          },
+          {
+            "label": "Hielo",
+            "value": "hielo"
+          },
+          {
+            "label": "Fuego",
+            "value": "fuego"
+          },
+          {
+            "label": "Neón",
+            "value": "neon"
+          },
+          {
+            "label": "Papel",
+            "value": "papel"
+          }
+        ],
+        "condition": "!imagen.value && escena.value != 'noche'"
+      },
+      "velocidad": {
+        "order": 3,
+        "text": "Velocidad de la escena (x10)",
+        "type": "slider",
+        "min": 1,
+        "max": 30,
+        "value": 10,
+        "editable": true,
+        "condition": "!imagen.value && escena.value != 'noche'"
+      },
       "encaje": {
-        "order": 1,
+        "order": 4,
         "text": "Encaje",
         "type": "combo",
         "value": "cubrir",
@@ -34,7 +106,7 @@
         ]
       },
       "tamano": {
-        "order": 2,
+        "order": 5,
         "text": "Tamaño de letra",
         "type": "slider",
         "min": 5,
@@ -43,7 +115,7 @@
         "editable": true
       },
       "glifos": {
-        "order": 3,
+        "order": 6,
         "text": "Caracteres",
         "type": "combo",
         "value": "ascii",
@@ -80,23 +152,23 @@
             "value": "tono"
           }
         ],
-        "order": 4
+        "order": 7
       },
       "acento": {
         "text": "Color que se conserva (y el de los pétalos)",
         "type": "color",
         "value": "0.89 0.07 0.12",
-        "order": 5
+        "order": 8
       },
       "tono": {
-        "order": 6,
+        "order": 9,
         "text": "Tono",
         "type": "color",
         "value": "0.79 0.72 1",
         "condition": "colores.value == 'tono'"
       },
       "contraste": {
-        "order": 7,
+        "order": 10,
         "text": "Contraste (%)",
         "type": "slider",
         "min": 50,
@@ -105,7 +177,7 @@
         "editable": true
       },
       "celdas": {
-        "order": 8,
+        "order": 11,
         "text": "Fondo de celdas (%)",
         "type": "slider",
         "min": 0,
@@ -120,7 +192,7 @@
         "max": 120,
         "value": 40,
         "editable": true,
-        "order": 9
+        "order": 12
       },
       "luz": {
         "text": "Luz desde arriba (%)",
@@ -129,19 +201,19 @@
         "max": 100,
         "value": 35,
         "editable": true,
-        "order": 10
+        "order": 13
       },
       "acercar": {
         "text": "Zoom lento",
         "type": "bool",
         "value": true,
-        "order": 11
+        "order": 14
       },
       "raton": {
         "text": "Reacciona al ratón",
         "type": "bool",
         "value": true,
-        "order": 12
+        "order": 15
       },
       "musica": {
         "text": "Reacciona a la música (%)",
@@ -150,48 +222,48 @@
         "max": 100,
         "value": 60,
         "editable": true,
-        "order": 13
+        "order": 16
       },
       "terminal": {
         "text": "Consola abajo",
         "type": "bool",
         "value": false,
-        "order": 14
+        "order": 17
       },
       "barrido": {
-        "order": 15,
+        "order": 18,
         "text": "Barrido de escaneo",
         "type": "bool",
         "value": false
       },
       "glitch": {
-        "order": 16,
+        "order": 19,
         "text": "Fallos (glitch)",
         "type": "bool",
         "value": false
       },
       "reloj": {
-        "order": 17,
+        "order": 20,
         "text": "Reloj",
         "type": "bool",
         "value": false
       },
       "segundos": {
-        "order": 18,
+        "order": 21,
         "text": "Segundos",
         "type": "bool",
         "value": false,
         "condition": "reloj.value"
       },
       "formato24": {
-        "order": 19,
+        "order": 22,
         "text": "Formato 24 h",
         "type": "bool",
         "value": true,
         "condition": "reloj.value"
       },
       "fps": {
-        "order": 20,
+        "order": 23,
         "text": "Cuadros por segundo",
         "type": "slider",
         "min": 10,

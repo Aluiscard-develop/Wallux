@@ -149,20 +149,12 @@ A mano, con `wallux agregar fondos/<carpeta>` o «Agregar fondo…»; en Wallpap
 se abren con «Abrir desde archivo» y sus opciones salen en las propiedades. En un navegador se
 prueban con parámetros, por ejemplo `index.html?paleta=rojo`.
 
-- `wallux-ascii`: caracteres animados (flujo de humo, planeta con anillo, lluvia de símbolos u
-  ondas), reloj opcional y ondas con el ratón.
-- `wallux-ojo-ascii`: un ojo de caracteres que parpadea, mira al cursor y tiene iris en espiral.
-- `wallux-imagen-ascii`: tu **imagen, GIF o vídeo** como ASCII: en plata con un solo color vivo (o
-  con los suyos), pétalos que caen, luz y zoom lento. Reacciona al ratón y a la música. El archivo se
-  elige en las propiedades del fondo («Elegir…») o con
+- `wallux-imagen-ascii` («Wallux ASCII»): tu **imagen, GIF o vídeo** como ASCII, en plata con un solo
+  color vivo (o con los suyos), con pétalos que caen, luz y zoom lento. Sin archivo pinta una escena:
+  noche, humo, planeta con anillo, lluvia de símbolos u ondas, con seis paletas. Reacciona al ratón y
+  a la música. El archivo se elige en las propiedades del fondo («Elegir…») o con
   `wallux propiedades wallux-wallux-imagen-ascii imagen ~/Vídeos/algo.mp4`.
   `python3 incrustar.py foto.jpg` lo mete dentro del `index.html`.
-- `wallux-cristal`: tarjetas de cristal (hora, calendario, clima, música y sistema) sobre tu imagen,
-  GIF o vídeo, con agua que reacciona al ratón. El clima sale de Open-Meteo y solo se pide si
-  escribes una ciudad. Idea de [lickintosh](https://github.com/kelian-4/lickintosh); código propio.
-- `wallux-grieta`: cortes de luz que abren grietas con una galaxia dentro (solos o arrastrando
-  el ratón).
-- `wallux-maquina`: doce viñetas de máquinas en tinta y un color de acento, con fallos.
 - `wallux-letras`: letras de canciones que se escriben como código (estilo «kinetic lyrics»),
   sincronizadas con lo que suena (integración de medios de Wallpaper Engine o MPRIS en Wallux; la
   letra con tiempos sale de LRCLIB), en un editor (IDE) con JavaScript de mentira alrededor de cada
