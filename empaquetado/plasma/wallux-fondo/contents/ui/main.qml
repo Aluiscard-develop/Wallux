@@ -105,10 +105,11 @@ WallpaperItem {
         lento: raiz.configuration.EnVezDePausa === "lento" && (tipo === "video" || tipo === "scene"),
         puedeLento: tipo === "video" || tipo === "scene"
     })
+    readonly property var reglasCompiladas: Pausa.reglas(reglas.reglas, reglas.excluidas)
     // Alguna regla mira también las ventanas de las otras pantallas.
     readonly property bool todasLasPantallas: [reglas.completa, reglas.maximizada, reglas.foco,
         reglas.abierta, reglas.reglas].some(a => String(a).indexOf("-todas") >= 0)
-    readonly property var deseo: Pausa.decidir(reglas, {
+    readonly property var deseo: Pausa.decidir(Object.assign({ lista: reglasCompiladas }, reglas), {
         ventanas: vigia.status === Loader.Ready ? vigia.item.ventanas : [],
         bloqueado: sistema.status === Loader.Ready && sistema.item.bloqueado,
         apagada: sistema.status === Loader.Ready && sistema.item.apagada,

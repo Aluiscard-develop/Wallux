@@ -1,12 +1,12 @@
 //! Grupos «Reproducción», «Calidad» y «Avanzado» de Ajustes: las opciones de Wallux al estilo de
 //! las de Wallpaper Engine (`wallux::opciones`). Cada cambio se aplica al momento.
 
-use nucleo::ajustes_fondo::{self as af, Tipo};
+use nucleo::ajustes_fondo as af;
 use nucleo::opciones::Grupo;
 use nucleo::{Error, Resultado};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
-use crate::ajustes::fila;
+use crate::ajustes::{desde_interfaz, fila};
 use crate::idioma::tr;
 use crate::interfaz::{ItemPropiedad, Ventana};
 use crate::{App, con_ui, mostrar, plasma};
@@ -50,14 +50,7 @@ impl App {
     fn cambiar_opcion(&self, clave: &str, valor: &str) -> Resultado<String> {
         let o = nucleo::opciones::opcion(clave)
             .ok_or_else(|| Error::usuario(format!("no existe la opción {clave}")))?;
-        let texto = match &o.propiedad.tipo {
-            Tipo::Desplegable(ops) => valor
-                .parse::<usize>()
-                .ok()
-                .and_then(|i| ops.get(i))
-                .map_or_else(|| valor.to_owned(), |(v, _)| v.clone()),
-            _ => valor.to_owned(),
-        };
+        let texto = desde_interfaz(&o.propiedad.tipo, valor);
         wallux::opciones::cambiar(
             &self.rutas,
             &plasma(&self.rutas, &self.shell),

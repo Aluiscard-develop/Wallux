@@ -234,5 +234,8 @@ TestCase {
         compare(P.reglas("A=pausar; b@foco = silenciar\nmal, c@nunca=pausar, d=quizas", "").length, 2);
         compare(P.reglas("", "x, y").length, 2);
         verify(P.decidir(cfg({ reglas: "ORG.KDE.DOLPHIN=pausar" }), hechos({ ventanas: [ventana()] })).pausar);
+        // Ya compiladas, valen las de `lista` y no se vuelve a leer el texto.
+        verify(P.decidir(cfg({ lista: P.reglas("*=pausar", ""), reglas: "*=nada" }),
+                         hechos({ ventanas: [ventana()] })).pausar);
     }
 }

@@ -117,7 +117,8 @@ function deVentana(v, casos, lista) {
 // sí): la ventana está en la pantalla de este fondo. → causas { accion, oculta, ventana }.
 function porVentanas(ventanas, cfg) {
     var casos = porCaso(cfg);
-    var lista = reglas(cfg.reglas, cfg.excluidas);
+    // Ya compiladas (main.qml las prepara al cambiar la configuración, no en cada ventana nueva).
+    var lista = cfg.lista || reglas(cfg.reglas, cfg.excluidas);
     var causas = [];
     (ventanas || []).forEach(function (v) {
         if (v.minimizada)
@@ -143,7 +144,7 @@ function porSonido(cfg, sonando) {
 }
 
 // cfg: { ventanas (nivel antiguo), completa, maximizada, foco, abierta (acciones; vacío = el
-//        nivel), reglas, excluidas, bloqueo, apagada, bateria, juego, sonido, sonidoExcluido,
+//        nivel), reglas, excluidas (o `lista`, ya pasadas por reglas()), bloqueo, apagada, bateria, juego, sonido, sonidoExcluido,
 //        lento: cámara lenta en vez de pausa (clave antigua), puedeLento: el fondo sabe ir lento }
 // hechos: { ventanas, bloqueado, apagada, bateria, juego, sonando: null o { id, nombre } }
 // → { pausar, oculto, silenciar, lento, liberar }. `oculto`: el fondo no se ve (pantalla completa,

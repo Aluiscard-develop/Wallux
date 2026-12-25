@@ -20,6 +20,15 @@ const ENCENDIDA: u32 = 0;
 pub struct Apagadas(Mutex<BTreeSet<String>>);
 
 impl Apagadas {
+    /// Sin noticias de KWin, ninguna cuenta como apagada: mejor un fondo que se mueve de más que
+    /// uno parado para siempre.
+    fn olvidar(&self) {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clear();
+    }
+
     fn poner(&self, nombre: &str, apagada: bool) {
         let mut lista = self
             .0
@@ -164,6 +173,8 @@ pub fn vigilar(apagadas: Arc<Apagadas>) -> Result<(), String> {
             // Vivos mientras dure el hilo: si se sueltan, KWin deja de avisar.
             let _vivos = (salidas, dpms, gestor);
             while cola.blocking_dispatch(&mut estado).is_ok() {}
+            estado.apagadas.olvidar();
+            eprintln!("wallux-render: se cortó Wayland; las pantallas cuentan como encendidas");
         })
         .map_err(|e| format!("no se pudo crear el hilo: {e}"))?;
     Ok(())
@@ -181,6 +192,9 @@ mod pruebas {
         a.poner("DP-3", false);
         assert_eq!(a.informe(), r#"["DP-2"]"#);
         a.poner("DP-2", false);
+        assert_eq!(a.informe(), "[]");
+        a.poner("HDMI-1", true);
+        a.olvidar();
         assert_eq!(a.informe(), "[]");
     }
 }

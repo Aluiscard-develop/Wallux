@@ -77,11 +77,11 @@ pub struct Gpu {
     pub sin_memoria: Arc<AtomicBool>,
 }
 
-/// Lado a partir del cual una textura se reduce con «mitad» o «un cuarto»: las pequeñas
-/// (partículas, máscaras, iconos) apenas ocupan y se verían borrosas.
-const LADO_MINIMO: u32 = 512;
+/// Lado mayor por debajo del cual una textura ya no se reduce con «mitad» o «un cuarto»: las
+/// pequeñas (partículas, máscaras, iconos) apenas ocupan y se verían borrosas.
+const LADO_MINIMO: u32 = 256;
 
-/// Veces que se puede reducir a la mitad un lado sin bajar de [`LADO_MINIMO`].
+/// Veces que se puede reducir a la mitad el lado mayor sin bajar de [`LADO_MINIMO`].
 fn veces(lado: u32, pedidas: u32) -> u32 {
     (0..pedidas)
         .take_while(|i| lado >> (i + 1) >= LADO_MINIMO)
@@ -245,7 +245,7 @@ impl Gpu {
                 &self.cola,
                 [t.ancho, t.alto],
                 b,
-                veces(t.ancho.min(t.alto), pedidas),
+                veces(t.ancho.max(t.alto), pedidas),
             )
         {
             return vec![vista];
@@ -265,7 +265,7 @@ impl Gpu {
             .map(|rgba| ([t.ancho, t.alto], rgba))
             .chain(t.otras_imagenes.iter().map(|(tam, rgba)| (*tam, rgba)))
             .map(|([ancho, alto], rgba)| {
-                let n = veces(ancho.min(alto), pedidas);
+                let n = veces(ancho.max(alto), pedidas);
                 if n == 0 {
                     return self.subir_rgba(ancho, alto, rgba);
                 }
@@ -1885,9 +1885,9 @@ mod pruebas {
 
     #[test]
     fn solo_se_reducen_las_texturas_grandes() {
-        assert_eq!(veces(4096, 2), 2);
-        assert_eq!(veces(1024, 2), 1);
-        assert_eq!(veces(1000, 1), 0);
+        assert_eq!(veces(1920, 2), 2);
+        assert_eq!(veces(512, 2), 1);
+        assert_eq!(veces(500, 1), 0);
         assert_eq!(veces(4096, 0), 0);
     }
 

@@ -87,6 +87,27 @@ pub(crate) fn fila(p: &Propiedad, actual: &Value, cambiada: bool) -> ItemPropied
     item
 }
 
+/// `valor` como llega de [`FilaPropiedad`] → el texto que entiende `interpretar`: el índice de
+/// un desplegable pasa a su valor y `rgb R G B` (0–255) de una muestra, a `#rrggbb`.
+pub(crate) fn desde_interfaz(tipo: &Tipo, valor: &str) -> String {
+    match (tipo, valor.strip_prefix("rgb ")) {
+        (Tipo::Desplegable(ops), _) => valor
+            .parse::<usize>()
+            .ok()
+            .and_then(|i| ops.get(i))
+            .map_or_else(|| valor.to_owned(), |(v, _)| v.clone()),
+        (Tipo::Color, Some(rgb)) => {
+            let c: Vec<u8> = rgb
+                .split_whitespace()
+                .filter_map(|c| c.parse().ok())
+                .collect();
+            c.iter()
+                .fold(String::from("#"), |t, c| format!("{t}{c:02x}"))
+        }
+        _ => valor.to_owned(),
+    }
+}
+
 impl App {
     fn lista_de(&self, id: &str) -> Resultado<(String, Vec<Propiedad>)> {
         let fondo = self
@@ -142,23 +163,7 @@ impl App {
             .iter()
             .find(|p| p.clave == clave)
             .ok_or_else(|| Error::usuario(format!("no existe el ajuste {clave}")))?;
-        let texto = match (&p.tipo, valor.strip_prefix("rgb ")) {
-            (Tipo::Desplegable(ops), _) => valor
-                .parse::<usize>()
-                .ok()
-                .and_then(|i| ops.get(i))
-                .map_or_else(|| valor.to_owned(), |(v, _)| v.clone()),
-            (Tipo::Color, Some(rgb)) => {
-                let c: Vec<u8> = rgb
-                    .split_whitespace()
-                    .filter_map(|c| c.parse().ok())
-                    .collect();
-                c.iter()
-                    .fold(String::from("#"), |t, c| format!("{t}{c:02x}"))
-            }
-            _ => valor.to_owned(),
-        };
-        let nuevo = af::interpretar(p, &texto)?;
+        let nuevo = af::interpretar(p, &desde_interfaz(&p.tipo, valor))?;
         let ruta = af::ruta(&self.rutas, id);
         let mut cambios = af::cargar(&ruta);
         af::anotar(&mut cambios, p, nuevo);
