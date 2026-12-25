@@ -36,10 +36,19 @@ pinta con su propio renderizador (Vulkan) y los gestiona, sin instalar ningún o
 - **Pantallas como en Wallpaper Engine:** cada monitor con su resolución y orientación, y cómo
   encaja el fondo (ajustar, rellenar o estirar, con vista previa), FPS, sonido y volumen; o un fondo
   extendido por todas. `wallux pantallas`, `wallux ajustar --pantalla 1 --encaje recortar --fps 30`.
-- **Pausa automática** (configuración del fondo «Wallux»): se para con una ventana a pantalla
-  completa, maximizada o cualquiera en esa pantalla (menos las que excluyas), con la pantalla
-  bloqueada, y con batería o GameMode se para o solo se calla. Espera un momento antes de seguir y,
-  si quieres, desenfoca el fondo mientras está en pausa.
+- **Opciones como las de Wallpaper Engine** (Ajustes → Reproducción, Calidad y Avanzado, o
+  `wallux opciones`):
+  - **Reproducción**: qué hace el fondo con otra app a pantalla completa, maximizada, con el foco o
+    con sonido, con la pantalla apagada o bloqueada, con batería o GameMode. Puede seguir,
+    silenciarse, ir a cámara lenta, pausarse (en esa pantalla o por una ventana de cualquiera) o
+    pararse y **liberar la memoria**.
+  - **Reglas por aplicación** (`steam_app_*@completa=liberar, krita=nada`).
+  - **Calidad**: baja, media, alta o ultra (`wallux calidad media`), o a tu gusto con FPS,
+    resplandor, resolución de las texturas y suavizado de bordes.
+  - **Avanzado**: pausar si se acaba la memoria de la gráfica, prioridad del renderizador, registro
+    con detalle, inspector y opciones de Chromium para los fondos web.
+  - `wallux opciones --de-fabrica` lo deja todo como venía.
+  - La pausa espera un momento antes de seguir y, si quieres, desenfoca el fondo mientras dura.
 - **Pantalla de bloqueo** con tu fondo: clic derecho en una tarjeta → «Poner en la pantalla de
   bloqueo», o «Igual que la pantalla principal» en «Ajustes»; también `wallux bloqueo <id>`, o `wallux bloqueo --igual` para que
   cambie con la pantalla principal (también con la playlist). Los vídeos se ven tal cual; escenas y

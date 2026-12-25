@@ -33,6 +33,14 @@ Biblioteca:
   wallux ajustar [--pantalla N] [--encaje auto|ajustar|recortar|estirar] [--fps 5-60]
                  [--silencio si|no] [--volumen 0-100] [--extender si|no] [--pausa si|no]
                  [--giro 0|90|180|270] [--voltear no|h|v|hv]
+  wallux opciones [--pantalla N] [--json]  reproducción, calidad y avanzado, como los ajustes
+                                             de Wallpaper Engine (qué hacer con otra app a
+                                             pantalla completa, con la pantalla apagada…)
+  wallux opciones <clave> <valor> [--pantalla N]
+                                           cambia una (p. ej. completa liberar, foco pausar,
+                                             texturas mitad, devtools si)
+  wallux opciones --de-fabrica             todas como venían
+  wallux calidad baja|media|alta|ultra     FPS, resplandor, texturas y suavizado de una vez
   wallux pausar | reanudar [--pantalla N]  para el fondo (ni se anima ni suena) o lo sigue
   wallux pausa [--pantalla N]              alterna entre las dos (para un atajo de teclado)
   wallux propiedades <id>                  los ajustes del fondo (colores, deslizadores…)
@@ -316,6 +324,20 @@ fn ejecutar() -> Resultado<()> {
         "pantallas" => pantallas(&rutas, solo_json(&mut args)?),
         "captura" => captura(&rutas, &mut args),
         "ajustar" => ajustar(&rutas, &mut args),
+        "opciones" => opciones(&rutas, &mut args),
+        "calidad" => {
+            let nivel = texto(&mut args)?;
+            sin_argumentos(&mut args, || {
+                if nucleo::opciones::preset(&nivel).is_none() {
+                    return Err(Error::usuario("la calidad es baja, media, alta o ultra"));
+                }
+                println!(
+                    "{}",
+                    wallux::opciones::cambiar(&rutas, &plasma_en(&rutas), None, "calidad", &nivel)?
+                );
+                Ok(())
+            })
+        }
         "pausar" => pausar(&rutas, &mut args, Some(true)),
         "reanudar" => pausar(&rutas, &mut args, Some(false)),
         "pausa" => pausar(&rutas, &mut args, None),
@@ -1729,6 +1751,95 @@ fn ajustar(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
         },
     )?;
     pantallas(rutas, false)
+}
+
+/// `wallux opciones`: lista, cambia una o las deja de fábrica.
+fn opciones(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
+    use nucleo::ajustes_fondo as af;
+    let (mut en, mut json, mut fabrica, mut sueltos) = (None, false, false, Vec::new());
+    while let Some(arg) = args.next().map_err(error_args)? {
+        match arg {
+            Long("pantalla") => en = Some(pantalla(args.value().map_err(error_args)?)?),
+            Long("json") => json = true,
+            Long("de-fabrica") => fabrica = true,
+            Value(v) => sueltos.push(v.string().map_err(error_args)?),
+            otro => return Err(error_args(otro.unexpected())),
+        }
+    }
+    let plasma = plasma_en(rutas);
+    if fabrica {
+        println!("{}", wallux::opciones::de_fabrica(rutas, &plasma)?);
+        return Ok(());
+    }
+    match sueltos.as_slice() {
+        [] => {}
+        [clave, valor] => {
+            println!(
+                "{}",
+                wallux::opciones::cambiar(rutas, &plasma, en, clave, valor)?
+            );
+            return Ok(());
+        }
+        _ => {
+            return Err(Error::usuario(
+                "usa: wallux opciones [<clave> <valor>] [--pantalla N]",
+            ));
+        }
+    }
+    let (filas, en_plasma) = wallux::opciones::leer(rutas, &plasma, en)?;
+    if json {
+        let lista: Vec<serde_json::Value> = filas
+            .iter()
+            .map(|f| {
+                serde_json::json!({
+                    "clave": f.opcion.propiedad.clave,
+                    "grupo": f.opcion.grupo.nombre(),
+                    "texto": f.opcion.propiedad.texto,
+                    "valor": f.valor,
+                    "de_fabrica": f.opcion.propiedad.original,
+                })
+            })
+            .collect();
+        println!("{}", serde_json::Value::Array(lista));
+        return Ok(());
+    }
+    let valores = wallux::opciones::valores(&filas);
+    let mut grupo = None;
+    for f in &filas {
+        let p = &f.opcion.propiedad;
+        if grupo != Some(f.opcion.grupo) {
+            grupo = Some(f.opcion.grupo);
+            println!("{}", f.opcion.grupo.nombre());
+        }
+        if !af::visible(p.condicion.as_deref(), &valores) {
+            continue;
+        }
+        let que = match &p.tipo {
+            af::Tipo::Interruptor => if f.valor.as_bool() == Some(true) {
+                "sí"
+            } else {
+                "no"
+            }
+            .to_owned(),
+            af::Tipo::Deslizador { min, max, .. } => {
+                format!("{}  ({min} a {max})", af::en_texto(&f.valor))
+            }
+            af::Tipo::Desplegable(ops) => {
+                let v = af::en_texto(&f.valor);
+                let claves: Vec<&str> = ops.iter().map(|(v, _)| v.as_str()).collect();
+                format!("{v}  ({})", claves.join(", "))
+            }
+            _ => format!("«{}»", af::en_texto(&f.valor)),
+        };
+        println!("  {:<17} {}: {que}", p.clave, p.texto);
+    }
+    if !en_plasma {
+        println!(
+            "\nNinguna pantalla usa el fondo «Wallux»: la reproducción y los FPS salen de fábrica \
+             y se aplican cuando lo pongas."
+        );
+    }
+    Ok(())
 }
 
 /// `si`: `Some(true)` pausa, `Some(false)` sigue, `None` alterna (si alguna se mueve, pausa todas).

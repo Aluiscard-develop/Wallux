@@ -2,8 +2,9 @@
 //! sin abrir ventanas. No corre en las pruebas normales:
 //! `WALLUX_CAPTURA=/tmp/a.png cargo test -p wallux-ventana --test captura -- --ignored`
 //! y `WALLUX_FONDO=<id>` para elegir el fondo (de tu biblioteca real, solo lectura), o
-//! `WALLUX_FONDO=pantallas` para la sección «Pantallas», o `WALLUX_FONDO=estudio:<id>` para el
-//! estudio de efectos.
+//! `WALLUX_FONDO=pantallas` para la sección «Pantallas», `WALLUX_FONDO=preferencias` para los
+//! Ajustes de Wallux (lee la configuración de Plasma, no la cambia), o `WALLUX_FONDO=estudio:<id>`
+//! para el estudio de efectos.
 
 use std::rc::Rc;
 
@@ -69,11 +70,13 @@ fn captura_de_los_ajustes() {
         colores: Rc::new(SinColores),
     })
     .unwrap();
-    let (ancho, alto) = (1180, 760);
+    let (ancho, alto) = (1180, if id == "preferencias" { 1900 } else { 760 });
     ventana.set_size(PhysicalSize::new(ancho, alto));
     ui.show().unwrap();
     if id == "pantallas" {
         ui.invoke_abrir_pantallas();
+    } else if id == "preferencias" {
+        ui.invoke_abrir_preferencias();
     } else if let Some(id) = id.strip_prefix("estudio:") {
         // El estudio con calidez, viñeta y grano ya puestos.
         ui.invoke_abrir_estudio(id.into());

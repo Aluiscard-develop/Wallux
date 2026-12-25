@@ -29,10 +29,19 @@ them with its own Vulkan renderer and manages them, with no other plugin to inst
   Engine playlists it's stored in Wallux, without touching its `config.json`, and applies right
   away if the playlist is playing. Each screen can play its own at the same time, or one can span
   them all: `wallux propia ajustar Noches --pantalla 1` (or `todas` = all, `extendida` = spanned).
-- **Automatic pause** (settings of the «Wallux» wallpaper): it stops with a fullscreen, maximized or
-  any window on that screen (except the ones you exclude), with the screen locked, and on battery or
-  with GameMode it stops or just mutes. It waits a moment before resuming and can blur the
-  wallpaper while paused.
+- **Options like Wallpaper Engine's** (Settings → Playback, Quality and Advanced, or
+  `wallux opciones`):
+  - **Playback**: what the wallpaper does when another app is fullscreen, maximized, focused or
+    playing audio, when the screen is off or locked, on battery or with GameMode. It can keep
+    running, mute, go slow motion, pause (on that screen or because of a window on any screen) or
+    stop and **free its memory**.
+  - **Per-app rules** (`steam_app_*@completa=liberar, krita=nada`).
+  - **Quality**: low, medium, high or ultra (`wallux calidad media`), or your own FPS, bloom,
+    texture resolution and anti-aliasing.
+  - **Advanced**: pause when video memory runs out, renderer priority, detailed log, DevTools and
+    Chromium flags for web wallpapers.
+  - `wallux opciones --de-fabrica` resets everything.
+  - The pause waits a moment before resuming and can blur the wallpaper while it lasts.
 - **Lock screen** with your wallpaper: right-click a card → «Put on the lock screen», or «Same as
   the main screen» in «Settings»; also `wallux bloqueo <id>`, or `wallux bloqueo --igual` so it
   follows the main screen (playlists too). Videos play as they are; scenes and web show their

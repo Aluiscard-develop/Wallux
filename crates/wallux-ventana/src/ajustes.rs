@@ -34,7 +34,7 @@ fn color(v: &Value) -> (Color, String) {
 }
 
 #[allow(clippy::cast_possible_truncation)] // f32 basta para un deslizador
-fn fila(p: &Propiedad, actual: &Value, cambiada: bool) -> ItemPropiedad {
+pub(crate) fn fila(p: &Propiedad, actual: &Value, cambiada: bool) -> ItemPropiedad {
     let mut item = ItemPropiedad {
         clave: p.clave.as_str().into(),
         texto: p.texto.as_str().into(),

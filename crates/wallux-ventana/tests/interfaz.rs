@@ -834,14 +834,38 @@ fn recorrido_por_la_ventana() {
     assert_eq!(ui.get_teclas_selector().row_data(0).unwrap().tecla, "z");
     ui.invoke_buscar_ajuste("batería".into());
     let visibles: Vec<bool> = ui.get_grupos_ajustes().iter().collect();
-    assert_eq!(visibles.iter().filter(|v| **v).count(), 1);
-    assert!(visibles[4], "Reglas");
+    assert_eq!(visibles.iter().filter(|v| **v).count(), 2);
+    assert!(visibles[4] && visibles[9], "Reglas y Reproducción");
     ui.invoke_buscar_ajuste("lock".into());
     assert!(ui.get_grupos_ajustes().row_data(7).unwrap());
     ui.invoke_buscar_ajuste("xyz".into());
     assert!(ui.get_sin_ajustes());
     ui.invoke_buscar_ajuste("".into());
     assert!(!ui.get_sin_ajustes());
+
+    // Opciones al estilo de Wallpaper Engine: calidad y avanzado van a opciones.toml.
+    ui.invoke_cambiar_opcion("texturas".into(), "1".into());
+    assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
+    let opciones = std::fs::read_to_string(rutas.config.join("opciones.toml")).unwrap();
+    assert!(
+        opciones.contains("texturas = \"mitad\"") && opciones.contains("calidad = \"propia\""),
+        "{opciones}"
+    );
+    let texturas = ui
+        .get_opciones_calidad()
+        .iter()
+        .find(|p| p.clave == "texturas")
+        .unwrap();
+    assert!(texturas.cambiada && texturas.indice == 1);
+    assert!(ui.get_opciones_reproduccion().row_count() > 5);
+    ui.invoke_opcion_original("texturas".into());
+    assert!(
+        std::fs::read_to_string(rutas.config.join("opciones.toml"))
+            .unwrap()
+            .contains("texturas = \"completa\"")
+    );
+    ui.invoke_opciones_de_fabrica();
+    assert!(!rutas.config.join("opciones.toml").exists());
 
     // Organizar el selector desde Ajustes.
     assert_eq!(ui.get_sel_tamano(), 100);

@@ -197,6 +197,21 @@ pub fn reiniciar_render() -> nucleo::Resultado<()> {
     }
 }
 
+/// Reinicia plasmashell (lo piden las opciones de los fondos web, que van en su entorno).
+pub fn reiniciar_plasma() -> nucleo::Resultado<()> {
+    let ok = Command::new("systemctl")
+        .args(["--user", "restart", "plasma-plasmashell.service"])
+        .status()
+        .is_ok_and(|s| s.success());
+    if ok {
+        Ok(())
+    } else {
+        Err(nucleo::Error::sistema(
+            "no se pudo reiniciar Plasma (systemctl --user restart plasma-plasmashell)",
+        ))
+    }
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;

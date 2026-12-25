@@ -648,7 +648,17 @@ export component Ventana inherits Window {
     in property <bool> sel-barra-abajo;
     in property <bool> sel-ayuda: true;
     // Buscador de Ajustes: qué grupos se ven (en el orden en que aparecen).
-    in property <[bool]> grupos-ajustes: [true, true, true, true, true, true, true, true, true];
+    in property <[bool]> grupos-ajustes: [true, true, true, true, true, true, true, true, true, true, true, true];
+    // Opciones al estilo de Wallpaper Engine (reproducción, calidad, avanzado).
+    in property <[ItemPropiedad]> opciones-reproduccion;
+    in property <[ItemPropiedad]> opciones-calidad;
+    in property <[ItemPropiedad]> opciones-avanzado;
+    // Aviso de las opciones (p. ej. ninguna pantalla usa el fondo «Wallux»).
+    in property <string> aviso-opciones;
+    callback cambiar-opcion(string /* clave */, string /* valor */);
+    callback opcion-original(string /* clave */);
+    callback opciones-de-fabrica();
+    callback reiniciar-plasma();
     in property <string> salud;
     in property <bool> salud-mirando;
     callback comprobar-salud();
@@ -1063,6 +1073,73 @@ export component Ventana inherits Window {
                     }
                     if root.sin-ajustes: Apoyo {
                         text: @tr("Ningún ajuste coincide.");
+                    }
+
+                    if root.grupos-ajustes[9]: VerticalLayout {
+                        spacing: 8px;
+                        TituloGrupo { text: @tr("Reproducción"); }
+                        Apoyo {
+                            text: @tr("Qué hace el fondo con otras apps, con la pantalla apagada o bloqueada, con batería… «Pausar» deja una foto; «liberar» además suelta la memoria y lo vuelve a cargar al seguir.");
+                        }
+                        if root.aviso-opciones != "": Apoyo { text: root.aviso-opciones; }
+                        for p in root.opciones-reproduccion: FilaPropiedad {
+                            datos: p;
+                            cambiar(v) => { root.cambiar-opcion(p.clave, v); }
+                            original => { root.opcion-original(p.clave); }
+                        }
+                        Apoyo {
+                            text: @tr("Reglas: app[@abierta|foco|maximizada|completa]=acción, separadas por comas (p. ej. steam_app_*@completa=liberar, krita=nada). La app es su id o el título de la ventana; * vale cualquier texto.");
+                        }
+                    }
+                    if root.grupos-ajustes[10]: VerticalLayout {
+                        spacing: 8px;
+                        TituloGrupo { text: @tr("Calidad"); }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            for nivel in [
+                                { clave: "baja", texto: @tr("Baja") },
+                                { clave: "media", texto: @tr("Media") },
+                                { clave: "alta", texto: @tr("Alta") },
+                                { clave: "ultra", texto: @tr("Ultra") },
+                            ]: Button {
+                                text: nivel.texto;
+                                accessible-label: @tr("Calidad {}", nivel.texto);
+                                clicked => { root.cambiar-opcion("calidad", nivel.clave); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+                        for p in root.opciones-calidad: FilaPropiedad {
+                            datos: p;
+                            cambiar(v) => { root.cambiar-opcion(p.clave, v); }
+                            original => { root.opcion-original(p.clave); }
+                        }
+                        Apoyo {
+                            text: @tr("Las escenas se vuelven a cargar al cambiar la calidad. Sombras, oclusión y reflejos no están: el renderizador de Wallux pinta escenas 2D.");
+                        }
+                    }
+                    if root.grupos-ajustes[11]: VerticalLayout {
+                        spacing: 8px;
+                        TituloGrupo { text: @tr("Avanzado"); }
+                        for p in root.opciones-avanzado: FilaPropiedad {
+                            datos: p;
+                            cambiar(v) => { root.cambiar-opcion(p.clave, v); }
+                            original => { root.opcion-original(p.clave); }
+                        }
+                        Apoyo {
+                            text: @tr("Las de los fondos web valen al reiniciar Plasma. «Todo como venía» deja también la reproducción, la calidad y los FPS de fábrica.");
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Button {
+                                text: @tr("Reiniciar Plasma");
+                                clicked => { root.reiniciar-plasma(); }
+                            }
+                            Button {
+                                text: @tr("Todo como venía");
+                                clicked => { root.opciones-de-fabrica(); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
                     }
 
                     if root.grupos-ajustes[0]: VerticalLayout {

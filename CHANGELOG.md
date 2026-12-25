@@ -7,6 +7,20 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### Español
 
+- **Opciones como las de Wallpaper Engine** (Ajustes → Reproducción, Calidad y Avanzado;
+  `wallux opciones`, `wallux calidad`):
+  - **Reproducción**: una acción para cada caso (otra app a pantalla completa, maximizada, con el
+    foco, cualquier ventana, otra app con sonido, pantalla apagada o bloqueada, batería, GameMode):
+    seguir, silenciar, cámara lenta, pausar (también por una ventana de otra pantalla) o parar y
+    liberar la memoria.
+  - **Reglas por aplicación**, y el fondo se pausa al apagarse la pantalla (lo avisa
+    `wallux-render`).
+  - **Calidad** baja, media, alta y ultra: FPS, resplandor, resolución de las texturas y suavizado
+    de bordes por supermuestreo.
+  - **Avanzado**: pausar si se acaba la memoria de la gráfica, prioridad del renderizador, registro
+    con detalle, inspector (DevTools) y opciones de Chromium para los fondos web.
+  - «Todo como venía» lo devuelve todo a lo de fábrica.
+  - Lo que ya tenías configurado en la pausa automática se respeta.
 - **«Wallux ASCII» acepta enlaces**: `wallux ascii <enlace>` (o pegarlo en las propiedades del
   fondo) baja la imagen o el vídeo, lo convierte a ASCII y lo pone. Directos con `curl`; YouTube y
   otros sitios, con `yt-dlp` si lo tienes, en 480p y enseñando cuánto lleva. Vale en cualquier
@@ -186,6 +200,19 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### English
 
+- **Options like Wallpaper Engine's** (Settings → Playback, Quality and Advanced;
+  `wallux opciones`, `wallux calidad`):
+  - **Playback**: one action per case (another app fullscreen, maximized, focused, any window,
+    another app playing audio, screen off or locked, battery, GameMode): keep running, mute, slow
+    motion, pause (also because of a window on another screen) or stop and free memory.
+  - **Per-app rules**, and the wallpaper pauses when the screen turns off (`wallux-render` reports
+    it).
+  - **Quality** low, medium, high and ultra: FPS, bloom, texture resolution and supersampling
+    anti-aliasing.
+  - **Advanced**: pause when video memory runs out, renderer priority, detailed log, DevTools and
+    Chromium flags for web wallpapers.
+  - «Reset» puts everything back to defaults.
+  - Your existing automatic-pause settings are kept.
 - **"Wallux ASCII" takes links**: `wallux ascii <link>` (or paste it in the wallpaper's properties)
   downloads the image or video, turns it into ASCII and sets it. Direct links use `curl`; YouTube and
   other sites use `yt-dlp` if installed, at 480p and showing progress. Works in any file property.

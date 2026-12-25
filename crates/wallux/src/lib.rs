@@ -6,6 +6,7 @@ pub mod desinstalar;
 pub mod enlace;
 pub mod inactividad;
 pub mod json;
+pub mod opciones;
 pub mod optimizar;
 pub mod reglas_cli;
 pub mod rotador;

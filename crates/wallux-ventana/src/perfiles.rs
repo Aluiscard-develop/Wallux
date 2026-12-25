@@ -313,7 +313,7 @@ pub(crate) fn insignias(rutas: &Rutas, mostrar: bool) -> Resultado<String> {
 
 /// Palabras de cada grupo de «Ajustes», en español e inglés, para el buscador. Mismo orden que en
 /// `app.slint`.
-const GRUPOS: [&str; 9] = [
+const GRUPOS: [&str; 12] = [
     "selector atajo teclado insignias tipo raton pasar vista previa video gif imagenes nuevas \
      reducir comprimir optimizar shortcut badges hover preview images compress",
     "selector en pantalla tamano altura barra lista filtros abajo arriba ayuda organizar modos \
@@ -328,6 +328,13 @@ const GRUPOS: [&str; 9] = [
     "pantalla de bloqueo bloqueo sddm lock screen",
     "estado salud servicios memoria registros cuadros ritmo renderizador version nueva \
      status health services memory logs frames renderer version update",
+    "reproduccion pausa pausar pantalla completa maximizada foco ventana apps aplicaciones reglas \
+     sonido apagada bloqueada bateria gamemode liberar memoria lenta playback pause fullscreen \
+     maximized focused rules audio sleep battery",
+    "calidad fps resplandor bloom posprocesado texturas resolucion suavizado antialiasing \
+     quality post processing textures anti aliasing",
+    "avanzado prioridad memoria grafica vram registro log devtools chromium cef web plasma \
+     fabrica restablecer advanced priority logs reset",
 ];
 
 /// Qué grupos de «Ajustes» se ven con `texto` (todas sus palabras tienen que aparecer).

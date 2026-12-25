@@ -8,6 +8,7 @@ mod estudio;
 pub mod idioma;
 mod medidas;
 mod miniaturas;
+mod opciones;
 mod pasar;
 mod perfiles;
 mod reglas;
@@ -1012,6 +1013,9 @@ fn conectar_pantallas(ui: &Ventana) {
             ui.set_mensaje("".into());
             app.pintar_atajo(ui);
             app.pintar_bloqueo(ui);
+            if let Err(e) = app.pintar_opciones(ui) {
+                mostrar(ui, Err(e));
+            }
         });
     });
     let c = con_ui(ui);
@@ -1269,6 +1273,7 @@ fn conectar(ui: &Ventana) {
     conectar_fijar(ui);
     conectar_estudio(ui);
     ajustes::conectar_ajustes(ui);
+    opciones::conectar_opciones(ui);
     conectar_salud(ui);
     conectar_workshop(ui);
 }
