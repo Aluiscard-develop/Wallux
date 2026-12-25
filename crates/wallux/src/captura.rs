@@ -119,6 +119,10 @@ pub fn ordenes(fondo: &Fondo, tam: [u32; 2], salida: &Path) -> Vec<(String, Vec<
                         "--headless".into(),
                         "--hide-scrollbars".into(),
                         "--allow-file-access-from-files".into(),
+                        // Sin ventana no hay gráfica: WebGL por software, o los fondos que la
+                        // usan (Wallux ASCII) solo dicen que hace falta.
+                        "--use-angle=swiftshader".into(),
+                        "--enable-unsafe-swiftshader".into(),
                         "--virtual-time-budget=3000".into(),
                         format!("--window-size={ancho},{alto}"),
                         format!("--screenshot={salida}"),
