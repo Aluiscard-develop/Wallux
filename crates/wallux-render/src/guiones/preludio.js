@@ -311,12 +311,20 @@ globalThis.__wallux = {
   // Todo lo que hay en la escena, antes de cargar ningún guion.
   escena(propiedades, dibujadas, otros) {
     for (const k of Object.keys(propiedades)) engine.userProperties[k] = propio(propiedades[k]);
-    for (const { nombre, tam, ...valores } of dibujadas) {
+    for (const { nombre, tam, padre, ...valores } of dibujadas) {
       const c = nuevaCapa(nombre, valores);
       c.size = new Vec2(tam);
       Object.defineProperty(c, '__numero', { value: capas.length });
       Object.defineProperty(c, '__visto', { value: null, writable: true });
+      // Los docks y menús miran si su grupo (la capa padre) está a la vista.
+      if (padre !== null && padre !== undefined) {
+        c.getParent = () => usar(capas[padre]) || null;
+      }
+      Object.defineProperty(c, '__padre', { value: padre ?? null });
       capas.push(c);
+    }
+    for (const c of capas) {
+      c.getChildren = () => capas.filter((h) => h.__padre === c.__numero).map(usar);
     }
     for (const n of otros) if (!capas.some((c) => c.name === n)) capas.push(nuevaCapa(n));
   },

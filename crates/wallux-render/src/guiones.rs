@@ -123,6 +123,7 @@ fn capa_en_json(c: &Capa) -> serde_json::Value {
         "alpha": c.alfa,
         "color": c.color,
         "visible": c.visible,
+        "padre": c.padre,
     })
 }
 
@@ -435,6 +436,23 @@ mod pruebas {
             ]
         );
         assert_eq!(g.sonidos, [("música".to_owned(), true)]);
+        assert_eq!(g.avisos, Vec::<String>::new());
+    }
+
+    #[test]
+    fn la_capa_conoce_a_su_padre_y_a_sus_hijas() {
+        // Como el dock de iconos: si el grupo está oculto, el icono no hace nada.
+        let codigo = "export function update(v) {
+                const p = thisLayer.getParent();
+                return p && !p.visible && p.getChildren().length === 1 ? 0.25 : 1;
+            }";
+        let mut dock = capa("dock", Vec::new());
+        dock.visible = false;
+        let mut icono = capa("icono", vec![guion(Propiedad::Alfa, codigo, json!(null))]);
+        icono.padre = Some(0);
+        let mut g = Guiones::nuevos(&escena(&[dock, icono])).unwrap();
+        let cambios = g.cuadro(&marco(0.0, &Espectro::default()));
+        assert_eq!(cambios, [(1, Propiedad::Alfa, Cambio::Numero(0.25))]);
         assert_eq!(g.avisos, Vec::<String>::new());
     }
 

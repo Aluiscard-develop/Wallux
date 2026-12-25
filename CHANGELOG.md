@@ -21,6 +21,8 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
     con detalle, inspector (DevTools) y opciones de Chromium para los fondos web.
   - «Todo como venía» lo devuelve todo a lo de fábrica.
   - Lo que ya tenías configurado en la pausa automática se respeta.
+- **Guiones de escena**: `getParent()` y `getChildren()` dan la capa padre y las hijas (antes,
+  nada). Los docks de iconos, como el de «Aesthetic Media Visualizer», ya no fallan en cada cuadro.
 - **«Wallux ASCII» acepta enlaces**: `wallux ascii <enlace>` (o pegarlo en las propiedades del
   fondo) baja la imagen o el vídeo, lo convierte a ASCII y lo pone. Directos con `curl`; YouTube y
   otros sitios, con `yt-dlp` si lo tienes, en 480p y enseñando cuánto lleva. Vale en cualquier
@@ -213,6 +215,9 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
     Chromium flags for web wallpapers.
   - «Reset» puts everything back to defaults.
   - Your existing automatic-pause settings are kept.
+- **Scene scripts**: `getParent()` and `getChildren()` return the parent and child layers (they
+  returned nothing). Icon docks, like the one in «Aesthetic Media Visualizer», no longer fail every
+  frame.
 - **"Wallux ASCII" takes links**: `wallux ascii <link>` (or paste it in the wallpaper's properties)
   downloads the image or video, turns it into ASCII and sets it. Direct links use `curl`; YouTube and
   other sites use `yt-dlp` if installed, at 480p and showing progress. Works in any file property.
