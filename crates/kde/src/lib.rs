@@ -383,6 +383,18 @@ pub fn script_leer() -> String {
     )
 }
 
+/// Lee esas claves del fondo «Wallux» de cada escritorio que lo usa: `[{id, pantalla, v:{…}}]`.
+/// Las que no se han guardado no salen (se toma lo de fábrica).
+pub fn script_leer_claves(claves: &[&str]) -> String {
+    format!(
+        "var K={};var r=[];desktops().forEach(function(d){{if(d.wallpaperPlugin!==\"{PLUGIN_WALLUX}\")return;\
+         d.currentConfigGroup={GRUPO_JS};var v={{}};K.forEach(function(k){{var x=d.readConfig(k);\
+         if(x!==undefined&&x!==null)v[k]=x;}});r.push({{id:d.id,pantalla:d.screen,v:v}});}});\
+         print(JSON.stringify(r));",
+        json!(claves)
+    )
+}
+
 /// Clave especial de [`script_escribir`]: cambia el plugin del escritorio antes de escribir. Se puede
 /// pasar a uno de los nuestros, o de uno de los nuestros al que hubiera antes.
 pub const CAMBIAR_PLUGIN: &str = "_plugin";
@@ -853,6 +865,55 @@ impl<S: Shell> Plasma<S> {
         Ok(cambios.len())
     }
 
+    /// Valores de esas claves en cada pantalla con el fondo «Wallux», por orden de pantalla.
+    pub fn leer_claves(
+        &self,
+        claves: &[&str],
+    ) -> Resultado<Vec<(i32, serde_json::Map<String, Value>)>> {
+        let salida = self.shell.evaluar(&script_leer_claves(claves))?;
+        let inesperada =
+            || Error::sistema(format!("respuesta inesperada de plasmashell: {salida:?}"));
+        let linea = salida.trim().lines().last().ok_or_else(inesperada)?;
+        let datos: Value = serde_json::from_str(linea).map_err(|_| inesperada())?;
+        let mut lista: Vec<(i32, serde_json::Map<String, Value>)> = datos
+            .as_array()
+            .ok_or_else(inesperada)?
+            .iter()
+            .filter_map(|d| {
+                let pantalla = i32::try_from(d.get("pantalla")?.as_i64()?).ok()?;
+                Some((pantalla, d.get("v")?.as_object()?.clone()))
+            })
+            .collect();
+        lista.sort_by_key(|(p, _)| *p);
+        Ok(lista)
+    }
+
+    /// Escribe esas claves en el fondo «Wallux» de la pantalla pedida (o de todas las que lo
+    /// usan). Devuelve en cuántas.
+    pub fn escribir_claves(
+        &self,
+        pantalla: Option<i32>,
+        valores: &serde_json::Map<String, Value>,
+    ) -> Resultado<usize> {
+        let destinos: Vec<Escritorio> = self
+            .destinos(pantalla)?
+            .into_iter()
+            .filter(|e| e.plugin == PLUGIN_WALLUX)
+            .collect();
+        if destinos.is_empty() {
+            return Err(Error::usuario(
+                "ninguna pantalla usa el fondo «Wallux» (estas opciones son suyas; pásalas con \
+                 «wallux motor wallux»)",
+            ));
+        }
+        let cambios: BTreeMap<i64, Value> = destinos
+            .iter()
+            .map(|e| (e.id, Value::Object(valores.clone())))
+            .collect();
+        self.shell.evaluar(&script_escribir(&cambios))?;
+        Ok(destinos.len())
+    }
+
     /// Anota en el escritorio el nodo de `PipeWire` por el que `wallux-render` le manda la imagen.
     pub fn anotar_nodo(&self, escritorio: i64, nodo: u32) -> Resultado<()> {
         let cambios = BTreeMap::from([(escritorio, json!({ "NodeId": nodo }))]);
@@ -949,6 +1010,21 @@ mod pruebas {
     }
 
     const SALIDA: &str = r#"[{"id":500,"pantalla":0,"plugin":"com.github.catsout.wallpaperEngineKde","fuente":"file:$HOME/x/1/scene.json+scene","workshop":"1","aleatorio":"true"},{"id":501,"pantalla":1,"plugin":"org.kde.image","fuente":"","workshop":"","aleatorio":"false"}]"#;
+
+    #[test]
+    fn claves_del_fondo_wallux_se_leen_y_se_escriben() {
+        let shell = ShellFalso {
+            respuesta: r#"[{"id":501,"pantalla":1,"v":{"AlFoco":"pausar"}},{"id":500,"pantalla":0,"v":{}}]"#.into(),
+            ..ShellFalso::default()
+        };
+        let p = Plasma::nuevo(shell, PathBuf::from("/no"), PathBuf::from("/home/u"));
+        let leidas = p.leer_claves(&["AlFoco", "Fps"]).unwrap();
+        assert_eq!(leidas.len(), 2);
+        assert_eq!(leidas[0].0, 0);
+        assert_eq!(leidas[1].1["AlFoco"], "pausar");
+        let script = &p.shell.scripts.borrow()[0];
+        assert!(script.contains(r#"["AlFoco","Fps"]"#) && script.contains(PLUGIN_WALLUX));
+    }
 
     #[test]
     fn lienzo_y_giro_se_leen_y_se_escriben() {

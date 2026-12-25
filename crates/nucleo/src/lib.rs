@@ -16,6 +16,7 @@ pub mod etiquetas;
 pub mod filtro;
 pub mod inicio;
 pub mod metadatos;
+pub mod opciones;
 pub mod propias;
 pub mod protocolo;
 pub mod reglas;
