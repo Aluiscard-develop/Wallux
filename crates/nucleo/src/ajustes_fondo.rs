@@ -196,6 +196,15 @@ pub fn guardar(ruta: &Path, cambios: &Map<String, Value>) -> Resultado<()> {
     crate::escribir_atomico(ruta, texto.as_bytes())
 }
 
+/// Apunta `valor` en los cambios; si es el que trae el fondo, deja de contar como cambio.
+pub fn anotar(cambios: &mut Map<String, Value>, p: &Propiedad, valor: Value) {
+    if valor == p.original {
+        cambios.remove(&p.clave);
+    } else {
+        cambios.insert(p.clave.clone(), valor);
+    }
+}
+
 fn color(texto: &str) -> Option<String> {
     let t = texto.trim();
     if let Some(hex) = t.strip_prefix('#') {

@@ -21,6 +21,10 @@ pub trait Sistema {
     fn elegir_archivo(&self, _filtro: &str) -> Resultado<Option<PathBuf>> {
         Ok(None)
     }
+    /// Quien baja los enlaces: una función suelta, porque se llama desde otro hilo.
+    fn bajador(&self) -> crate::enlace::Bajador {
+        crate::enlace::bajar
+    }
 }
 
 /// Página del Workshop de Wallpaper Engine en el cliente de Steam: al suscribirte, Steam descarga

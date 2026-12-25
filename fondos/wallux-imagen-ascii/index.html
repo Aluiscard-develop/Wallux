@@ -56,6 +56,7 @@ const conf = {
   musica: 60,         // cuánto reacciona al sonido (0..100)
   terminal: false,    // línea de estado y consola abajo
   contraste: 1.0,
+  aclarar: true,      // sube solo el brillo de un archivo oscuro
   celdas: 0.3,        // fondo tenue de cada celda (0..1)
   glifos: "ascii",    // ascii | bloques | puntos
   barrido: false,
@@ -134,7 +135,7 @@ function escena(g, w, h, t) {
 // Los GIF (y WebP/APNG animados) se decodifican cuadro a cuadro con ImageDecoder: un <img> pintado
 // en un lienzo se queda en el primero.
 const VIDEO = /\.(mp4|webm|mkv|mov|m4v|ogv)$/i, ANIMADA = /\.(gif|webp|a?png|avif)$/i;
-let medio = null, turno = 0, enPausa = false;
+let medio = null, turno = 0, enPausa = false, cargando = false;
 
 function direccion(valor) {
   if (!valor || /^(file|data|https?|blob):/.test(valor)) return valor;
@@ -234,6 +235,7 @@ function abrirImagen(url) {
 async function cargar(valor) {
   const mio = ++turno, url = direccion(valor);
   let nuevo = null;
+  cargando = !!url;
   avisar("");
   if (url) {
     const nombre = url.startsWith("data:") ? "" : nombreDe(url);
@@ -244,12 +246,13 @@ async function cargar(valor) {
         if (!nuevo) nuevo = await abrirImagen(url);
       }
     } catch (e) {
-      if (mio === turno) avisar(`No se pudo abrir ${nombre ? "«" + nombre + "»" : "el archivo"}: ${e.message}`);
+      if (mio === turno && /^https?:/.test(url)) avisar(`No se pudo abrir el enlace. Con Wallux: wallux ascii ${url}`);
+      else if (mio === turno) avisar(`No se pudo abrir ${nombre ? "«" + nombre + "»" : "el archivo"}: ${e.message}`);
     }
   }
   if (mio !== turno) { if (nuevo) nuevo.cerrar(); return; }   // ya se eligió otro
   if (medio) medio.cerrar();
-  medio = nuevo;
+  medio = nuevo; cargando = false;
   if (medio && enPausa) medio.pausar(true);
   alCambiarMedio();
 }
@@ -262,7 +265,28 @@ function avisar(texto) {
   if (texto) borrarAviso = setTimeout(() => { a.hidden = true; }, 15000);
 }
 
-function alCambiarMedio() { hayTextura = false; }
+function alCambiarMedio() { hayTextura = false; ganancia = 0; }
+
+// ---------- brillo solo ----------
+// Un vídeo nocturno saldría casi negro: las zonas más claras (percentil 95) se suben hasta 0,8, sin
+// pasar de ×3,5. Poco a poco, para que un corte de plano no dé un fogonazo; un fundido a negro no cuenta.
+const muestra = document.createElement("canvas"); muestra.width = 48; muestra.height = 27;
+const lupa = muestra.getContext("2d", { willReadFrequently: true });
+let ganancia = 0, meta = 1, medido = -1e9;   // ganancia 0 = archivo recién puesto
+function medirBrillo(cuadro) {
+  const ahora = performance.now();
+  if (ganancia && ahora - medido < 500) return;
+  medido = ahora;
+  try {
+    lupa.globalCompositeOperation = "copy";
+    lupa.drawImage(cuadro, 0, 0, 48, 27);
+    const d = lupa.getImageData(0, 0, 48, 27).data, luces = [];
+    for (let i = 0; i < d.length; i += 4) luces.push(Math.max(0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2], 0.7 * Math.max(d[i], d[i + 1], d[i + 2])) / 255);
+    luces.sort((a, b) => a - b);
+    const claro = luces[Math.floor(luces.length * 0.95)];
+    if (claro > 0.04) { meta = Math.min(3.5, Math.max(1, 0.8 / claro)); ganancia ||= meta; }
+  } catch (_) { meta = ganancia = 1; }
+}
 
 // ---------- gráfica ----------
 const VERTICES = `#version 300 es
@@ -276,6 +300,7 @@ uniform vec3 raton;                         // celda del cursor y fuerza (0..1)
 uniform float grave, golpe;                 // graves suavizados y golpe del bombo
 uniform int modo;                           // 0 imagen, 1 acento, 2 un tono
 uniform vec3 tono, acento, fondo;
+uniform float sube;                         // brillo automático
 uniform bool escena, llueve;                // escena animada: el alfa trae el brillo
 float azar(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 uniform vec3 fallos[4];                     // fila, alto y desplazamiento de cada fallo
@@ -307,7 +332,8 @@ void main() {
     sale.rgb = mix(fondo, e.rgb * (1.0 + golpe * 0.25), s);
     return;
   }
-  vec3 col = textureLod(fuente, uv, nivel).rgb;
+  vec3 col = textureLod(fuente, uv, nivel).rgb * sube;
+  col /= max(1.0, max(col.r, max(col.g, col.b)));   // sin quemar ni cambiar el tono
   if (modo == 1) {
     // Se queda el color parecido al acento; el resto pasa a plata fría, con los negros hundidos.
     vec3 m = matiz(col), a = matiz(acento);
@@ -742,7 +768,11 @@ const fallos = new Float32Array(12);
 function pintar(t, dt) {
   if (medio) {
     const cuadro = medio.tomar();
-    if (cuadro) subir(cuadro, medio.ancho, medio.alto);
+    if (cuadro) { subir(cuadro, medio.ancho, medio.alto); if (conf.aclarar || !medio.movil) medirBrillo(cuadro); }
+    if (ganancia) ganancia += (meta - ganancia) * Math.min(1, dt * 1.5);
+  } else if (cargando) {
+    // Nada: que no asome la escena mientras se abre tu archivo.
+    return;
   } else if (enEscena()) {
     pintarEscena(dt);
   } else {
@@ -774,6 +804,7 @@ function pintar(t, dt) {
   gl.uniform1f(u.t, t % 3600);
   gl.uniform1f(u.contraste, conf.contraste);
   gl.uniform1f(u.celdas, conf.celdas);
+  gl.uniform1f(u.sube, medio && conf.aclarar && ganancia || 1);
   gl.uniform1f(u.banda, conf.barrido ? ((t * 0.12) % 1.3 - 0.15) * filas : -100);
   gl.uniform1i(u.modo, { imagen: 0, tono: 2 }[conf.colores] ?? 1);
   gl.uniform1f(u.luz, conf.luz);
@@ -831,7 +862,7 @@ window.wallpaperPropertyListener = {
     if (p.musica) conf.musica = Number(p.musica.value);
     if (p.luz) conf.luz = Number(p.luz.value) / 100;
     if (p.fps) conf.fps = Number(p.fps.value);
-    for (const k of ["raton", "acercar", "terminal", "barrido", "glitch", "reloj", "segundos", "formato24"]) if (p[k]) conf[k] = !!p[k].value;
+    for (const k of ["raton", "acercar", "aclarar", "terminal", "barrido", "glitch", "reloj", "segundos", "formato24"]) if (p[k]) conf[k] = !!p[k].value;
     if (gl) medir();
     if (p.imagen) conf.imagen = p.imagen.value || "";
     if (gl && p.imagen) cargar(p.imagen.value || IMAGEN_INCRUSTADA);

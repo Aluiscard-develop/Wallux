@@ -65,7 +65,8 @@ pinta con su propio renderizador (Vulkan) y los gestiona, sin instalar ningún o
   que había antes de usarlo, fuera cual fuera.
 
 Ligero: rotador de ~4 MB y 0 % de CPU en reposo; la ventana (~50 MB) y el selector (~65 MB) se
-cierran del todo. Sin red, sin telemetría, y nunca escribe en los archivos de Wallpaper Engine.
+cierran del todo. Sin telemetría, sin red salvo lo que pidas
+(Workshop, letras de canciones, bajar un enlace), y nunca escribe en los archivos de Wallpaper Engine.
 
 La ventana y el selector siguen el idioma del sistema: en español si está en español y en inglés
 si no. La CLI y sus mensajes, por ahora, solo en español.
@@ -154,6 +155,11 @@ prueban con parámetros, por ejemplo `index.html?paleta=rojo`.
   noche, humo, planeta con anillo, lluvia de símbolos u ondas, con seis paletas. Reacciona al ratón y
   a la música. El archivo se elige en las propiedades del fondo («Elegir…») o con
   `wallux propiedades wallux-wallux-imagen-ascii imagen ~/Vídeos/algo.mp4`.
+  También vale un **enlace**: pégalo en las propiedades o usa
+  `wallux ascii 'https://www.youtube.com/watch?v=…'` (entre comillas), que lo baja, lo convierte y
+  lo pone. Los enlaces directos a una imagen o un vídeo van sin nada más; YouTube y otros sitios
+  necesitan `yt-dlp` y `deno` (`sudo pacman -S yt-dlp deno`). Se guarda en
+  `~/.local/share/wallux/enlaces/`, solo la imagen (720p, sin sonido) y para tu uso.
   `python3 incrustar.py foto.jpg` lo mete dentro del `index.html`.
 - `wallux-letras`: letras de canciones que se escriben como código (estilo «kinetic lyrics»),
   sincronizadas con lo que suena (integración de medios de Wallpaper Engine o MPRIS en Wallux; la

@@ -81,6 +81,11 @@ impl Rutas {
         crate::agregar::carpeta(&self.datos)
     }
 
+    /// Lo que se baja de un enlace para usarlo en las propiedades de un fondo.
+    pub fn enlaces(&self) -> PathBuf {
+        self.datos.join("enlaces")
+    }
+
     pub fn ocultos(&self) -> PathBuf {
         self.config.join("ocultos.toml")
     }

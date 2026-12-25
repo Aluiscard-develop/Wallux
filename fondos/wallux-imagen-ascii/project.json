@@ -176,8 +176,15 @@
         "value": 100,
         "editable": true
       },
-      "celdas": {
+      "aclarar": {
         "order": 11,
+        "text": "Aclarar solo los archivos oscuros",
+        "type": "bool",
+        "value": true,
+        "condition": "imagen.value"
+      },
+      "celdas": {
+        "order": 12,
         "text": "Fondo de celdas (%)",
         "type": "slider",
         "min": 0,
@@ -192,7 +199,7 @@
         "max": 120,
         "value": 40,
         "editable": true,
-        "order": 12
+        "order": 13
       },
       "luz": {
         "text": "Luz desde arriba (%)",
@@ -201,19 +208,19 @@
         "max": 100,
         "value": 35,
         "editable": true,
-        "order": 13
+        "order": 14
       },
       "acercar": {
         "text": "Zoom lento",
         "type": "bool",
         "value": true,
-        "order": 14
+        "order": 15
       },
       "raton": {
         "text": "Reacciona al ratón",
         "type": "bool",
         "value": true,
-        "order": 15
+        "order": 16
       },
       "musica": {
         "text": "Reacciona a la música (%)",
@@ -222,48 +229,48 @@
         "max": 100,
         "value": 60,
         "editable": true,
-        "order": 16
+        "order": 17
       },
       "terminal": {
         "text": "Consola abajo",
         "type": "bool",
         "value": false,
-        "order": 17
+        "order": 18
       },
       "barrido": {
-        "order": 18,
+        "order": 19,
         "text": "Barrido de escaneo",
         "type": "bool",
         "value": false
       },
       "glitch": {
-        "order": 19,
+        "order": 20,
         "text": "Fallos (glitch)",
         "type": "bool",
         "value": false
       },
       "reloj": {
-        "order": 20,
+        "order": 21,
         "text": "Reloj",
         "type": "bool",
         "value": false
       },
       "segundos": {
-        "order": 21,
+        "order": 22,
         "text": "Segundos",
         "type": "bool",
         "value": false,
         "condition": "reloj.value"
       },
       "formato24": {
-        "order": 22,
+        "order": 23,
         "text": "Formato 24 h",
         "type": "bool",
         "value": true,
         "condition": "reloj.value"
       },
       "fps": {
-        "order": 23,
+        "order": 24,
         "text": "Cuadros por segundo",
         "type": "slider",
         "min": 10,

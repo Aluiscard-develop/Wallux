@@ -55,7 +55,7 @@ them with its own Vulkan renderer and manages them, with no other plugin to inst
   settings you had before using it, whatever they were.
 
 Lightweight: the rotator uses ~4 MB and 0% CPU when idle; the window (~50 MB) and the picker
-(~65 MB) close completely. No network, no telemetry, and it never writes to Wallpaper Engine's
+(~65 MB) close completely. No telemetry, no network except for what you ask for, and it never writes to Wallpaper Engine's
 files.
 
 The window and the picker follow your system language: Spanish if it's Spanish, English

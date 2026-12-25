@@ -7,6 +7,11 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### Español
 
+- **«Wallux ASCII» acepta enlaces**: `wallux ascii <enlace>` (o pegarlo en las propiedades del
+  fondo) baja la imagen o el vídeo, lo convierte a ASCII y lo pone. Directos con `curl`; YouTube y
+  otros sitios, con `yt-dlp` si lo tienes. Vale en cualquier propiedad de tipo archivo.
+- **«Wallux ASCII» aclara solo los archivos oscuros** (se puede apagar) y ya no deja asomar la escena
+  mientras se abre tu archivo.
 - **Fondo «Wallux Letras»** (`fondos/wallux-letras`): letras de canciones que se escriben como
   código, **sincronizadas con la canción que suena** (letras de LRCLIB), en un editor (con
   JavaScript de mentira alrededor de cada verso) o en una terminal, con **tema oscuro o claro**, varios cursores,
@@ -177,6 +182,11 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### English
 
+- **"Wallux ASCII" takes links**: `wallux ascii <link>` (or paste it in the wallpaper's properties)
+  downloads the image or video, turns it into ASCII and sets it. Direct links use `curl`; YouTube and
+  other sites use `yt-dlp` if installed. Works in any file property.
+- **"Wallux ASCII" brightens dark files** on its own (can be turned off), and the built-in scene no
+  longer shows while your file opens.
 - **"Wallux ASCII" and "Imagen ASCII" are now a single wallpaper** that takes images, GIFs and
   videos, with a new look (silver plus one vivid color, falling petals, light and slow zoom). Without
   a file it draws a scene (night, smoke, planet, rain or waves). It reacts to the mouse and to music.

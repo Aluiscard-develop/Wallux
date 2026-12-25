@@ -3,6 +3,7 @@
 pub mod captura;
 pub mod cliente;
 pub mod desinstalar;
+pub mod enlace;
 pub mod inactividad;
 pub mod json;
 pub mod optimizar;

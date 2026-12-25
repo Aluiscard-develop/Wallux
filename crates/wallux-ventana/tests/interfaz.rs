@@ -185,6 +185,18 @@ impl wallux::desinstalar::Sistema for SistemaFalso {
     fn elegir_archivo(&self, _filtro: &str) -> nucleo::Resultado<Option<std::path::PathBuf>> {
         Ok(self.1.borrow_mut().take())
     }
+
+    fn bajador(&self) -> wallux::enlace::Bajador {
+        |rutas, enlace| {
+            if enlace.contains("roto") {
+                return Err(nucleo::Error::usuario("Video unavailable"));
+            }
+            let ruta = rutas.enlaces().join("clip.webm");
+            std::fs::create_dir_all(rutas.enlaces()).unwrap();
+            std::fs::write(&ruta, b"x").unwrap();
+            Ok(ruta)
+        }
+    }
 }
 
 /// kglobalaccel de mentira: rechaza Meta+L como si ya lo usara otra acción.
@@ -267,6 +279,37 @@ fn en_ingles() {
     );
     ui.hide().unwrap();
     idioma::fijar(Idioma::Espanol);
+}
+
+/// Un enlace se baja en otro hilo y queda puesto; si falla, se dice y no cambia nada.
+fn enlaces_de_una_propiedad(ui: &Ventana) {
+    let foto = || {
+        ui.get_lista_propiedades()
+            .iter()
+            .find(|p| p.clave == "foto")
+            .unwrap()
+            .valor
+    };
+    let bajar = |enlace: &str| {
+        ui.invoke_cambiar_propiedad("foto".into(), enlace.into());
+        assert!(ui.get_bajando());
+        for _ in 0..200 {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            slint::invoke_from_event_loop(|| slint::quit_event_loop().unwrap()).unwrap();
+            slint::run_event_loop_until_quit().unwrap();
+            if !ui.get_bajando() {
+                return;
+            }
+        }
+        panic!("el enlace no terminó de bajar");
+    };
+    bajar("https://a.b/roto");
+    assert!(ui.get_mensaje_error());
+    assert_eq!(foto(), "");
+    bajar("https://youtu.be/x");
+    assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
+    assert_eq!(foto(), "clip.webm");
+    ui.invoke_propiedad_original("foto".into());
 }
 
 /// Los ajustes de un fondo: se ven según su tipo, se guardan aparte y se devuelven a lo original.
@@ -366,6 +409,7 @@ fn ajustes_de_un_fondo() {
     let guardado = nucleo::ajustes_fondo::cargar(&nucleo::ajustes_fondo::ruta(&e.rutas, "333"));
     assert_eq!(guardado["foto"], json!(imagen.to_str().unwrap()));
     ui.invoke_propiedad_original("foto".into());
+    enlaces_de_una_propiedad(&ui);
     ui.invoke_cerrar_ajustes();
     assert_eq!(ui.get_vista(), -1);
     let datos_fondo = std::fs::read_to_string(carpeta.join("project.json")).unwrap();

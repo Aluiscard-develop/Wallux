@@ -5,7 +5,8 @@
 use nucleo::ajustes_fondo::{self as af, Propiedad, Tipo};
 use nucleo::{Error, Resultado};
 use serde_json::{Map, Value};
-use slint::{Color, ModelRc, SharedString, VecModel};
+use slint::{Color, ComponentHandle, ModelRc, SharedString, VecModel};
+use wallux::enlace::es_enlace;
 
 use crate::idioma::tr;
 use crate::interfaz::{ItemPropiedad, Ventana};
@@ -132,6 +133,10 @@ impl App {
         let Some(id) = &self.ajustes_de else {
             return Ok(());
         };
+        self.cambiar_en(id, clave, valor)
+    }
+
+    fn cambiar_en(&self, id: &str, clave: &str, valor: &str) -> Resultado<()> {
         let (_, lista) = self.lista_de(id)?;
         let p = lista
             .iter()
@@ -156,12 +161,18 @@ impl App {
         let nuevo = af::interpretar(p, &texto)?;
         let ruta = af::ruta(&self.rutas, id);
         let mut cambios = af::cargar(&ruta);
-        if nuevo == p.original {
-            cambios.remove(clave);
-        } else {
-            cambios.insert(clave.to_owned(), nuevo);
-        }
+        af::anotar(&mut cambios, p, nuevo);
         af::guardar(&ruta, &cambios)
+    }
+
+    /// El fondo abierto, si `valor` es un enlace para una propiedad de tipo archivo.
+    fn enlace_para(&self, clave: &str, valor: &str) -> Option<String> {
+        let id = self.ajustes_de.as_ref().filter(|_| es_enlace(valor))?;
+        let (_, lista) = self.lista_de(id).ok()?;
+        lista
+            .iter()
+            .any(|p| p.clave == clave && matches!(p.tipo, Tipo::Archivo(_)))
+            .then(|| id.clone())
     }
 
     /// Abre el diálogo de archivos y guarda el elegido; `false` si se cancela.
@@ -193,6 +204,44 @@ impl App {
             cambios.remove(clave);
         }
         af::guardar(&ruta, &cambios)
+    }
+}
+
+/// Baja el enlace en otro hilo y, al terminar, lo guarda en el fondo `id` (aunque ya no esté
+/// abierto).
+fn bajar(ui: &Ventana, app: &App, id: String, clave: String, enlace: String) {
+    let (rutas, bajador) = (app.rutas.clone(), app.sistema.bajador());
+    let debil = ui.as_weak();
+    let hilo = std::thread::Builder::new()
+        .name("enlace".into())
+        .spawn(move || {
+            let bajado = bajador(&rutas, &enlace);
+            let _ = debil.upgrade_in_event_loop(move |ui| {
+                ui.set_bajando(false);
+                con_ui(&ui)(&|ui, app| {
+                    let r = match &bajado {
+                        Ok(ruta) => app.cambiar_en(&id, &clave, &ruta.to_string_lossy()),
+                        Err(e) => Err(e.clone()),
+                    };
+                    let r = r.and_then(|()| {
+                        if app.ajustes_de.as_deref() == Some(id.as_str()) {
+                            app.pintar_ajustes(ui)?;
+                        }
+                        Ok(tr("Enlace bajado y guardado.").to_owned())
+                    });
+                    mostrar(ui, r);
+                });
+            });
+        });
+    match hilo {
+        Ok(_) => {
+            ui.set_bajando(true);
+            mostrar(
+                ui,
+                Ok(tr("Bajando el enlace… puede tardar un poco.").into()),
+            );
+        }
+        Err(e) => mostrar(ui, Err(Error::sistema(e.to_string()))),
     }
 }
 
@@ -249,6 +298,12 @@ pub(crate) fn conectar_ajustes(ui: &Ventana) {
     let c = con_ui(ui);
     ui.on_cambiar_propiedad(move |clave, valor| {
         c(&|ui, app| {
+            if let Some(id) = app.enlace_para(&clave, &valor) {
+                if !ui.get_bajando() {
+                    bajar(ui, app, id, clave.to_string(), valor.to_string());
+                }
+                return;
+            }
             let r = app.cambiar_propiedad(&clave, &valor);
             let r = r.and_then(|()| app.pintar_ajustes(ui));
             mostrar(ui, r.map(|()| tr("Guardado.").into()));

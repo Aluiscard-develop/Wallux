@@ -12,7 +12,7 @@ use nucleo::reproductor::Xorshift;
 use nucleo::rutas::Rutas;
 use nucleo::we::{Ajustes, Orden, Tipo};
 use nucleo::{Error, Resultado};
-use wallux::{Servicio, cliente, rotador, segundos_monotonos, semilla};
+use wallux::{Servicio, cliente, enlace, rotador, segundos_monotonos, semilla};
 
 const AYUDA: &str = "\
 wallux — gestor ligero de Wallpaper Engine para KDE Plasma 6
@@ -21,6 +21,9 @@ Biblioteca:
   wallux fondos [--buscar TEXTO] [--tipo scene|video|web] [--etiqueta E]... [--json]
   wallux playlists [-d] [--json]
   wallux poner <id> [--pantalla N]        pone un fondo (todas las pantallas por defecto)
+  wallux ascii <enlace|archivo> [--pantalla N]
+                                           convierte en ASCII una imagen, un GIF o un vídeo tuyo o
+                                             de un enlace (YouTube y otros, con yt-dlp) y lo pone
   wallux restaurar                         vuelve al fondo, ajustes y colores de antes de wallux
   wallux pantallas [--json]                resolución, fondo y ajustes de cada pantalla
   wallux captura [--pantalla N] [archivo.png]
@@ -32,7 +35,8 @@ Biblioteca:
   wallux pausar | reanudar [--pantalla N]  para el fondo (ni se anima ni suena) o lo sigue
   wallux pausa [--pantalla N]              alterna entre las dos (para un atajo de teclado)
   wallux propiedades <id>                  los ajustes del fondo (colores, deslizadores…)
-  wallux propiedades <id> <clave> <valor>  cambia uno (color: #rrggbb; interruptor: si|no)
+  wallux propiedades <id> <clave> <valor>  cambia uno (color: #rrggbb; interruptor: si|no;
+                                             archivo: una ruta o un enlace)
   wallux propiedades <id> --original [clave]
   wallux propiedades <id> --guardar|--usar|--borrar-preajuste <nombre>
                                            preajustes: los ajustes de ahora, con nombre
@@ -303,6 +307,7 @@ fn ejecutar() -> Resultado<()> {
         "fondos" => fondos(&rutas, &mut args),
         "playlists" => playlists(&rutas, &mut args),
         "poner" => poner(&rutas, &mut args),
+        "ascii" => ascii(&rutas, &mut args),
         "restaurar" => sin_argumentos(&mut args, || restaurar(&rutas)),
         "tema" => tema(&rutas, &mut args),
         "bloqueo" => bloqueo(&rutas, &mut args),
@@ -1515,6 +1520,66 @@ fn poner(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     Ok(())
 }
 
+/// Como `ajustes_fondo::interpretar`, pero una propiedad de archivo también acepta un enlace.
+fn interpretar_o_bajar(
+    rutas: &Rutas,
+    p: &nucleo::ajustes_fondo::Propiedad,
+    valor: &str,
+) -> Resultado<serde_json::Value> {
+    use nucleo::ajustes_fondo::{Tipo, interpretar};
+    if matches!(p.tipo, Tipo::Archivo(_)) && enlace::es_enlace(valor) {
+        println!("Bajando {}…", valor.trim());
+        let ruta = enlace::bajar(rutas, valor)?;
+        println!("Guardado en {}", ruta.display());
+        return interpretar(p, &ruta.to_string_lossy());
+    }
+    interpretar(p, valor)
+}
+
+/// `wallux ascii <enlace|archivo>`: se lo da a «Wallux ASCII» y pone ese fondo.
+fn ascii(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
+    use nucleo::ajustes_fondo as af;
+    let mut origen = None;
+    let mut en = None;
+    while let Some(arg) = args.next().map_err(error_args)? {
+        match arg {
+            Long("pantalla") => en = Some(pantalla(args.value().map_err(error_args)?)?),
+            Value(v) if origen.is_none() => origen = Some(v.string().map_err(error_args)?),
+            otro => return Err(error_args(otro.unexpected())),
+        }
+    }
+    let origen = origen
+        .filter(|o| !o.trim().is_empty())
+        .ok_or_else(|| Error::usuario("usa: wallux ascii <enlace o archivo> [--pantalla N]"))?;
+    let biblioteca = nucleo::desinstalar::biblioteca_visible(rutas);
+    let fondo = biblioteca.por_id(enlace::FONDO_ASCII).ok_or_else(|| {
+        Error::usuario(
+            "falta el fondo «Wallux ASCII»: agrégalo con «wallux agregar \
+             <repositorio>/fondos/wallux-imagen-ascii» (o /usr/share/wallux/fondos/…)",
+        )
+    })?;
+    let lista = af::leer_proyecto(&fondo.carpeta)?;
+    let p = lista
+        .iter()
+        .find(|p| p.clave == enlace::PROPIEDAD_ASCII)
+        .ok_or_else(|| {
+            Error::usuario("tu «Wallux ASCII» es antiguo y no acepta archivos: actualiza Wallux")
+        })?;
+    let valor = interpretar_o_bajar(rutas, p, &origen)?;
+    let ruta = af::ruta(rutas, &fondo.id);
+    let mut cambios = af::cargar(&ruta);
+    af::anotar(&mut cambios, p, valor);
+    af::guardar(&ruta, &cambios)?;
+    describir(&pedir_o_local(
+        rutas,
+        Peticion::Poner {
+            fondo: fondo.id.clone(),
+            pantalla: en,
+        },
+    )?);
+    Ok(())
+}
+
 /// Los números de pantalla que tiene Plasma (`None` si no responde).
 fn pantallas_de(rutas: &Rutas) -> Option<Vec<i32>> {
     let lista = plasma_en(rutas).escritorios().ok()?;
@@ -1757,12 +1822,8 @@ fn propiedades(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
             let p = lista.iter().find(|p| &p.clave == clave).ok_or_else(|| {
                 Error::usuario(format!("«{}» no tiene la propiedad {clave}", fondo.titulo))
             })?;
-            let valor = af::interpretar(p, valor)?;
-            if valor == p.original {
-                cambios.remove(clave);
-            } else {
-                cambios.insert(clave.clone(), valor);
-            }
+            let valor = interpretar_o_bajar(rutas, p, valor)?;
+            af::anotar(&mut cambios, p, valor);
             af::guardar(&ruta, &cambios)?;
         }
         ([], true) => {

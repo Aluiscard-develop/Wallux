@@ -26,6 +26,8 @@ optdepends=(
   'ffmpeg: miniaturas y vídeos dentro de las escenas / thumbnails and videos inside scenes'
   'mpv: fondos de vídeo con el motor propio / video wallpapers with the built-in engine'
   'qt6-webengine: fondos web / web wallpapers'
+  'yt-dlp: convertir enlaces de YouTube y otros sitios a ASCII / turn links from YouTube and other sites into ASCII'
+  'deno: lo necesita yt-dlp para YouTube / needed by yt-dlp for YouTube'
   'wallpaper-engine-kde-plugin: alternativa al motor propio / alternative to the built-in engine'
 )
 install=wallux.install

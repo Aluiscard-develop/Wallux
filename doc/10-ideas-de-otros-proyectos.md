@@ -18,7 +18,8 @@ pantallas, bloqueo y SDDM, audio, playlists, reglas, Estudio…) no se repite aq
 ## Lo que no se tomó
 
 - **Página web en vivo como fondo (Hidamari, Plash)**: depende de internet, como Wallhaven, YouTube,
-  Unsplash y Bing, que Luis ya descartó.
+  Unsplash y Bing, que Luis ya descartó. (YouTube, solo para bajar un enlace concreto a «Wallux
+  ASCII»: ADR 0008, 2026-12-25.)
 - **Búsqueda con IA y fuentes en línea**: descartadas antes (ADR 0006).
 - **Fondos de aplicación (Lively: Unity, Godot)**: son programas; no encajan con «ligero».
 

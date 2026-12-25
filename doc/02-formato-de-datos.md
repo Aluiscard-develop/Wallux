@@ -132,6 +132,13 @@ formato que el de Wallpaper Engine, con `"wallux": {"origen": …}`). El id es `
 
 Desinstalar uno lo manda a la papelera, como un proyecto propio.
 
+## Enlaces bajados
+
+`~/.local/share/wallux/enlaces/`: lo que se baja de un enlace (`wallux ascii`, `wallux propiedades` o
+la ventana). La propiedad guarda la ruta de ese archivo, no el enlace. `<nombre>-<huella>.<ext>` si
+el enlace era directo; `<título>-<id>.<ext>` si lo bajó `yt-dlp`; `.part`, a medias. Wallux no borra
+nada de aquí: se puede vaciar a mano (el fondo que use uno vuelve a su escena).
+
 ## Estado del rotador
 
 `~/.local/state/wallux/estado.json`. Interno: playlists en curso (una para

@@ -756,6 +756,21 @@ msgstr "Find the missing ones in the Workshop"
 msgid "Elegir…"
 msgstr "Choose…"
 
+msgid "o pega un enlace (YouTube…)"
+msgstr "or paste a link (YouTube…)"
+
+msgid "Bajando…"
+msgstr "Downloading…"
+
+msgid "Enlace: {}"
+msgstr "Link: {}"
+
+msgid "Bajar"
+msgstr "Download"
+
+msgid "Bajar enlace: {}"
+msgstr "Download link: {}"
+
 msgid "Elegir archivo: {}"
 msgstr "Choose file: {}"
 

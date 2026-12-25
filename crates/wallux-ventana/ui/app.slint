@@ -63,6 +63,8 @@ export struct ItemPropiedad {
 
 component FilaPropiedad inherits Rectangle {
     in property <ItemPropiedad> datos;
+    // Hay un enlace bajándose: no se puede pedir otro.
+    in property <bool> bajando;
     callback cambiar(string);
     callback elegir();
     callback original();
@@ -160,15 +162,29 @@ component FilaPropiedad inherits Rectangle {
                 clicked => { root.elegir(); }
             }
             Text {
-                max-width: 320px;
+                width: 150px;
                 text: root.datos.valor == "" ? @tr("Ninguno") : root.datos.valor;
                 vertical-alignment: center;
                 overflow: elide;
                 color: Palette.foreground;
                 opacity: root.datos.valor == "" ? 0.6 : 1;
             }
+            enlace := LineEdit {
+                horizontal-stretch: 1;
+                min-width: 160px;
+                enabled: !root.bajando;
+                placeholder-text: root.bajando ? @tr("Bajando…") : @tr("o pega un enlace (YouTube…)");
+                accessible-label: @tr("Enlace: {}", root.datos.texto);
+                accepted(t) => { if (t != "") { root.cambiar(t); } }
+            }
+            Button {
+                text: @tr("Bajar");
+                enabled: !root.bajando && enlace.text != "";
+                accessible-label: @tr("Bajar enlace: {}", root.datos.texto);
+                clicked => { root.cambiar(enlace.text); }
+            }
         }
-        Rectangle { horizontal-stretch: root.datos.tipo == 2 || root.datos.tipo == 5 ? 0 : 1; }
+        Rectangle { horizontal-stretch: root.datos.tipo == 2 || root.datos.tipo >= 5 ? 0 : 1; }
         if root.datos.cambiada: Button {
             text: @tr("Original");
             accessible-label: @tr("{} a su valor original", root.datos.texto);
@@ -716,6 +732,7 @@ export component Ventana inherits Window {
     in-out property <string> ws-texto;
     in property <string> ajustes-titulo;
     in property <[ItemPropiedad]> lista-propiedades;
+    in property <bool> bajando;
     callback abrir-ajustes(string);
     callback cambiar-propiedad(string /* clave */, string /* valor */);
     callback elegir-propiedad(string /* clave, de tipo archivo */);
@@ -1980,6 +1997,7 @@ export component Ventana inherits Window {
                     alignment: start;
                     for p in root.lista-propiedades: FilaPropiedad {
                         datos: p;
+                        bajando: root.bajando;
                         cambiar(v) => { root.cambiar-propiedad(p.clave, v); }
                         elegir => { root.elegir-propiedad(p.clave); }
                         original => { root.propiedad-original(p.clave); }
