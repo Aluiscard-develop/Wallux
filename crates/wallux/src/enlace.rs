@@ -135,6 +135,11 @@ fn explicar(errores: &str) -> String {
     };
     let que = que.split("; please report").next().unwrap_or(que);
     let en = que.to_lowercase();
+    if en.contains("not a bot") {
+        return "el sitio pide iniciar sesión para ver ese vídeo; prueba más tarde o baja el vídeo tú \
+                y usa: wallux ascii <archivo>"
+            .into();
+    }
     let consejo = if en.contains("unsupported url") {
         " (ese sitio no tiene un vídeo que se pueda sacar)"
     } else if ["javascript", "requested format", "403", "n challenge"]
@@ -262,6 +267,11 @@ mod pruebas {
         assert!(explicar("ERROR: Unsupported URL: https://a.b").contains("ese sitio"));
         let t = explicar("ERROR: [youtube] x: Requested format is not available. Use --list");
         assert!(t.contains("deno"), "{t}");
+        let t = explicar("ERROR: [youtube] x: Sign in to confirm you’re not a bot. Use --cookies");
+        assert!(
+            t.contains("iniciar sesión") && !t.contains("cookies"),
+            "{t}"
+        );
         assert!(explicar("").contains("no se pudo bajar"));
     }
 }
