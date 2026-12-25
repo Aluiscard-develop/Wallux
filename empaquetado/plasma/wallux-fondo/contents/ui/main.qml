@@ -89,24 +89,35 @@ WallpaperItem {
 
     readonly property var reglas: ({
         ventanas: raiz.configuration.PausaVentanas || "completa",
+        completa: raiz.configuration.AlCompleta || "",
+        maximizada: raiz.configuration.AlMaximizar || "",
+        foco: raiz.configuration.AlFoco || "",
+        abierta: raiz.configuration.AlAbierta || "",
+        reglas: raiz.configuration.ReglasApps || "",
         excluidas: raiz.configuration.Excluidas || "",
         bloqueo: raiz.configuration.AlBloquear || "pausar",
+        apagada: raiz.configuration.AlApagar || "pausar",
         bateria: raiz.configuration.ConBateria || "nada",
         juego: raiz.configuration.ConJuego || "nada",
         sonido: raiz.configuration.AlSonar || "nada",
         sonidoExcluido: raiz.configuration.SonidoExcluido || "",
         // La cámara lenta solo la saben hacer los vídeos y las escenas.
-        lento: raiz.configuration.EnVezDePausa === "lento" && (tipo === "video" || tipo === "scene")
+        lento: raiz.configuration.EnVezDePausa === "lento" && (tipo === "video" || tipo === "scene"),
+        puedeLento: tipo === "video" || tipo === "scene"
     })
+    // Alguna regla mira también las ventanas de las otras pantallas.
+    readonly property bool todasLasPantallas: [reglas.completa, reglas.maximizada, reglas.foco,
+        reglas.abierta, reglas.reglas].some(a => String(a).indexOf("-todas") >= 0)
     readonly property var deseo: Pausa.decidir(reglas, {
         ventanas: vigia.status === Loader.Ready ? vigia.item.ventanas : [],
         bloqueado: sistema.status === Loader.Ready && sistema.item.bloqueado,
+        apagada: sistema.status === Loader.Ready && sistema.item.apagada,
         bateria: sistema.status === Loader.Ready && sistema.item.bateria,
         juego: sistema.status === Loader.Ready && sistema.item.juego,
         sonando: sonido.status === Loader.Ready ? sonido.item.sonando : null
     })
     // Lo que se aplica: va detrás de `deseo` el tiempo del retardo al soltar.
-    property var auto: ({ pausar: false, oculto: false, silenciar: false, lento: false })
+    property var auto: ({ pausar: false, oculto: false, silenciar: false, lento: false, liberar: false })
     // Velocidad de vídeos y escenas: la del fondo y, en cámara lenta, además la lenta.
     readonly property real velocidad: {
         const normal = raiz.configuration.Velocidad === undefined ? 100 : raiz.configuration.Velocidad;
@@ -119,6 +130,10 @@ WallpaperItem {
     property bool detenido: false
     readonly property bool quieto: detenido || tapado
     property bool foto: false
+    // «Liberar»: ya parado (con su foto si se ve), el fondo se descarga; al seguir se carga de nuevo.
+    readonly property bool liberado: auto.liberar && quieto
+    property bool vieneDeLiberado: false
+    onLiberadoChanged: if (liberado) vieneDeLiberado = true
 
     onDeseoChanged: aplicarAuto()
 
@@ -139,7 +154,7 @@ WallpaperItem {
     function ponerAuto() {
         // De parado sin foto a parado con foto: antes se deja pintar, o la foto saldría negra.
         if (tapado && deseo.pausar && !deseo.oculto) {
-            auto = { pausar: false, oculto: false, silenciar: false, lento: false };
+            auto = { pausar: false, oculto: false, silenciar: false, lento: false, liberar: false };
             repintar.restart();
             return;
         }
@@ -181,12 +196,14 @@ WallpaperItem {
         onTriggered: raiz.detenido = true
     }
 
-    // Al seguir, la foto se quita cuando el fondo ya vuelve a pintar.
+    // Al seguir, la foto se quita cuando el fondo ya vuelve a pintar (si se descargó, tarda más en
+    // volver).
     Timer {
         id: seguir
-        interval: 400
+        interval: raiz.vieneDeLiberado ? 1500 : 400
         onTriggered: {
             raiz.foto = false;
+            raiz.vieneDeLiberado = false;
             quieta.sourceItem = null;
         }
     }
@@ -194,6 +211,7 @@ WallpaperItem {
     Loader {
         id: vigia
         source: "Tapado.qml"
+        onLoaded: item.todas = Qt.binding(() => raiz.todasLasPantallas)
         onStatusChanged: if (status === Loader.Error)
             console.warn("wallux: sin pausa por ventanas (falta org.kde.taskmanager)")
     }
@@ -212,6 +230,7 @@ WallpaperItem {
         source: "Sistema.qml"
         onLoaded: {
             item.verBloqueo = Qt.binding(() => raiz.reglas.bloqueo !== "nada");
+            item.verApagada = Qt.binding(() => raiz.reglas.apagada !== "nada");
             item.verBateria = Qt.binding(() => raiz.reglas.bateria !== "nada");
             item.verJuego = Qt.binding(() => raiz.reglas.juego !== "nada");
         }
@@ -238,6 +257,21 @@ WallpaperItem {
         if (nuevo > 0)
             sistema.item.silenciarEscena(nuevo, true);
         nodoCallado = nuevo;
+    }
+
+    // Liberar una escena: wallux-render suelta su memoria de la gráfica y la vuelve a cargar al
+    // seguir (sale con otro nodo).
+    property int nodoLiberado: 0
+    readonly property int liberarNodo: liberado && nodoEscena > 0 ? nodoEscena : 0
+    onLiberarNodoChanged: avisarLiberado()
+    function avisarLiberado() {
+        if (sistema.status !== Loader.Ready || liberarNodo === nodoLiberado)
+            return;
+        if (nodoLiberado > 0)
+            sistema.item.liberarEscena(nodoLiberado, false);
+        if (liberarNodo > 0)
+            sistema.item.liberarEscena(liberarNodo, true);
+        nodoLiberado = liberarNodo;
     }
 
     // Extendido por todas las pantallas («SpanScreens»): vídeo y web ocupan el rectángulo que las
@@ -297,6 +331,7 @@ WallpaperItem {
                 y: raiz.conjunto.y
                 width: raiz.conjunto.width
                 height: raiz.conjunto.height
+                active: !raiz.liberado
                 source: raiz.tipo === "scene" ? "Escena.qml"
                       : raiz.tipo === "video" ? "Video.qml"
                       : raiz.tipo === "web" ? "Web.qml"

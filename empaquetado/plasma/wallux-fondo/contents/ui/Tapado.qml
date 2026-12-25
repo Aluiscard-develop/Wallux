@@ -6,8 +6,11 @@ import QtQuick.Window
 import org.kde.taskmanager as TaskManager
 
 Item {
-    // [{ appId, titulo, completa, maximizada, minimizada, activa }]
+    // [{ appId, titulo, completa, maximizada, minimizada, activa, aqui }]; `aqui`: en esta pantalla.
     property var ventanas: []
+    // También las de las otras pantallas (alguna regla «-todas»); si no, solo las de esta.
+    property bool todas: false
+    onTodasChanged: revisar()
     // Aquí y no en TasksModel: fuera de un Item, `Screen` es siempre la pantalla principal.
     readonly property rect pantalla: Qt.rect(Screen.virtualX, Screen.virtualY, Screen.width, Screen.height)
 
@@ -16,7 +19,7 @@ Item {
 
     TaskManager.TasksModel {
         id: tareas
-        filterByScreen: true
+        filterByScreen: !todas
         screenGeometry: pantalla
         filterByVirtualDesktop: true
         virtualDesktop: escritorios.currentDesktop
@@ -27,6 +30,11 @@ Item {
         onCountChanged: revisar()
         onDataChanged: revisar()
         Component.onCompleted: revisar()
+    }
+
+    function mismaPantalla(g) {
+        return !!g && g.x === pantalla.x && g.y === pantalla.y
+            && g.width === pantalla.width && g.height === pantalla.height;
     }
 
     function revisar() {
@@ -43,7 +51,8 @@ Item {
                 completa: tareas.data(fila, R.IsFullScreen) === true,
                 maximizada: tareas.data(fila, R.IsMaximized) === true,
                 minimizada: tareas.data(fila, R.IsMinimized) === true,
-                activa: tareas.data(fila, R.IsActive) === true
+                activa: tareas.data(fila, R.IsActive) === true,
+                aqui: !todas || mismaPantalla(tareas.data(fila, R.ScreenGeometry))
             });
         }
         // Solo avisa si algo cambió: el título de una ventana cambia a menudo.

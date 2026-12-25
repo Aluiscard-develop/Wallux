@@ -27,11 +27,23 @@
          completa (pantalla completa), maximizada (o pantalla completa), foco (o la ventana
          activa) o cualquiera. -->
     <entry name="PausaVentanas" type="String"><default>completa</default></entry>
+    <!-- Acción de cada caso, como Wallpaper Engine (ui/pausa.js): nada, silenciar, lento, pausar,
+         pausar-todas, liberar o liberar-todas («-todas»: también por una ventana de otra pantalla;
+         «liberar»: parar y soltar la memoria). Vacío: la que sale de PausaVentanas. -->
+    <entry name="AlCompleta" type="String"><default></default></entry>
+    <entry name="AlMaximizar" type="String"><default></default></entry>
+    <entry name="AlFoco" type="String"><default></default></entry>
+    <entry name="AlAbierta" type="String"><default></default></entry>
+    <!-- Reglas por aplicación: «patrón[@abierta|foco|maximizada|completa]=acción», separadas por
+         comas, «;» o saltos de línea. Vale la primera que encaje. -->
+    <entry name="ReglasApps" type="String"><default></default></entry>
+    <!-- Con la pantalla apagada (DPMS, lo cuenta wallux-render): nada, pausar o liberar. -->
+    <entry name="AlApagar" type="String"><default>pausar</default></entry>
     <!-- Ventanas que no cuentan: ids de aplicación o títulos, separados por comas; * vale todo. -->
     <entry name="Excluidas" type="String"><default></default></entry>
-    <!-- Con la pantalla bloqueada: nada o pausar. -->
+    <!-- Con la pantalla bloqueada: nada, pausar o liberar. -->
     <entry name="AlBloquear" type="String"><default>pausar</default></entry>
-    <!-- Con batería y con GameMode activo: nada, pausar o silenciar. -->
+    <!-- Con batería y con GameMode activo: nada, silenciar, lento, pausar o liberar. -->
     <entry name="ConBateria" type="String"><default>nada</default></entry>
     <entry name="ConJuego" type="String"><default>nada</default></entry>
     <!-- Si otra app suena (MPRIS): nada, pausar o silenciar; y las apps que no cuentan (id del

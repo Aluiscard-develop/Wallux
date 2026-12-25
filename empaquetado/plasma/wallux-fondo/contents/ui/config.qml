@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
+import "pausa.js" as Pausa
 
 Kirigami.FormLayout {
     id: raiz
@@ -11,6 +12,12 @@ Kirigami.FormLayout {
     property int cfg_DuracionTransicion: 550
     property string cfg_PausaVentanas: "completa"
     property string cfg_Excluidas: ""
+    property string cfg_AlCompleta: ""
+    property string cfg_AlMaximizar: ""
+    property string cfg_AlFoco: ""
+    property string cfg_AlAbierta: ""
+    property string cfg_ReglasApps: ""
+    property string cfg_AlApagar: "pausar"
     property string cfg_AlBloquear: "pausar"
     property string cfg_ConBateria: "nada"
     property string cfg_ConJuego: "nada"
@@ -24,18 +31,32 @@ Kirigami.FormLayout {
     property int cfg_VelocidadLenta: 25
 
     // Mismos nombres que pausa.js.
-    readonly property var niveles: [
-        { clave: "nunca", texto: "Nunca" },
-        { clave: "completa", texto: "Con una ventana a pantalla completa" },
-        { clave: "maximizada", texto: "Con una ventana maximizada o a pantalla completa" },
-        { clave: "foco", texto: "Con una ventana activa en esta pantalla (o maximizada)" },
-        { clave: "cualquiera", texto: "Con cualquier ventana abierta" }
+    readonly property var accionesVentana: [
+        { clave: "nada", texto: "Seguir" },
+        { clave: "silenciar", texto: "Silenciar" },
+        { clave: "lento", texto: "Cámara lenta" },
+        { clave: "pausar", texto: "Pausar esta pantalla" },
+        { clave: "pausar-todas", texto: "Pausar (también si es en otra pantalla)" },
+        { clave: "liberar", texto: "Parar y liberar memoria" },
+        { clave: "liberar-todas", texto: "Parar y liberar (también en otra pantalla)" }
     ]
     readonly property var acciones: [
-        { clave: "nada", texto: "Nada" },
+        { clave: "nada", texto: "Seguir" },
+        { clave: "silenciar", texto: "Silenciar" },
+        { clave: "lento", texto: "Cámara lenta" },
         { clave: "pausar", texto: "Pausar" },
-        { clave: "silenciar", texto: "Solo silenciar" }
+        { clave: "liberar", texto: "Parar y liberar memoria" }
     ]
+    readonly property var accionesOculto: [
+        { clave: "nada", texto: "Seguir" },
+        { clave: "pausar", texto: "Pausar" },
+        { clave: "liberar", texto: "Parar y liberar memoria" }
+    ]
+    // Lo que hace hoy cada caso (si no tiene acción propia, la que sale de la clave antigua).
+    readonly property var casos: Pausa.porCaso({
+        ventanas: cfg_PausaVentanas, lento: cfg_EnVezDePausa === "lento",
+        completa: cfg_AlCompleta, maximizada: cfg_AlMaximizar, foco: cfg_AlFoco, abierta: cfg_AlAbierta
+    })
     function indice(lista, clave) {
         return Math.max(0, lista.findIndex(o => o.clave === clave));
     }
@@ -121,30 +142,65 @@ Kirigami.FormLayout {
         Kirigami.FormData.label: "Pausa automática"
     }
 
-    QQC2.ComboBox {
-        Kirigami.FormData.label: "Parar el fondo:"
-        model: raiz.niveles
-        textRole: "texto"
-        valueRole: "clave"
-        currentIndex: raiz.indice(raiz.niveles, raiz.cfg_PausaVentanas)
-        onActivated: raiz.cfg_PausaVentanas = currentValue
+    Repeater {
+        model: [
+            { clave: "completa", texto: "Otra app a pantalla completa:" },
+            { clave: "maximizada", texto: "Otra app maximizada:" },
+            { clave: "foco", texto: "Otra app con el foco:" },
+            { clave: "abierta", texto: "Cualquier ventana abierta:" }
+        ]
+        delegate: QQC2.ComboBox {
+            required property var modelData
+            Kirigami.FormData.label: modelData.texto
+            model: raiz.accionesVentana
+            textRole: "texto"
+            valueRole: "clave"
+            currentIndex: raiz.indice(raiz.accionesVentana, raiz.casos[modelData.clave])
+            onActivated: {
+                if (modelData.clave === "completa") raiz.cfg_AlCompleta = currentValue;
+                else if (modelData.clave === "maximizada") raiz.cfg_AlMaximizar = currentValue;
+                else if (modelData.clave === "foco") raiz.cfg_AlFoco = currentValue;
+                else raiz.cfg_AlAbierta = currentValue;
+            }
+        }
+    }
+
+    QQC2.TextField {
+        Kirigami.FormData.label: "Reglas por aplicación:"
+        placeholderText: "p. ej. steam_app_*@completa=liberar, krita=nada"
+        text: raiz.cfg_ReglasApps
+        onTextEdited: raiz.cfg_ReglasApps = text
+        QQC2.ToolTip.text: "app[@abierta|foco|maximizada|completa]=acción (nada, silenciar, lento, pausar, pausar-todas, liberar, liberar-todas), separadas por comas. La app es su id o el título; * vale cualquier texto."
+        QQC2.ToolTip.visible: hovered
     }
 
     QQC2.TextField {
         Kirigami.FormData.label: "Ventanas que no cuentan:"
         placeholderText: "p. ej. org.kde.konsole, *Picture-in-Picture*"
         text: raiz.cfg_Excluidas
-        enabled: raiz.cfg_PausaVentanas !== "nunca"
         onTextEdited: raiz.cfg_Excluidas = text
         QQC2.ToolTip.text: "Id de la aplicación o título, separados por comas; * vale cualquier texto."
         QQC2.ToolTip.visible: hovered
     }
 
-    QQC2.CheckBox {
+    QQC2.ComboBox {
+        Kirigami.FormData.label: "Pantalla apagada:"
+        model: raiz.accionesOculto
+        textRole: "texto"
+        valueRole: "clave"
+        currentIndex: raiz.indice(raiz.accionesOculto, raiz.cfg_AlApagar)
+        onActivated: raiz.cfg_AlApagar = currentValue
+        QQC2.ToolTip.text: "Cuando la pantalla se apaga para ahorrar energía. Lo avisa wallux-render."
+        QQC2.ToolTip.visible: hovered
+    }
+
+    QQC2.ComboBox {
         Kirigami.FormData.label: "Pantalla bloqueada:"
-        text: "Pausar"
-        checked: raiz.cfg_AlBloquear === "pausar"
-        onToggled: raiz.cfg_AlBloquear = checked ? "pausar" : "nada"
+        model: raiz.accionesOculto
+        textRole: "texto"
+        valueRole: "clave"
+        currentIndex: raiz.indice(raiz.accionesOculto, raiz.cfg_AlBloquear)
+        onActivated: raiz.cfg_AlBloquear = currentValue
     }
 
     QQC2.ComboBox {
@@ -198,6 +254,7 @@ Kirigami.FormLayout {
     QQC2.CheckBox {
         Kirigami.FormData.label: "En vez de pausar:"
         text: "Cámara lenta (vídeos y escenas)"
+        visible: raiz.cfg_EnVezDePausa === "lento"
         checked: raiz.cfg_EnVezDePausa === "lento"
         onToggled: raiz.cfg_EnVezDePausa = checked ? "lento" : "pausar"
         QQC2.ToolTip.text: "Con una ventana encima, batería o GameMode el fondo sigue moviéndose despacio. A pantalla completa o con la pantalla bloqueada se para igual."
@@ -210,7 +267,6 @@ Kirigami.FormLayout {
         to: 90
         stepSize: 5
         value: raiz.cfg_VelocidadLenta
-        enabled: raiz.cfg_EnVezDePausa === "lento"
         onValueModified: raiz.cfg_VelocidadLenta = value
     }
 
