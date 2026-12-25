@@ -153,7 +153,14 @@ fn drop_in(config_usuario: &Path, servicio: &str, nombre: &str) -> PathBuf {
 fn escribir_o_borrar(ruta: &Path, contenido: Option<String>) -> Resultado<()> {
     match contenido {
         Some(texto) => nucleo::escribir_atomico(ruta, texto.as_bytes()),
-        None if ruta.exists() => std::fs::remove_file(ruta).map_err(|e| Error::io(ruta, &e)),
+        None if ruta.exists() => {
+            std::fs::remove_file(ruta).map_err(|e| Error::io(ruta, &e))?;
+            // La carpeta `*.service.d` era nuestra si quedó vacía.
+            if let Some(carpeta) = ruta.parent() {
+                let _ = std::fs::remove_dir(carpeta);
+            }
+            Ok(())
+        }
         None => Ok(()),
     }
 }
@@ -252,7 +259,7 @@ mod pruebas {
             d.0.join("systemd/user/wallux-render.service.d/wallux-prioridad.conf");
         assert!(std::fs::read_to_string(&ruta).unwrap().contains("Nice=10"));
         prioridad(&d.0, Prioridad::Normal).unwrap();
-        assert!(!ruta.exists());
+        assert!(!ruta.exists() && !ruta.parent().unwrap().exists());
 
         web(&d.0, true, r#"--a="b c" 50%"#).unwrap();
         let ruta =

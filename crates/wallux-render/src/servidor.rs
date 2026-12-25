@@ -146,21 +146,14 @@ pub struct Servidor<S: Shell> {
     /// `opciones.toml` (calidad y avanzado) y cuándo cambió.
     opciones: PathBuf,
     visto_opciones: Option<SystemTime>,
+    calidad: nucleo::opciones::Opciones,
 }
 
 impl<S: Shell> Servidor<S> {
     /// Cada segundo: mira si Plasma cambió, anota nodos nuevos y avisa al hilo de quién mira.
     fn tick(&mut self) {
         // Antes de las pantallas: así una escena nueva ya se carga con la calidad de ahora.
-        let opciones = std::fs::metadata(&self.opciones)
-            .and_then(|m| m.modified())
-            .ok();
-        if opciones != self.visto_opciones {
-            self.visto_opciones = opciones;
-            let o = leer_opciones(&self.opciones);
-            crate::registro::poner(o.registro);
-            let _ = self.hilo.send(Orden::Calidad(o));
-        }
+        self.mirar_opciones();
         let fecha = std::fs::metadata(&self.appletsrc)
             .and_then(|m| m.modified())
             .ok();
@@ -175,29 +168,8 @@ impl<S: Shell> Servidor<S> {
                 eprintln!("wallux-render: {e}");
             }
         }
+        self.mirar_liberadas();
         for (id, p) in &mut self.pantallas {
-            // Liberar: la escena se quita del hilo de pintado y se vuelve a poner al seguir.
-            let liberar = p.nodo_anotado.is_some_and(|n| self.silencios.liberado(n));
-            if liberar != p.dormida {
-                p.dormida = liberar;
-                crate::registro::detalle(&format!(
-                    "pantalla {}: escena {}",
-                    p.pedido.pantalla,
-                    if liberar {
-                        "liberada"
-                    } else {
-                        "cargada de nuevo"
-                    }
-                ));
-                let _ = self.hilo.send(if liberar {
-                    Orden::Quitar { id: *id }
-                } else {
-                    Orden::Poner {
-                        id: *id,
-                        pedido: p.pedido.clone(),
-                    }
-                });
-            }
             let Some(salida) = &p.salida else { continue };
             let nodo = salida.nodo();
             if nodo.is_some() && nodo != p.nodo_anotado {
@@ -240,6 +212,88 @@ impl<S: Shell> Servidor<S> {
             (false, true) => self.captura = None,
             _ => {}
         }
+    }
+
+    /// Si cambió `opciones.toml`, se lo pasa al hilo de pintado y vuelve a poner las escenas que
+    /// cambian con la calidad.
+    fn mirar_opciones(&mut self) {
+        let opciones = std::fs::metadata(&self.opciones)
+            .and_then(|m| m.modified())
+            .ok();
+        if opciones != self.visto_opciones {
+            self.visto_opciones = opciones;
+            let o = leer_opciones(&self.opciones);
+            crate::registro::poner(o.registro);
+            let recargar = o.recarga_escenas(&self.calidad);
+            self.calidad = o.clone();
+            let _ = self.hilo.send(Orden::Calidad(o));
+            if recargar {
+                crate::registro::detalle("calidad nueva: se vuelven a cargar las escenas");
+                let ids: Vec<i64> = self
+                    .pantallas
+                    .iter()
+                    .filter(|(_, p)| !p.dormida)
+                    .map(|(id, _)| *id)
+                    .collect();
+                for id in ids {
+                    self.recargar(id);
+                }
+            }
+        }
+    }
+
+    fn mirar_liberadas(&mut self) {
+        // Liberar: la escena se quita del hilo de pintado (el nodo sigue, así el fondo sabe a
+        // quién avisar) y al seguir se vuelve a poner con un nodo nuevo.
+        let cambian: Vec<(i64, bool)> = self
+            .pantallas
+            .iter()
+            .filter_map(|(id, p)| {
+                let liberar = p.nodo_anotado.is_some_and(|n| self.silencios.liberado(n));
+                (liberar != p.dormida).then_some((*id, liberar))
+            })
+            .collect();
+        for (id, liberar) in cambian {
+            if let Some(p) = self.pantallas.get_mut(&id) {
+                crate::registro::detalle(&format!(
+                    "pantalla {}: escena {}",
+                    p.pedido.pantalla,
+                    if liberar {
+                        "liberada"
+                    } else {
+                        "cargada de nuevo"
+                    }
+                ));
+                p.dormida = liberar;
+            }
+            if liberar {
+                let _ = self.hilo.send(Orden::Quitar { id });
+            } else {
+                self.recargar(id);
+            }
+        }
+    }
+
+    /// Vuelve a poner la escena de esa pantalla desde cero. El nodo pasa por 0, como en
+    /// `reconciliar`: si no, el fondo de Plasma no se conecta al nuevo.
+    fn recargar(&mut self, id: i64) {
+        let Some(p) = self.pantallas.get_mut(&id) else {
+            return;
+        };
+        let _ = self.hilo.send(Orden::Quitar { id });
+        if p.nodo_anotado.take().is_some()
+            && let Err(e) = self.plasma.anotar_nodo(id, 0)
+        {
+            eprintln!("wallux-render: {e}");
+        }
+        p.salida = None;
+        p.mirando = true;
+        p.silencio = false;
+        p.velocidad = 1.0;
+        let _ = self.hilo.send(Orden::Poner {
+            id,
+            pedido: p.pedido.clone(),
+        });
     }
 
     fn reconciliar(&mut self) -> Result<(), String> {
@@ -471,6 +525,7 @@ pub fn servir<S: Shell + 'static>(
         visto_propiedades: None,
         opciones: opciones.to_path_buf(),
         visto_opciones: None,
+        calidad: nucleo::opciones::Opciones::default(),
     }));
     let para_cuadros = Rc::clone(&servidor);
     let _recepcion =

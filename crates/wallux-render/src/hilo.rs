@@ -70,7 +70,7 @@ pub enum Orden {
     Libre {
         id: i64,
     },
-    /// Calidad y avanzado (`opciones.toml`): si cambia lo que toca a las escenas, se recargan.
+    /// Calidad y avanzado (`opciones.toml`) para las escenas que se pongan desde ahora.
     Calidad(Opciones),
 }
 
@@ -200,11 +200,6 @@ pub fn ejecutar(
     }
 }
 
-/// Lo de las opciones que cambia cómo se cargan las escenas.
-fn de_escena(o: &Opciones) -> impl PartialEq + use<> {
-    (o.posprocesado, o.texturas, o.suavizado, o.sin_vram)
-}
-
 struct Hilo<'a> {
     gpu: Option<Gpu>,
     /// Si la GPU exporta dmabuf (se mira una vez, al abrirla).
@@ -237,24 +232,6 @@ impl Hilo<'_> {
         }
     }
 
-    fn cambiar_calidad(&mut self, nueva: Opciones) -> bool {
-        let recargar = de_escena(&nueva) != de_escena(&self.calidad);
-        self.calidad = nueva;
-        if !recargar {
-            return true;
-        }
-        crate::registro::detalle("calidad nueva: se vuelven a cargar las escenas");
-        let mut pedidos: Vec<(i64, Pedido)> =
-            std::mem::take(&mut self.sin_memoria).into_iter().collect();
-        pedidos.extend(self.activas.iter().map(|(id, a)| (*id, a.pedido.clone())));
-        for (id, pedido) in pedidos {
-            if !self.poner(id, pedido) {
-                return false;
-            }
-        }
-        true
-    }
-
     /// Atiende una orden. `false` si el otro hilo ya no escucha.
     fn atender(&mut self, orden: Orden) -> bool {
         match orden {
@@ -263,7 +240,8 @@ impl Hilo<'_> {
                 self.activas.remove(&id);
                 self.sin_memoria.remove(&id);
             }
-            Orden::Calidad(o) => return self.cambiar_calidad(o),
+            // Las escenas que haga falta las vuelve a poner el servidor (con nodo nuevo).
+            Orden::Calidad(o) => self.calidad = o,
             Orden::Mirando { id, si } => {
                 if let Some(a) = self.activas.get_mut(&id) {
                     a.mirando = si;

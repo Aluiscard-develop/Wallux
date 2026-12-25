@@ -597,6 +597,12 @@ impl Opciones {
         escribir_atomico(ruta, texto.as_bytes())
     }
 
+    /// Si pasar de estas a `otras` obliga a volver a cargar las escenas.
+    pub fn recarga_escenas(&self, otras: &Opciones) -> bool {
+        (self.posprocesado, self.texturas, self.suavizado)
+            != (otras.posprocesado, otras.texturas, otras.suavizado)
+    }
+
     /// Por clave de opción.
     pub fn valores(&self) -> Map<String, Value> {
         match serde_json::to_value(self) {
@@ -738,6 +744,12 @@ mod pruebas {
         assert!(o.poner("texturas", json!("enorme")).is_err());
         assert!(o.poner("nada", json!(1)).is_err());
         assert_eq!(o.suavizado, Suavizado::X2);
+        assert!(o.recarga_escenas(&Opciones::default()));
+        let solo_registro = Opciones {
+            registro: Registro::Detalle,
+            ..Opciones::default()
+        };
+        assert!(!solo_registro.recarga_escenas(&Opciones::default()));
     }
 
     #[test]
