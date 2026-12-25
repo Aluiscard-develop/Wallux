@@ -5250,6 +5250,8 @@ dependencies = [
  "pollster",
  "rquickjs",
  "serde_json",
+ "wayland-client",
+ "wayland-protocols-plasma",
  "wgpu 31.0.1",
  "zbus 6.6.0",
 ]

@@ -104,6 +104,7 @@ fn servir() -> Result<(), String> {
         &rutas.appletsrc(),
         &rutas.runtime.join("wallux-audio.json"),
         &nucleo::ajustes_fondo::carpeta(&rutas),
+        &nucleo::opciones::ruta(&rutas),
     )
 }
 

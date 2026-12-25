@@ -3,9 +3,10 @@
 //! Un solo dispositivo para todas las pantallas; las texturas de la escena se suben una vez y se
 //! comparten entre capas. Cada capa es un cuadrilátero con su propio uniforme.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use escena::efecto::{Origen, Paso};
 use escena::escena::{Capa, Clase, Colocacion, Escena, Mezcla};
@@ -68,6 +69,52 @@ pub struct Gpu {
     mipmaps: Mipmaps,
     /// La GPU admite texturas BC (DXT): las `.tex` comprimidas se suben tal cual.
     pub bc: bool,
+    /// Calidad («Resolución de las texturas»): cuántas veces se reducen a la mitad las grandes.
+    pub reduccion: Cell<u32>,
+    /// Calidad («Posprocesado»): el resplandor (bloom) de las escenas.
+    pub posprocesado: Cell<bool>,
+    /// La gráfica se quedó sin memoria en algún momento (lo mira el hilo de pintado).
+    pub sin_memoria: Arc<AtomicBool>,
+}
+
+/// Lado a partir del cual una textura se reduce con «mitad» o «un cuarto»: las pequeñas
+/// (partículas, máscaras, iconos) apenas ocupan y se verían borrosas.
+const LADO_MINIMO: u32 = 512;
+
+/// Veces que se puede reducir a la mitad un lado sin bajar de [`LADO_MINIMO`].
+fn veces(lado: u32, pedidas: u32) -> u32 {
+    (0..pedidas)
+        .take_while(|i| lado >> (i + 1) >= LADO_MINIMO)
+        .count()
+        .try_into()
+        .unwrap_or(0)
+}
+
+/// Reduce una imagen RGBA a la mitad `veces` veces (promedio de 2×2).
+fn reducir_rgba(ancho: u32, alto: u32, rgba: &[u8], veces: u32) -> (u32, u32, Vec<u8>) {
+    let (mut ancho, mut alto, mut datos) = (ancho, alto, rgba.to_vec());
+    for _ in 0..veces {
+        let (nuevo_ancho, nuevo_alto) = ((ancho / 2).max(1), (alto / 2).max(1));
+        let mut fuera = vec![0u8; (nuevo_ancho * nuevo_alto * 4) as usize];
+        let pixel = |x: u32, y: u32, canal: usize| {
+            u32::from(datos[((y.min(alto - 1) * ancho + x.min(ancho - 1)) * 4) as usize + canal])
+        };
+        for y in 0..nuevo_alto {
+            for x in 0..nuevo_ancho {
+                for canal in 0..4 {
+                    let suma = pixel(2 * x, 2 * y, canal)
+                        + pixel(2 * x + 1, 2 * y, canal)
+                        + pixel(2 * x, 2 * y + 1, canal)
+                        + pixel(2 * x + 1, 2 * y + 1, canal);
+                    #[allow(clippy::cast_possible_truncation)] // media de cuatro bytes
+                    let media = ((suma + 2) / 4) as u8;
+                    fuera[((y * nuevo_ancho + x) * 4) as usize + canal] = media;
+                }
+            }
+        }
+        (ancho, alto, datos) = (nuevo_ancho, nuevo_alto, fuera);
+    }
+    (ancho, alto, datos)
 }
 
 #[repr(C)]
@@ -118,7 +165,15 @@ impl Gpu {
 
         // Un fallo de validación (p. ej. un shader de WE que no traduce bien) no debe tumbar el
         // proceso: se avisa y cada sitio que puede fallar lo comprueba con un alcance de errores.
-        dispositivo.on_uncaptured_error(Arc::new(|e| eprintln!("wallux-render: GPU: {e}")));
+        // Si falta memoria se anota: el hilo de pintado suelta las escenas («Avanzado»).
+        let sin_memoria = Arc::new(AtomicBool::new(false));
+        let marca = Arc::clone(&sin_memoria);
+        dispositivo.on_uncaptured_error(Arc::new(move |e| {
+            if matches!(e, wgpu::Error::OutOfMemory { .. }) {
+                marca.store(true, Ordering::Relaxed);
+            }
+            eprintln!("wallux-render: GPU: {e}");
+        }));
         let disposicion = disposicion_de_capa(&dispositivo);
         let disposicion_fondo =
             dispositivo.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -170,16 +225,28 @@ impl Gpu {
             tuberias_efectos: RefCell::default(),
             mipmaps,
             bc,
+            reduccion: Cell::new(0),
+            posprocesado: Cell::new(true),
+            sin_memoria,
         })
     }
 
     /// Sube todas las imágenes de una textura (una sola salvo en GIF largos). Si la textura viene
     /// en bloques DXT y la GPU los admite, se sube comprimida con sus propios mipmaps: ocupa 4 a
     /// 8 veces menos memoria de vídeo y no hay que generar niveles.
+    /// Con «Resolución de las texturas» por debajo de completa, las grandes se suben más
+    /// pequeñas: las capas las muestrean por UV, así que el tamaño en pantalla no cambia.
     pub fn subir_imagenes(&self, t: &Textura) -> Vec<wgpu::TextureView> {
+        let pedidas = self.reduccion.get();
         if self.bc
             && let Some(b) = &t.bloques
-            && let Some(vista) = textura_bc(&self.dispositivo, &self.cola, [t.ancho, t.alto], b)
+            && let Some(vista) = textura_bc(
+                &self.dispositivo,
+                &self.cola,
+                [t.ancho, t.alto],
+                b,
+                veces(t.ancho.min(t.alto), pedidas),
+            )
         {
             return vec![vista];
         }
@@ -197,7 +264,14 @@ impl Gpu {
         std::iter::once(&t.rgba)
             .map(|rgba| ([t.ancho, t.alto], rgba))
             .chain(t.otras_imagenes.iter().map(|(tam, rgba)| (*tam, rgba)))
-            .map(|([ancho, alto], rgba)| self.subir_rgba(ancho, alto, rgba))
+            .map(|([ancho, alto], rgba)| {
+                let n = veces(ancho.min(alto), pedidas);
+                if n == 0 {
+                    return self.subir_rgba(ancho, alto, rgba);
+                }
+                let (w, h, menor) = reducir_rgba(ancho, alto, rgba, n);
+                self.subir_rgba(w, h, &menor)
+            })
             .collect()
     }
 
@@ -307,6 +381,7 @@ fn textura_bc(
     cola: &wgpu::Queue,
     tam: [u32; 2],
     b: &escena::tex::Bloques,
+    saltar: u32,
 ) -> Option<wgpu::TextureView> {
     use escena::tex::Formato;
     let formato = match b.formato {
@@ -327,6 +402,14 @@ fn textura_bc(
         .enumerate()
         .take_while(|(i, (t, _))| *t == [(tam[0] >> i).max(1), (tam[1] >> i).max(1)])
         .count();
+    // Con texturas reducidas se empieza en un nivel menor, si lo trae y sigue en bloques enteros.
+    let primero = (0..=usize::try_from(saltar).ok()?)
+        .rev()
+        .find(|&i| {
+            i < niveles && b.mips[i].0[0].is_multiple_of(4) && b.mips[i].0[1].is_multiple_of(4)
+        })
+        .unwrap_or(0);
+    let tam = b.mips[primero].0;
     let textura = dispositivo.create_texture(&wgpu::TextureDescriptor {
         label: Some("capa bc"),
         size: wgpu::Extent3d {
@@ -334,7 +417,7 @@ fn textura_bc(
             height: tam[1],
             depth_or_array_layers: 1,
         },
-        mip_level_count: u32::try_from(niveles).ok()?,
+        mip_level_count: u32::try_from(niveles - primero).ok()?,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format: formato,
@@ -342,7 +425,7 @@ fn textura_bc(
         view_formats: &[],
         texture_binding_view_dimension: None,
     });
-    for (nivel, ([w, h], datos)) in b.mips.iter().take(niveles).enumerate() {
+    for (nivel, ([w, h], datos)) in b.mips.iter().take(niveles).skip(primero).enumerate() {
         let (bx, by) = (w.div_ceil(4), h.div_ceil(4));
         cola.write_texture(
             wgpu::TexelCopyTextureInfo {
@@ -980,6 +1063,9 @@ pub struct EscenaGpu {
     pintada: Option<[u32; 2]>,
     /// Ratón global y esquina de esta pantalla en el escritorio.
     raton: Option<(Arc<Raton>, [i32; 2])>,
+    /// Con suavizado se pinta más grande que la pantalla: el ratón y los guiones siguen viendo
+    /// el tamaño de verdad.
+    tam_real: Option<[u32; 2]>,
     /// Esta pantalla es solo una parte de un fondo extendido.
     trozo: Option<Trozo>,
     /// Ratón en la pantalla (0 a 1, `y` hacia abajo), suavizado; y el del cuadro anterior.
@@ -1064,6 +1150,7 @@ impl EscenaGpu {
             ultimo: 0.0,
             pintada: None,
             raton: None,
+            tam_real: None,
             trozo: None,
             puntero: [0.5, 0.5],
             puntero_anterior: [0.5, 0.5],
@@ -1109,6 +1196,11 @@ impl EscenaGpu {
     /// Sigue al ratón (`raton` global; la pantalla empieza en `origen` del escritorio).
     pub fn con_raton(&mut self, raton: Arc<Raton>, origen: [i32; 2]) {
         self.raton = Some((raton, origen));
+    }
+
+    /// Se pinta a otro tamaño que el de la pantalla (suavizado por supermuestreo).
+    pub fn con_tam_real(&mut self, tam: [u32; 2]) {
+        self.tam_real = Some(tam);
     }
 
     /// Pinta solo la parte de un fondo extendido que toca a esta pantalla. Las escenas en
@@ -1277,6 +1369,7 @@ impl EscenaGpu {
     /// Corre los guiones de SceneScript y aplica lo que cambien a las capas.
     /// Devuelve `true` si algo cambió.
     fn guiones(&mut self, gpu: &Gpu, tam: [u32; 2], segundos: f32, audio: &Espectro) -> bool {
+        let tam = self.tam_real.unwrap_or(tam);
         let dt = (segundos - self.ultimo).max(0.0);
         self.ultimo = segundos;
         let movido = self.seguir_raton(tam, dt);
@@ -1434,6 +1527,7 @@ impl EscenaGpu {
             }
         }
         if let Some(ajustes) = e.bloom
+            && gpu.posprocesado.get()
             && self.bloom.as_ref().is_none_or(|b| b.tam != tam)
         {
             self.bloom = Some(crate::bloom::BloomGpu::nuevo(gpu, ajustes, tam));
@@ -1655,6 +1749,44 @@ fn hora_del_dia() -> f32 {
 }
 
 /// Textura de destino que además se puede copiar a la CPU.
+/// Donde se pinta una escena con suavizado: más grande que la pantalla, luego se reduce.
+pub struct Grande {
+    pub vista: wgpu::TextureView,
+    pub tam: [u32; 2],
+}
+
+impl Grande {
+    pub fn nuevo(gpu: &Gpu, tam: [u32; 2]) -> Self {
+        let textura = gpu.dispositivo.create_texture(&wgpu::TextureDescriptor {
+            label: Some("lienzo grande"),
+            size: wgpu::Extent3d {
+                width: tam[0],
+                height: tam[1],
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: FORMATO,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::COPY_SRC
+                | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        Self {
+            vista: textura.create_view(&wgpu::TextureViewDescriptor::default()),
+            tam,
+        }
+    }
+
+    /// Reduce lo pintado al lienzo de la pantalla (filtro bilineal).
+    pub fn reducir(&self, gpu: &Gpu, destino: &wgpu::TextureView) {
+        gpu.mipmaps
+            .copiar(&gpu.dispositivo, &gpu.cola, &self.vista, destino);
+    }
+}
+
 pub struct Lienzo {
     pub textura: wgpu::Texture,
     pub vista: wgpu::TextureView,
@@ -1744,5 +1876,32 @@ impl Lienzo {
         drop(mapeado);
         bufer.unmap();
         Ok(salida)
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn solo_se_reducen_las_texturas_grandes() {
+        assert_eq!(veces(4096, 2), 2);
+        assert_eq!(veces(1024, 2), 1);
+        assert_eq!(veces(1000, 1), 0);
+        assert_eq!(veces(4096, 0), 0);
+    }
+
+    #[test]
+    fn reducir_promedia_cuatro_pixeles() {
+        // 2×2: negro, blanco, blanco, negro → gris; el alfa igual.
+        let rgba = [
+            0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 0, 0, 0, 255,
+        ];
+        let (w, h, d) = reducir_rgba(2, 2, &rgba, 1);
+        assert_eq!((w, h), (1, 1));
+        assert_eq!(d, vec![128, 128, 128, 255]);
+        // Lados impares: la última columna se repite.
+        let (w, h, d) = reducir_rgba(3, 1, &[10; 12], 1);
+        assert_eq!((w, h, d.len()), (1, 1, 4));
     }
 }

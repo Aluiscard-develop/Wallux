@@ -150,6 +150,8 @@ pub fn relativo([x, y]: [f32; 2], origen: [i32; 2], tam: [u32; 2]) -> Option<[f3
 pub struct Silencios {
     nodos: Mutex<BTreeSet<u32>>,
     velocidades: Mutex<BTreeMap<u32, f32>>,
+    /// Nodos cuya escena se suelta de la memoria («liberar» de la pausa automática).
+    liberados: Mutex<BTreeSet<u32>>,
 }
 
 impl Silencios {
@@ -192,6 +194,25 @@ impl Silencios {
         }
     }
 
+    pub fn liberar(&self, nodo: u32, si: bool) {
+        let mut nodos = self
+            .liberados
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if si {
+            nodos.insert(nodo);
+        } else {
+            nodos.remove(&nodo);
+        }
+    }
+
+    pub fn liberado(&self, nodo: u32) -> bool {
+        self.liberados
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains(&nodo)
+    }
+
     pub fn tiene(&self, nodo: u32) -> bool {
         self.nodos
             .lock()
@@ -200,7 +221,12 @@ impl Silencios {
     }
 }
 
-struct Servicio(Arc<Raton>, Arc<Silencios>, Arc<crate::ritmo::Ritmos>);
+struct Servicio(
+    Arc<Raton>,
+    Arc<Silencios>,
+    Arc<crate::ritmo::Ritmos>,
+    Arc<crate::dpms::Apagadas>,
+);
 
 /// `"x y"` en dos números.
 fn par(texto: &str) -> Option<(f32, f32)> {
@@ -303,6 +329,16 @@ impl Servicio {
     fn ritmo(&self) -> String {
         self.2.informe()
     }
+
+    /// Que la escena de ese nodo suelte la memoria (`si`) o vuelva a cargarse.
+    fn liberar(&self, nodo: u32, si: bool) {
+        self.1.liberar(nodo, si);
+    }
+
+    /// Nombres de las salidas apagadas (DPMS), en JSON: `["DP-2"]`.
+    fn apagadas(&self) -> String {
+        self.3.informe()
+    }
 }
 
 /// Publica el servicio en el bus de sesión. Mientras viva la conexión, atiende llamadas.
@@ -310,11 +346,12 @@ pub fn publicar(
     raton: Arc<Raton>,
     silencios: Arc<Silencios>,
     ritmos: Arc<crate::ritmo::Ritmos>,
+    apagadas: Arc<crate::dpms::Apagadas>,
 ) -> zbus::Result<zbus::Connection> {
     zbus::block_on(async {
         zbus::connection::Builder::session()
             .name(SERVICIO)
-            .serve_at("/", Servicio(raton, silencios, ritmos))
+            .serve_at("/", Servicio(raton, silencios, ritmos, apagadas))
             .build()
             .await
     })

@@ -8,11 +8,12 @@ use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use nucleo::estado::Encaje;
+use nucleo::opciones::Opciones;
 
 use crate::audio::Audio;
 use crate::dmabuf;
 use crate::geometria::Trozo;
-use crate::gpu::{EscenaGpu, Gpu, Lienzo};
+use crate::gpu::{EscenaGpu, Gpu, Grande, Lienzo};
 use crate::raton::Raton;
 use crate::salida::{ANILLO, Plano};
 use crate::sonido::Sonidos;
@@ -69,6 +70,8 @@ pub enum Orden {
     Libre {
         id: i64,
     },
+    /// Calidad y avanzado (`opciones.toml`): si cambia lo que toca a las escenas, se recargan.
+    Calidad(Opciones),
 }
 
 /// Lo que el hilo de pintado manda al de `PipeWire` para el escritorio `id`.
@@ -116,6 +119,8 @@ struct Activa {
     mirando: bool,
     silencio: bool,
     anillo: Option<Anillo>,
+    /// Con suavizado: se pinta aquí, más grande, y se reduce al lienzo.
+    grande: Option<Grande>,
 }
 
 impl Activa {
@@ -160,6 +165,8 @@ pub fn ejecutar(
         assets,
         audio,
         raton,
+        calidad: Opciones::default(),
+        sin_memoria: BTreeMap::new(),
     };
     loop {
         let quiere = hilo
@@ -189,7 +196,13 @@ pub fn ejecutar(
         if !hilo.pintar_pendientes() {
             return;
         }
+        hilo.mirar_memoria();
     }
+}
+
+/// Lo de las opciones que cambia cómo se cargan las escenas.
+fn de_escena(o: &Opciones) -> impl PartialEq + use<> {
+    (o.posprocesado, o.texturas, o.suavizado, o.sin_vram)
 }
 
 struct Hilo<'a> {
@@ -201,16 +214,56 @@ struct Hilo<'a> {
     assets: &'a std::path::Path,
     audio: &'a Arc<Audio>,
     raton: &'a Arc<Raton>,
+    calidad: Opciones,
+    /// Escenas soltadas porque la gráfica se quedó sin memoria («Avanzado»): vuelven al
+    /// cambiar de fondo o de calidad.
+    sin_memoria: BTreeMap<i64, Pedido>,
 }
 
 impl Hilo<'_> {
+    /// Si la gráfica se quedó sin memoria, se sueltan todas las escenas en vez de seguir
+    /// fallando en cada cuadro.
+    fn mirar_memoria(&mut self) {
+        let Some(g) = &self.gpu else { return };
+        if !g.sin_memoria.swap(false, Ordering::Relaxed) || !self.calidad.sin_vram {
+            return;
+        }
+        eprintln!(
+            "wallux-render: la gráfica se quedó sin memoria: escenas en pausa hasta cambiar de \
+             fondo o de calidad"
+        );
+        for (id, a) in std::mem::take(&mut self.activas) {
+            self.sin_memoria.insert(id, a.pedido);
+        }
+    }
+
+    fn cambiar_calidad(&mut self, nueva: Opciones) -> bool {
+        let recargar = de_escena(&nueva) != de_escena(&self.calidad);
+        self.calidad = nueva;
+        if !recargar {
+            return true;
+        }
+        crate::registro::detalle("calidad nueva: se vuelven a cargar las escenas");
+        let mut pedidos: Vec<(i64, Pedido)> =
+            std::mem::take(&mut self.sin_memoria).into_iter().collect();
+        pedidos.extend(self.activas.iter().map(|(id, a)| (*id, a.pedido.clone())));
+        for (id, pedido) in pedidos {
+            if !self.poner(id, pedido) {
+                return false;
+            }
+        }
+        true
+    }
+
     /// Atiende una orden. `false` si el otro hilo ya no escucha.
     fn atender(&mut self, orden: Orden) -> bool {
         match orden {
             Orden::Poner { id, pedido } => return self.poner(id, pedido),
             Orden::Quitar { id } => {
                 self.activas.remove(&id);
+                self.sin_memoria.remove(&id);
             }
+            Orden::Calidad(o) => return self.cambiar_calidad(o),
             Orden::Mirando { id, si } => {
                 if let Some(a) = self.activas.get_mut(&id) {
                     a.mirando = si;
@@ -264,18 +317,67 @@ impl Hilo<'_> {
         true
     }
 
-    fn poner(&mut self, id: i64, pedido: Pedido) -> bool {
-        self.activas.remove(&id);
-        let (mut escena, lienzo, sonidos) = match preparar(&mut self.gpu, &pedido, self.assets) {
+    /// Lee la escena y la sube a la GPU; si no se puede, lo cuenta y devuelve `None`.
+    fn cargar(&mut self, id: i64, pedido: &Pedido) -> Option<(EscenaGpu, Lienzo, Option<Sonidos>)> {
+        let empiezo = Instant::now();
+        let cargada = match preparar(&mut self.gpu, pedido, self.assets, &self.calidad) {
             Ok(x) => x,
-            Err(e) => {
+            Err(Fallo::SinMemoria) => {
+                eprintln!(
+                    "wallux-render: pantalla {}: no cabe en la memoria de la gráfica{}",
+                    pedido.pantalla,
+                    if self.calidad.sin_vram {
+                        " (en pausa; prueba con menos resolución de texturas)"
+                    } else {
+                        ""
+                    }
+                );
+                if self.calidad.sin_vram {
+                    self.sin_memoria.insert(id, pedido.clone());
+                }
+                return None;
+            }
+            Err(Fallo::Otro(e)) => {
                 eprintln!(
                     "wallux-render: pantalla {}: {}: {e}",
                     pedido.pantalla,
                     pedido.carpeta.display()
                 );
-                return true;
+                return None;
             }
+        };
+        crate::registro::detalle(&format!(
+            "pantalla {}: {} cargada en {} ms",
+            pedido.pantalla,
+            pedido.carpeta.display(),
+            empiezo.elapsed().as_millis()
+        ));
+        Some(cargada)
+    }
+
+    /// Suavizado por supermuestreo: donde pintar más grande. No en un fondo extendido (sus
+    /// trozos tienen que casar).
+    fn grande(&self, g: &Gpu, escena: &mut EscenaGpu, pedido: &Pedido) -> Option<Grande> {
+        let factor = self.calidad.suavizado.factor();
+        if factor <= 1.0 || pedido.trozo.is_some() {
+            return None;
+        }
+        let limite = g.dispositivo.limits().max_texture_dimension_2d;
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            clippy::cast_precision_loss
+        )] // tamaños de pantalla
+        let lado = |l: u32| ((l as f32 * factor).round() as u32).clamp(1, limite);
+        escena.con_tam_real(pedido.tam);
+        Some(Grande::nuevo(g, [lado(pedido.tam[0]), lado(pedido.tam[1])]))
+    }
+
+    fn poner(&mut self, id: i64, pedido: Pedido) -> bool {
+        self.activas.remove(&id);
+        self.sin_memoria.remove(&id);
+        let Some((mut escena, lienzo, sonidos)) = self.cargar(id, &pedido) else {
+            return true;
         };
         let Some(g) = &self.gpu else { return true };
         escena.con_audio(Arc::clone(self.audio));
@@ -287,6 +389,7 @@ impl Hilo<'_> {
             }
         }
         escena.con_raton(Arc::clone(self.raton), origen);
+        let grande = self.grande(g, &mut escena, &pedido);
         let usar_dmabuf = *self.dmabuf.get_or_insert_with(|| {
             let si =
                 std::env::var("WALLUX_DMABUF").map_or(true, |v| v != "0") && dmabuf::disponible(g);
@@ -357,6 +460,7 @@ impl Hilo<'_> {
             mirando: true,
             silencio: false,
             anillo,
+            grande,
         };
         // El primer cuadro siempre, aunque la escena no se mueva.
         if let Some(envio) = pintar(g, &mut activa)
@@ -421,9 +525,14 @@ fn pintar(gpu: &Gpu, a: &mut Activa) -> Option<Envio> {
         return Some(Envio::Pide);
     }
     let t = a.segundos();
-    let pintado = a
-        .escena
-        .pintar(gpu, &a.lienzo.vista, a.pedido.tam, a.pedido.encaje, t);
+    let (destino, tam) = match &a.grande {
+        Some(g) => (&g.vista, g.tam),
+        None => (&a.lienzo.vista, a.pedido.tam),
+    };
+    let pintado = a.escena.pintar(gpu, destino, tam, a.pedido.encaje, t);
+    if pintado && let Some(g) = &a.grande {
+        g.reducir(gpu, &a.lienzo.vista);
+    }
     let mut pedidos = false;
     for (nombre, suena) in a.escena.sonidos_pedidos() {
         if let Some(s) = &mut a.sonidos {
@@ -466,11 +575,23 @@ fn entregar(gpu: &Gpu, a: &mut Activa) -> Option<Envio> {
     }
 }
 
+enum Fallo {
+    SinMemoria,
+    Otro(String),
+}
+
+impl From<String> for Fallo {
+    fn from(e: String) -> Self {
+        Fallo::Otro(e)
+    }
+}
+
 fn preparar(
     gpu: &mut Option<Gpu>,
     pedido: &Pedido,
     assets: &std::path::Path,
-) -> Result<(EscenaGpu, Lienzo, Option<Sonidos>), String> {
+    calidad: &Opciones,
+) -> Result<(EscenaGpu, Lienzo, Option<Sonidos>), Fallo> {
     let propias = serde_json::from_str::<serde_json::Value>(&pedido.propias)
         .ok()
         .and_then(|v| v.as_object().cloned())
@@ -496,14 +617,22 @@ fn preparar(
         eprintln!("wallux-render: GPU {}", nueva.nombre);
         *gpu = Some(nueva);
     }
-    let g = gpu.as_ref().ok_or("sin GPU")?;
+    let g = gpu.as_ref().ok_or_else(|| "sin GPU".to_owned())?;
+    g.reduccion.set(calidad.texturas.reduccion());
+    g.posprocesado.set(calidad.posprocesado);
     #[allow(clippy::cast_precision_loss)] // de 0 a 100
     let volumen = pedido.volumen as f32 / 100.0;
     let sonidos = Sonidos::nuevos(&fuente, &escena.sonidos, volumen);
+    let alcance = g
+        .dispositivo
+        .push_error_scope(wgpu::ErrorFilter::OutOfMemory);
     let escena = EscenaGpu::subir_a(g, escena, pedido.fps);
     // Termina las subidas ya: así wgpu suelta sus copias intermedias y la escena anterior.
     g.cola.submit([]);
     let _ = g.dispositivo.poll(wgpu::PollType::wait_indefinitely());
+    if pollster::block_on(alcance.pop()).is_some() {
+        return Err(Fallo::SinMemoria);
+    }
     let lienzo = Lienzo::nuevo(g, pedido.tam);
     Ok((escena, lienzo, sonidos))
 }

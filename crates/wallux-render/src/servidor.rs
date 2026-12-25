@@ -124,6 +124,8 @@ struct Pantalla {
     silencio: bool,
     /// Velocidad del reloj de la escena (1 = normal).
     velocidad: f32,
+    /// La escena se soltó de la memoria («liberar»): el nodo sigue, la escena no.
+    dormida: bool,
 }
 
 pub struct Servidor<S: Shell> {
@@ -141,11 +143,24 @@ pub struct Servidor<S: Shell> {
     /// Carpeta de los ajustes de cada fondo (`nucleo::ajustes_fondo`) y cuándo cambió.
     propiedades: PathBuf,
     visto_propiedades: Option<SystemTime>,
+    /// `opciones.toml` (calidad y avanzado) y cuándo cambió.
+    opciones: PathBuf,
+    visto_opciones: Option<SystemTime>,
 }
 
 impl<S: Shell> Servidor<S> {
     /// Cada segundo: mira si Plasma cambió, anota nodos nuevos y avisa al hilo de quién mira.
     fn tick(&mut self) {
+        // Antes de las pantallas: así una escena nueva ya se carga con la calidad de ahora.
+        let opciones = std::fs::metadata(&self.opciones)
+            .and_then(|m| m.modified())
+            .ok();
+        if opciones != self.visto_opciones {
+            self.visto_opciones = opciones;
+            let o = leer_opciones(&self.opciones);
+            crate::registro::poner(o.registro);
+            let _ = self.hilo.send(Orden::Calidad(o));
+        }
         let fecha = std::fs::metadata(&self.appletsrc)
             .and_then(|m| m.modified())
             .ok();
@@ -161,6 +176,28 @@ impl<S: Shell> Servidor<S> {
             }
         }
         for (id, p) in &mut self.pantallas {
+            // Liberar: la escena se quita del hilo de pintado y se vuelve a poner al seguir.
+            let liberar = p.nodo_anotado.is_some_and(|n| self.silencios.liberado(n));
+            if liberar != p.dormida {
+                p.dormida = liberar;
+                crate::registro::detalle(&format!(
+                    "pantalla {}: escena {}",
+                    p.pedido.pantalla,
+                    if liberar {
+                        "liberada"
+                    } else {
+                        "cargada de nuevo"
+                    }
+                ));
+                let _ = self.hilo.send(if liberar {
+                    Orden::Quitar { id: *id }
+                } else {
+                    Orden::Poner {
+                        id: *id,
+                        pedido: p.pedido.clone(),
+                    }
+                });
+            }
             let Some(salida) = &p.salida else { continue };
             let nodo = salida.nodo();
             if nodo.is_some() && nodo != p.nodo_anotado {
@@ -258,6 +295,7 @@ impl<S: Shell> Servidor<S> {
                     mirando: true,
                     silencio: false,
                     velocidad: 1.0,
+                    dormida: false,
                 },
             );
         }
@@ -334,13 +372,31 @@ fn nueva_salida(
     .ok()
 }
 
+/// Pantallas apagadas (DPMS), para la pausa automática del fondo.
+fn apagadas() -> Arc<crate::dpms::Apagadas> {
+    let apagadas = Arc::new(crate::dpms::Apagadas::default());
+    if let Err(e) = crate::dpms::vigilar(Arc::clone(&apagadas)) {
+        eprintln!("wallux-render: no sabré si una pantalla se apaga: {e}");
+    }
+    apagadas
+}
+
+fn leer_opciones(ruta: &Path) -> nucleo::opciones::Opciones {
+    nucleo::opciones::Opciones::leer(ruta).unwrap_or_else(|e| {
+        eprintln!("wallux-render: {e}; sigo con las opciones de fábrica");
+        nucleo::opciones::Opciones::default()
+    })
+}
+
 pub fn servir<S: Shell + 'static>(
     plasma: Plasma<S>,
     assets: &Path,
     appletsrc: &Path,
     anotacion_audio: &Path,
     propiedades: &Path,
+    opciones: &Path,
 ) -> Result<(), String> {
+    crate::registro::poner(leer_opciones(opciones).registro);
     pw::init();
     let error = |e: pw::Error| format!("PipeWire: {e}");
     let bucle = pw::main_loop::MainLoopRc::new(None).map_err(error)?;
@@ -378,7 +434,7 @@ pub fn servir<S: Shell + 'static>(
     let silencios = Arc::new(crate::raton::Silencios::default());
     let ritmos = Arc::new(crate::ritmo::Ritmos::default());
     let ritmos_hilo = Arc::clone(&ritmos);
-    let _bus = match crate::raton::publicar(raton, Arc::clone(&silencios), ritmos) {
+    let _bus = match crate::raton::publicar(raton, Arc::clone(&silencios), ritmos, apagadas()) {
         Ok(c) => Some(c),
         Err(e) => {
             eprintln!("wallux-render: sin ratón para el parallax (D-Bus: {e})");
@@ -413,6 +469,8 @@ pub fn servir<S: Shell + 'static>(
         captura: None,
         propiedades: propiedades.to_path_buf(),
         visto_propiedades: None,
+        opciones: opciones.to_path_buf(),
+        visto_opciones: None,
     }));
     let para_cuadros = Rc::clone(&servidor);
     let _recepcion =

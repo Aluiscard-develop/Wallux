@@ -4,6 +4,7 @@
 pub mod audio;
 pub mod bloom;
 pub mod dmabuf;
+pub mod dpms;
 pub mod efectos;
 pub mod geometria;
 pub mod gpu;
@@ -14,6 +15,7 @@ pub mod mundo;
 pub mod oyentes;
 pub mod particulas;
 pub mod raton;
+pub mod registro;
 pub mod ritmo;
 pub mod salida;
 pub mod servidor;

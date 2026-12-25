@@ -98,43 +98,71 @@ impl Mipmaps {
             label: Some("mips"),
         });
         for nivel in 1..total {
-            let origen = vista(nivel - 1);
-            let destino = vista(nivel);
-            let grupo = dispositivo.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("mips"),
-                layout: &self.disposicion,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: wgpu::BindingResource::TextureView(&origen),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::Sampler(&self.muestreo),
-                    },
-                ],
-            });
-            let mut pase = codificador.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("mips"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &destino,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            pase.set_pipeline(&self.tuberia);
-            pase.set_bind_group(0, &grupo, &[]);
-            pase.draw(0..3, 0..1);
+            self.pase(
+                dispositivo,
+                &mut codificador,
+                &vista(nivel - 1),
+                &vista(nivel),
+            );
         }
         cola.submit([codificador.finish()]);
+    }
+
+    /// Pinta `origen` en `destino` (de otro tamaño) con filtro bilineal.
+    pub fn copiar(
+        &self,
+        dispositivo: &wgpu::Device,
+        cola: &wgpu::Queue,
+        origen: &wgpu::TextureView,
+        destino: &wgpu::TextureView,
+    ) {
+        let mut codificador = dispositivo.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("reducir"),
+        });
+        self.pase(dispositivo, &mut codificador, origen, destino);
+        cola.submit([codificador.finish()]);
+    }
+
+    fn pase(
+        &self,
+        dispositivo: &wgpu::Device,
+        codificador: &mut wgpu::CommandEncoder,
+        origen: &wgpu::TextureView,
+        destino: &wgpu::TextureView,
+    ) {
+        let grupo = dispositivo.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("mips"),
+            layout: &self.disposicion,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(origen),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&self.muestreo),
+                },
+            ],
+        });
+        let mut pase = codificador.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("mips"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: destino,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pase.set_pipeline(&self.tuberia);
+        pase.set_bind_group(0, &grupo, &[]);
+        pase.draw(0..3, 0..1);
     }
 }
 
