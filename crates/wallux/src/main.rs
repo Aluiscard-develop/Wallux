@@ -1763,6 +1763,15 @@ fn opciones(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
             Long("json") => json = true,
             Long("de-fabrica") => fabrica = true,
             Value(v) => sueltos.push(v.string().map_err(error_args)?),
+            // Tras la clave, el valor va tal cual aunque empiece por «--» (opciones de Chromium).
+            Long(nombre) if sueltos.len() == 1 => {
+                let mut valor = format!("--{nombre}");
+                if let Some(resto) = args.optional_value() {
+                    valor.push('=');
+                    valor.push_str(&resto.string().map_err(error_args)?);
+                }
+                sueltos.push(valor);
+            }
             otro => return Err(error_args(otro.unexpected())),
         }
     }
