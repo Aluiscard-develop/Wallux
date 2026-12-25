@@ -155,7 +155,7 @@
         "order": 7
       },
       "acento": {
-        "text": "Color que se conserva (y el de los pétalos)",
+        "text": "Color que se conserva",
         "type": "color",
         "value": "0.89 0.07 0.12",
         "order": 8
@@ -192,14 +192,28 @@
         "value": 30,
         "editable": true
       },
-      "petalos": {
+      "conpetalos": {
+        "order": 13,
         "text": "Pétalos que caen",
+        "type": "bool",
+        "value": false
+      },
+      "petalos": {
+        "order": 14,
+        "text": "Cuántos pétalos",
         "type": "slider",
-        "min": 0,
+        "min": 1,
         "max": 120,
         "value": 40,
         "editable": true,
-        "order": 13
+        "condition": "conpetalos.value"
+      },
+      "colorpetalos": {
+        "order": 15,
+        "text": "Color de los pétalos",
+        "type": "color",
+        "value": "0.89 0.07 0.12",
+        "condition": "conpetalos.value"
       },
       "luz": {
         "text": "Luz desde arriba (%)",
@@ -208,19 +222,19 @@
         "max": 100,
         "value": 35,
         "editable": true,
-        "order": 14
+        "order": 16
       },
       "acercar": {
         "text": "Zoom lento",
         "type": "bool",
         "value": true,
-        "order": 15
+        "order": 17
       },
       "raton": {
         "text": "Reacciona al ratón",
         "type": "bool",
         "value": true,
-        "order": 16
+        "order": 18
       },
       "musica": {
         "text": "Reacciona a la música (%)",
@@ -229,48 +243,48 @@
         "max": 100,
         "value": 60,
         "editable": true,
-        "order": 17
+        "order": 19
       },
       "terminal": {
         "text": "Consola abajo",
         "type": "bool",
         "value": false,
-        "order": 18
+        "order": 20
       },
       "barrido": {
-        "order": 19,
+        "order": 21,
         "text": "Barrido de escaneo",
         "type": "bool",
         "value": false
       },
       "glitch": {
-        "order": 20,
+        "order": 22,
         "text": "Fallos (glitch)",
         "type": "bool",
         "value": false
       },
       "reloj": {
-        "order": 21,
+        "order": 23,
         "text": "Reloj",
         "type": "bool",
         "value": false
       },
       "segundos": {
-        "order": 22,
+        "order": 24,
         "text": "Segundos",
         "type": "bool",
         "value": false,
         "condition": "reloj.value"
       },
       "formato24": {
-        "order": 23,
+        "order": 25,
         "text": "Formato 24 h",
         "type": "bool",
         "value": true,
         "condition": "reloj.value"
       },
       "fps": {
-        "order": 24,
+        "order": 26,
         "text": "Cuadros por segundo",
         "type": "slider",
         "min": 10,

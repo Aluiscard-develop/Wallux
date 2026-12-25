@@ -12,6 +12,8 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
   otros sitios, con `yt-dlp` si lo tienes, en 480p y enseñando cuánto lleva. Vale en cualquier
   propiedad de tipo archivo. `wallux ascii` encuentra el fondo aunque lo hayas agregado con su
   nombre de antes.
+- **«Wallux ASCII» sin pétalos de serie**: se encienden con «Pétalos que caen» en las propiedades,
+  y ahí mismo se elige cuántos y su color (aparte del color que se conserva).
 - **«Wallux ASCII» aclara solo los archivos oscuros** (se puede apagar) y ya no deja asomar la escena
   mientras se abre tu archivo.
 - **Fondo «Wallux Letras»** (`fondos/wallux-letras`): letras de canciones que se escriben como
@@ -188,6 +190,8 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
   downloads the image or video, turns it into ASCII and sets it. Direct links use `curl`; YouTube and
   other sites use `yt-dlp` if installed, at 480p and showing progress. Works in any file property.
   `wallux ascii` finds the wallpaper even if you added it under its old name.
+- **"Wallux ASCII" has no petals by default**: turn on "Falling petals" in its properties, where you
+  also pick how many and their color (separate from the kept color).
 - **"Wallux ASCII" brightens dark files** on its own (can be turned off), and the built-in scene no
   longer shows while your file opens.
 - **"Wallux ASCII" and "Imagen ASCII" are now a single wallpaper** that takes images, GIFs and

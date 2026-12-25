@@ -151,7 +151,7 @@ se abren con «Abrir desde archivo» y sus opciones salen en las propiedades. En
 prueban con parámetros, por ejemplo `index.html?paleta=rojo`.
 
 - `wallux-imagen-ascii` («Wallux ASCII»): tu **imagen, GIF o vídeo** como ASCII, en plata con un solo
-  color vivo (o con los suyos), con pétalos que caen, luz y zoom lento. Sin archivo pinta una escena:
+  color vivo (o con los suyos), con pétalos que caen si los enciendes (cuántos y de qué color), luz y zoom lento. Sin archivo pinta una escena:
   noche, humo, planeta con anillo, lluvia de símbolos u ondas, con seis paletas. Reacciona al ratón y
   a la música. El archivo se elige en las propiedades del fondo («Elegir…») o con
   `wallux ascii ~/Vídeos/algo.mp4` (o `wallux propiedades wallux-wallux-ascii imagen …`; si lo

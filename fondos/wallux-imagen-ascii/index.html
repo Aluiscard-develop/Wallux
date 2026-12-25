@@ -47,9 +47,11 @@ const conf = {
   encaje: "cubrir",   // cubrir | entera
   tamano: 10,
   colores: "acento",  // acento (plata y un color) | imagen | tono (uno solo)
-  acento: "#e3121f",  // el color que se salva en «acento», y el de los pétalos
+  acento: "#e3121f",  // el color que se salva en «acento»
   tono: "#c9b8ff",
-  petalos: 40,        // cuántos caen (0 = ninguno)
+  conpetalos: false,  // pétalos que caen: apagados de serie
+  petalos: 40,        // cuántos caen cuando están encendidos
+  colorpetalos: "#e3121f",
   luz: 0.35,          // haz que baja desde arriba (0..1)
   acercar: true,      // zoom lento
   raton: true,        // el cursor aparta las letras y sopla los pétalos
@@ -447,7 +449,7 @@ addEventListener("mousemove", ev => {
 // Un clic suelta un puñado de pétalos donde está el cursor.
 addEventListener("mousedown", ev => {
   if (conf.raton && enEscena()) return void olas.push({ x: ev.clientX / innerWidth * cols, y: ev.clientY / innerHeight * filas, edad: 0 });
-  if (!conf.raton || !conf.petalos) return;
+  if (!conf.raton || !cuantosPetalos()) return;
   for (let i = 0; i < 14; i++) {
     const p = nacer({}, false), a = Math.random() * 6.3;
     p.x = ev.clientX / innerWidth; p.y = ev.clientY / innerHeight; p.unaVez = true;
@@ -485,15 +487,17 @@ function nacer(p, arriba) {
   p.giro = Math.random() * 6.3; p.vg = (Math.random() - 0.5) * 2.4; p.fase = Math.random() * 6.3;
   return p;
 }
+const cuantosPetalos = () => conf.conpetalos ? Math.max(0, conf.petalos) : 0;
 function pintarPetalos(t, dt) {
   if (capa.width !== cols || capa.height !== filas) { capa.width = cols; capa.height = filas; capaVacia = false; }
+  const total = cuantosPetalos();
   let fijos = petalos.filter(p => !p.unaVez).length;
-  for (; fijos < conf.petalos; fijos++) petalos.push(nacer({}, false));
-  if (fijos > conf.petalos) petalos = petalos.filter(p => p.unaVez || fijos-- <= conf.petalos);
+  for (; fijos < total; fijos++) petalos.push(nacer({}, false));
+  if (fijos > total) petalos = petalos.filter(p => p.unaVez || fijos-- <= total);
   if (!petalos.length && capaVacia) return;
   capaVacia = !petalos.length;
   pluma.clearRect(0, 0, cols, filas);
-  const [r, g, b] = color3(conf.acento), lado = filas * 0.014;
+  const [r, g, b] = color3(conf.colorpetalos), lado = filas * 0.014;
   for (const p of petalos) {
     p.y += dt * 0.045 * p.z; p.x += dt * (0.012 + 0.022 * Math.sin(t * 0.7 + p.fase)) * p.z; p.giro += p.vg * dt;
     // viento del cursor, más fuerte cerca, y un empujón con cada golpe de la música
@@ -856,13 +860,13 @@ window.wallpaperPropertyListener = {
     if (p.escena) conf.escena = p.escena.value;
     if (p.paleta) conf.paleta = p.paleta.value;
     if (p.velocidad) conf.velocidad = Number(p.velocidad.value) / 10;
-    for (const k of ["tono", "acento"]) if (p[k]) conf[k] = "#" + p[k].value.split(" ").map(v => Math.round(Number(v) * 255).toString(16).padStart(2, "0")).join("");
+    for (const k of ["tono", "acento", "colorpetalos"]) if (p[k]) conf[k] = "#" + p[k].value.split(" ").map(v => Math.round(Number(v) * 255).toString(16).padStart(2, "0")).join("");
     if (p.colores) conf.colores = p.colores.value;
     if (p.petalos) conf.petalos = Number(p.petalos.value);
     if (p.musica) conf.musica = Number(p.musica.value);
     if (p.luz) conf.luz = Number(p.luz.value) / 100;
     if (p.fps) conf.fps = Number(p.fps.value);
-    for (const k of ["raton", "acercar", "aclarar", "terminal", "barrido", "glitch", "reloj", "segundos", "formato24"]) if (p[k]) conf[k] = !!p[k].value;
+    for (const k of ["conpetalos", "raton", "acercar", "aclarar", "terminal", "barrido", "glitch", "reloj", "segundos", "formato24"]) if (p[k]) conf[k] = !!p[k].value;
     if (gl) medir();
     if (p.imagen) conf.imagen = p.imagen.value || "";
     if (gl && p.imagen) cargar(p.imagen.value || IMAGEN_INCRUSTADA);
