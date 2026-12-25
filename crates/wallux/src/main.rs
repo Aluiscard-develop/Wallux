@@ -1,5 +1,6 @@
 //! `wallux`: CLI y rotador.
 
+use std::io::IsTerminal;
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -1528,12 +1529,28 @@ fn interpretar_o_bajar(
 ) -> Resultado<serde_json::Value> {
     use nucleo::ajustes_fondo::{Tipo, interpretar};
     if matches!(p.tipo, Tipo::Archivo(_)) && enlace::es_enlace(valor) {
-        println!("Bajando {}…", valor.trim());
-        let ruta = enlace::bajar(rutas, valor)?;
+        println!(
+            "Bajando {}… (un vídeo largo puede tardar unos minutos)",
+            valor.trim()
+        );
+        let ruta = enlace::bajar_con(rutas, valor, &mut avance_en_terminal())?;
+        if std::io::stderr().is_terminal() {
+            eprint!("\r\x1b[K");
+        }
         println!("Guardado en {}", ruta.display());
         return interpretar(p, &ruta.to_string_lossy());
     }
     interpretar(p, valor)
+}
+
+/// Cuánto lleva la bajada, en la misma línea; nada si la salida no es una terminal.
+fn avance_en_terminal() -> impl FnMut(&str) {
+    let terminal = std::io::stderr().is_terminal();
+    move |cuanto| {
+        if terminal {
+            eprint!("\r\x1b[K  {cuanto}");
+        }
+    }
 }
 
 /// `wallux ascii <enlace|archivo>`: se lo da a «Wallux ASCII» y pone ese fondo.
@@ -1552,23 +1569,17 @@ fn ascii(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
         .filter(|o| !o.trim().is_empty())
         .ok_or_else(|| Error::usuario("usa: wallux ascii <enlace o archivo> [--pantalla N]"))?;
     let biblioteca = nucleo::desinstalar::biblioteca_visible(rutas);
-    let fondo = biblioteca.por_id(enlace::FONDO_ASCII).ok_or_else(|| {
+    let (fondo, p) = enlace::fondo_ascii(&biblioteca).ok_or_else(|| {
         Error::usuario(
-            "falta el fondo «Wallux ASCII»: agrégalo con «wallux agregar \
-             <repositorio>/fondos/wallux-imagen-ascii» (o /usr/share/wallux/fondos/…)",
+            "falta el fondo «Wallux ASCII» (o el tuyo es antiguo y no acepta archivos): agrégalo \
+             con «wallux agregar <repositorio>/fondos/wallux-imagen-ascii» (o \
+             /usr/share/wallux/fondos/…)",
         )
     })?;
-    let lista = af::leer_proyecto(&fondo.carpeta)?;
-    let p = lista
-        .iter()
-        .find(|p| p.clave == enlace::PROPIEDAD_ASCII)
-        .ok_or_else(|| {
-            Error::usuario("tu «Wallux ASCII» es antiguo y no acepta archivos: actualiza Wallux")
-        })?;
-    let valor = interpretar_o_bajar(rutas, p, &origen)?;
+    let valor = interpretar_o_bajar(rutas, &p, &origen)?;
     let ruta = af::ruta(rutas, &fondo.id);
     let mut cambios = af::cargar(&ruta);
-    af::anotar(&mut cambios, p, valor);
+    af::anotar(&mut cambios, &p, valor);
     af::guardar(&ruta, &cambios)?;
     describir(&pedir_o_local(
         rutas,

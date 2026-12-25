@@ -9,7 +9,9 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 - **«Wallux ASCII» acepta enlaces**: `wallux ascii <enlace>` (o pegarlo en las propiedades del
   fondo) baja la imagen o el vídeo, lo convierte a ASCII y lo pone. Directos con `curl`; YouTube y
-  otros sitios, con `yt-dlp` si lo tienes. Vale en cualquier propiedad de tipo archivo.
+  otros sitios, con `yt-dlp` si lo tienes, en 480p y enseñando cuánto lleva. Vale en cualquier
+  propiedad de tipo archivo. `wallux ascii` encuentra el fondo aunque lo hayas agregado con su
+  nombre de antes.
 - **«Wallux ASCII» aclara solo los archivos oscuros** (se puede apagar) y ya no deja asomar la escena
   mientras se abre tu archivo.
 - **Fondo «Wallux Letras»** (`fondos/wallux-letras`): letras de canciones que se escriben como
@@ -184,7 +186,8 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 - **"Wallux ASCII" takes links**: `wallux ascii <link>` (or paste it in the wallpaper's properties)
   downloads the image or video, turns it into ASCII and sets it. Direct links use `curl`; YouTube and
-  other sites use `yt-dlp` if installed. Works in any file property.
+  other sites use `yt-dlp` if installed, at 480p and showing progress. Works in any file property.
+  `wallux ascii` finds the wallpaper even if you added it under its old name.
 - **"Wallux ASCII" brightens dark files** on its own (can be turned off), and the built-in scene no
   longer shows while your file opens.
 - **"Wallux ASCII" and "Imagen ASCII" are now a single wallpaper** that takes images, GIFs and

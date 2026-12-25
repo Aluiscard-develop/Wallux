@@ -20,7 +20,10 @@ catálogo.
    instalarlo.
 3. **Lo que decide si un enlace es directo es el contenido** (primeros bytes), no la extensión ni lo
    que diga el servidor.
-4. **720p, sin sonido, en VP9/AV1/H.264**: sobra para letras de 5 px y lo reproduce Qt WebEngine.
+4. **480p, sin sonido, en VP9/AV1/H.264**: sobra para letras de 5 px (640 columnas en 1920 px), lo
+   reproduce Qt WebEngine y ocupa la mitad que 720p (2 h de vídeo: ~430 MB en vez de ~730 MB).
+   Los sitios de vídeo conocidos (YouTube, Vimeo, TikTok…) van directos a `yt-dlp`, sin bajar
+   antes su página con `curl`.
 5. `yt-dlp` va con `--ignore-config`, sin listas ni directos, y todo con tope de 1 GB. El enlace va
    siempre detrás de `--` y sin shell.
 

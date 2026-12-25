@@ -8,17 +8,36 @@
 //! Lo bajado queda en `~/.local/share/wallux/enlaces/`; pedir el mismo enlace no lo repite.
 
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::io::Read;
+use std::io::{BufRead, Read};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use nucleo::agregar::slug;
+use nucleo::ajustes_fondo::{self as af, Propiedad, Tipo};
 use nucleo::rutas::Rutas;
+use nucleo::we::{Biblioteca, Fondo};
 use nucleo::{Error, Resultado};
 
-/// Id en la biblioteca del fondo de serie que convierte a ASCII, y su propiedad con el archivo.
-pub const FONDO_ASCII: &str = "wallux-wallux-imagen-ascii";
+/// Ids que puede tener en la biblioteca el fondo de serie que convierte a ASCII: `wallux agregar`
+/// los saca del título, que hoy es «Wallux ASCII» y antes fue «Wallux Imagen ASCII».
+pub const FONDOS_ASCII: [&str; 2] = ["wallux-wallux-ascii", "wallux-wallux-imagen-ascii"];
+/// Su propiedad con el archivo.
 pub const PROPIEDAD_ASCII: &str = "imagen";
+
+/// El «Wallux ASCII» instalado y su propiedad de archivo. Un `wallux-wallux-ascii` antiguo (solo
+/// escenas, sin archivo) no vale.
+pub fn fondo_ascii(biblioteca: &Biblioteca) -> Option<(&Fondo, Propiedad)> {
+    FONDOS_ASCII
+        .iter()
+        .filter_map(|id| biblioteca.por_id(id))
+        .find_map(|f| {
+            let p = af::leer_proyecto(&f.carpeta)
+                .ok()?
+                .into_iter()
+                .find(|p| p.clave == PROPIEDAD_ASCII && matches!(p.tipo, Tipo::Archivo(_)))?;
+            Some((f, p))
+        })
+}
 
 /// Quien baja un enlace: [`bajar`], o un doble en las pruebas de la ventana.
 pub type Bajador = fn(&Rutas, &str) -> Resultado<PathBuf>;
@@ -30,8 +49,28 @@ const MAXIMO: &str = "1073741824";
 /// (HEVC no) y, si el sitio dice cuánto ocupa, el que no sea enorme.
 const FORMATO: &str = "bv*[vcodec~='^(vp|av01|avc|h264)'][filesize<?800M][filesize_approx<?800M]\
                        /b[vcodec~='^(vp|av01|avc|h264)']/b/bv*";
-/// 720p sobra para letras de 5 px, y VP9 lo reproduce cualquier Qt.
-const ORDEN: &str = "res:720,vcodec:vp9";
+/// 480p sobra para letras de 5 px (640 columnas en 1920), ocupa la mitad que 720p y cuesta menos
+/// de decodificar todo el día; VP9 lo reproduce cualquier Qt.
+const ORDEN: &str = "res:480,vcodec:vp9";
+
+/// Así marca `yt-dlp` sus líneas de avance (van a la salida, mezcladas con la ruta final).
+const AVANCE: &str = "[wallux] ";
+
+/// Sitios que siempre son una página: ni se intenta bajarlos directos (sería bajar su HTML).
+const PAGINAS: [&str; 12] = [
+    "youtube.com",
+    "youtu.be",
+    "youtube-nocookie.com",
+    "vimeo.com",
+    "tiktok.com",
+    "twitch.tv",
+    "dailymotion.com",
+    "x.com",
+    "twitter.com",
+    "instagram.com",
+    "facebook.com",
+    "reddit.com",
+];
 
 pub fn es_enlace(texto: &str) -> bool {
     let t = texto.trim();
@@ -40,6 +79,23 @@ pub fn es_enlace(texto: &str) -> bool {
             .is_some_and(|inicio| inicio.eq_ignore_ascii_case(p))
             && t.len() > p.len()
     })
+}
+
+/// El servidor del enlace, en minúsculas y sin usuario ni puerto.
+fn servidor(enlace: &str) -> String {
+    let resto = enlace.trim().split_once("://").map_or("", |(_, r)| r);
+    let autoridad = resto.split(['/', '?', '#']).next().unwrap_or_default();
+    let anfitrion = autoridad.rsplit('@').next().unwrap_or_default();
+    let anfitrion = anfitrion.split(':').next().unwrap_or_default();
+    anfitrion.trim_end_matches('.').to_ascii_lowercase()
+}
+
+/// Si el enlace es de un sitio de vídeos conocido (o un subdominio suyo: `m.`, `www.`, `music.`…).
+fn es_pagina_de_video(enlace: &str) -> bool {
+    let s = servidor(enlace);
+    PAGINAS
+        .iter()
+        .any(|p| s == *p || s.strip_suffix(p).is_some_and(|antes| antes.ends_with('.')))
 }
 
 /// Extensión según los primeros bytes; `None` si no es una imagen ni un vídeo que se pueda usar.
@@ -153,19 +209,27 @@ fn explicar(errores: &str) -> String {
     format!("no se pudo bajar el vídeo: {que}{consejo}")
 }
 
-fn con_ytdlp(carpeta: &Path, enlace: &str) -> Resultado<PathBuf> {
-    let salida = Command::new("yt-dlp")
+fn con_ytdlp(carpeta: &Path, enlace: &str, avance: &mut dyn FnMut(&str)) -> Resultado<PathBuf> {
+    let mut hijo = Command::new("yt-dlp")
         // Sin tu configuración: podría pedir solo audio u otra carpeta.
         .args(["--ignore-config", "--no-playlist", "--playlist-items", "1"])
-        .args(["--no-progress", "--no-warnings", "--restrict-filenames"])
+        .args(["--no-warnings", "--restrict-filenames"])
         .args(["--socket-timeout", "20", "--retries", "3"])
         .args(["--match-filters", "!is_live", "--max-filesize", MAXIMO])
         .args(["-f", FORMATO, "-S", ORDEN])
         .args(["-o", "%(title).60B-%(id).40B.%(ext)s"])
+        // `--print` lo calla todo; el avance se pide aparte, una línea cada vez.
+        .args(["--progress", "--newline", "--progress-template"])
+        .arg(format!(
+            "download:{AVANCE}%(progress._percent_str)s de %(progress._total_bytes_str,progress._total_bytes_estimate_str)s"
+        ))
         .args(["--print", "after_move:filepath", "-P"])
         .arg(carpeta)
         .args(["--", enlace])
-        .output()
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
                 Error::usuario(
@@ -176,23 +240,55 @@ fn con_ytdlp(carpeta: &Path, enlace: &str) -> Resultado<PathBuf> {
                 Error::sistema(format!("no se pudo ejecutar yt-dlp: {e}"))
             }
         })?;
-    if !salida.status.success() {
-        return Err(Error::usuario(explicar(&String::from_utf8_lossy(
-            &salida.stderr,
-        ))));
-    }
-    let texto = String::from_utf8_lossy(&salida.stdout);
-    texto
-        .lines()
-        .map(|l| PathBuf::from(l.trim()))
-        .rfind(|r| r.is_file())
-        .ok_or_else(|| {
-            Error::usuario("no se bajó nada: los directos y los vídeos de más de 1 GB no valen")
+    // Los errores, en otro hilo: si se llenara su tubería, yt-dlp se quedaría esperando.
+    let errores = hijo.stderr.take().map(|mut e| {
+        std::thread::spawn(move || {
+            let mut texto = String::new();
+            let _ = e.read_to_string(&mut texto);
+            texto
         })
+    });
+    let mut rutas = Vec::new();
+    if let Some(salida) = hijo.stdout.take() {
+        for linea in std::io::BufReader::new(salida).lines() {
+            let Ok(linea) = linea else { break };
+            match linea.strip_prefix(AVANCE) {
+                Some(cuanto) => avance(&limpiar_avance(cuanto)),
+                None => rutas.push(PathBuf::from(linea.trim())),
+            }
+        }
+    }
+    let estado = hijo
+        .wait()
+        .map_err(|e| Error::sistema(format!("yt-dlp: {e}")))?;
+    let errores = errores.and_then(|h| h.join().ok()).unwrap_or_default();
+    if !estado.success() {
+        return Err(Error::usuario(explicar(&errores)));
+    }
+    rutas.into_iter().rfind(|r| r.is_file()).ok_or_else(|| {
+        Error::usuario("no se bajó nada: los directos y los vídeos de más de 1 GB no valen")
+    })
+}
+
+/// «  5.2% de    N/A» → «5.2%»; «44.4% de 12.30MiB» → «44.4% de 12.30MiB».
+fn limpiar_avance(texto: &str) -> String {
+    let partes: Vec<&str> = texto.split_whitespace().collect();
+    match partes.as_slice() {
+        [cuanto, "de", total] if !total.contains("N/A") && *total != "NA" => {
+            format!("{cuanto} de {total}")
+        }
+        [cuanto, ..] => (*cuanto).to_owned(),
+        [] => String::new(),
+    }
 }
 
 /// Baja `enlace` y devuelve la ruta del archivo. Puede tardar: en la ventana va en otro hilo.
 pub fn bajar(rutas: &Rutas, enlace: &str) -> Resultado<PathBuf> {
+    bajar_con(rutas, enlace, &mut |_| {})
+}
+
+/// Como [`bajar`], contando a `avance` cuánto lleva un vídeo de una página («44.4% de 12MiB»).
+pub fn bajar_con(rutas: &Rutas, enlace: &str, avance: &mut dyn FnMut(&str)) -> Resultado<PathBuf> {
     let enlace = enlace.trim();
     if !es_enlace(enlace) {
         return Err(Error::usuario(format!(
@@ -201,10 +297,12 @@ pub fn bajar(rutas: &Rutas, enlace: &str) -> Resultado<PathBuf> {
     }
     let carpeta = rutas.enlaces();
     std::fs::create_dir_all(&carpeta).map_err(|e| Error::io(&carpeta, &e))?;
-    match directo(&carpeta, enlace)? {
-        Some(ruta) => Ok(ruta),
-        None => con_ytdlp(&carpeta, enlace),
+    if !es_pagina_de_video(enlace)
+        && let Some(ruta) = directo(&carpeta, enlace)?
+    {
+        return Ok(ruta);
     }
+    con_ytdlp(&carpeta, enlace, avance)
 }
 
 #[cfg(test)]
@@ -225,6 +323,73 @@ mod pruebas {
         ] {
             assert!(!es_enlace(no), "{no}");
         }
+    }
+
+    #[test]
+    fn encuentra_wallux_ascii_con_su_id_nuevo_o_el_antiguo() {
+        let d = tempfile::tempdir().unwrap();
+        let fondo = |id: &str, propiedades: &str| {
+            let carpeta = d.path().join(id);
+            std::fs::create_dir_all(&carpeta).unwrap();
+            std::fs::write(
+                carpeta.join("project.json"),
+                format!(
+                    r#"{{"title":"Wallux ASCII","general":{{"properties":{{{propiedades}}}}}}}"#
+                ),
+            )
+            .unwrap();
+            Fondo {
+                id: id.into(),
+                titulo: "Wallux ASCII".into(),
+                tipo: nucleo::we::Tipo::Web,
+                carpeta,
+                archivo: "index.html".into(),
+                vista_previa: None,
+                etiquetas: Vec::new(),
+            }
+        };
+        let archivo = r#""imagen":{"type":"file","text":"Imagen","value":"","order":0}"#;
+        // Agregado con el título de ahora.
+        let b = Biblioteca::nueva(vec![fondo("wallux-wallux-ascii", archivo)]);
+        assert_eq!(fondo_ascii(&b).unwrap().0.id, "wallux-wallux-ascii");
+        // El «Wallux ASCII» viejo (solo escenas) no vale; el de imagen, con su id de antes, sí.
+        let viejo =
+            r#""paleta":{"type":"combo","text":"Paleta","value":"a","options":[],"order":0}"#;
+        let b = Biblioteca::nueva(vec![
+            fondo("wallux-wallux-ascii", viejo),
+            fondo("wallux-wallux-imagen-ascii", archivo),
+        ]);
+        assert_eq!(fondo_ascii(&b).unwrap().0.id, "wallux-wallux-imagen-ascii");
+        assert!(fondo_ascii(&Biblioteca::nueva(Vec::new())).is_none());
+    }
+
+    #[test]
+    fn los_sitios_de_videos_no_se_bajan_directos() {
+        for si in [
+            "https://www.youtube.com/watch?v=Ia4VP_PfTK0",
+            "https://youtu.be/Ia4VP_PfTK0",
+            "https://m.youtube.com/shorts/abc",
+            "HTTPS://Music.YouTube.com./watch?v=1",
+            "https://user@vimeo.com:443/123",
+        ] {
+            assert!(es_pagina_de_video(si), "{si}");
+        }
+        for no in [
+            "https://i.imgur.com/a.gif",
+            "https://notyoutube.com/a.mp4",
+            "https://example.com/youtube.com/a.png",
+            "https://x.com.evil.org/a.webm",
+        ] {
+            assert!(!es_pagina_de_video(no), "{no}");
+        }
+    }
+
+    #[test]
+    fn el_avance_de_yt_dlp_se_lee_bien() {
+        assert_eq!(limpiar_avance("  5.2% de        N/A"), "5.2%");
+        assert_eq!(limpiar_avance("100.0% de NA"), "100.0%");
+        assert_eq!(limpiar_avance(" 44.4% de  12.30MiB"), "44.4% de 12.30MiB");
+        assert_eq!(limpiar_avance(""), "");
     }
 
     #[test]

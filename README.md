@@ -154,12 +154,14 @@ prueban con parámetros, por ejemplo `index.html?paleta=rojo`.
   color vivo (o con los suyos), con pétalos que caen, luz y zoom lento. Sin archivo pinta una escena:
   noche, humo, planeta con anillo, lluvia de símbolos u ondas, con seis paletas. Reacciona al ratón y
   a la música. El archivo se elige en las propiedades del fondo («Elegir…») o con
-  `wallux propiedades wallux-wallux-imagen-ascii imagen ~/Vídeos/algo.mp4`.
+  `wallux ascii ~/Vídeos/algo.mp4` (o `wallux propiedades wallux-wallux-ascii imagen …`; si lo
+  agregaste antes del cambio de nombre, su id es `wallux-wallux-imagen-ascii`).
   También vale un **enlace**: pégalo en las propiedades o usa
   `wallux ascii 'https://www.youtube.com/watch?v=…'` (entre comillas), que lo baja, lo convierte y
   lo pone. Los enlaces directos a una imagen o un vídeo van sin nada más; YouTube y otros sitios
   necesitan `yt-dlp` y `deno` (`sudo pacman -S yt-dlp deno`). Se guarda en
-  `~/.local/share/wallux/enlaces/`, solo la imagen (720p, sin sonido) y para tu uso.
+  `~/.local/share/wallux/enlaces/`, solo la imagen (480p, sin sonido) y para tu uso; en la
+  terminal se ve cuánto lleva.
   `python3 incrustar.py foto.jpg` lo mete dentro del `index.html`.
 - `wallux-letras`: letras de canciones que se escriben como código (estilo «kinetic lyrics»),
   sincronizadas con lo que suena (integración de medios de Wallpaper Engine o MPRIS en Wallux; la
