@@ -168,7 +168,30 @@ Temas de color (esquema de KDE sacado del fondo):
   wallux --version
 ";
 
+/// `wallux estado | head`: cuando quien lee se va, `println!` entra en pánico (con `panic =
+/// "abort"`, además, aborta). Se sale en silencio con el código de SIGPIPE, como cualquier
+/// programa de terminal; los demás pánicos siguen como siempre.
+fn salir_en_silencio_si_se_rompe_la_tuberia() {
+    let anterior = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let p = info.payload();
+        let texto = (p.downcast_ref::<String>().map(String::as_str))
+            .or_else(|| p.downcast_ref::<&str>().copied())
+            .unwrap_or_default();
+        if es_tuberia_rota(texto) {
+            std::process::exit(141);
+        }
+        anterior(info);
+    }));
+}
+
+/// El mensaje de `println!` al fallar con EPIPE (el número no depende del idioma).
+fn es_tuberia_rota(mensaje: &str) -> bool {
+    mensaje.starts_with("failed printing to stdout") && mensaje.contains("(os error 32)")
+}
+
 fn main() -> ExitCode {
+    salir_en_silencio_si_se_rompe_la_tuberia();
     match ejecutar() {
         Ok(()) => ExitCode::SUCCESS,
         Err(Error::Usuario(texto)) => {
@@ -2245,4 +2268,21 @@ fn reproducir(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
     };
     describir(&pedir_rotador(rutas, peticion)?);
     Ok(())
+}
+
+#[cfg(test)]
+mod pruebas {
+    #[test]
+    fn reconoce_la_tuberia_rota() {
+        assert!(super::es_tuberia_rota(
+            "failed printing to stdout: Broken pipe (os error 32)"
+        ));
+        assert!(super::es_tuberia_rota(
+            "failed printing to stdout: Tubería rota (os error 32)"
+        ));
+        assert!(!super::es_tuberia_rota(
+            "failed printing to stdout: No space (os error 28)"
+        ));
+        assert!(!super::es_tuberia_rota("index out of bounds"));
+    }
 }
