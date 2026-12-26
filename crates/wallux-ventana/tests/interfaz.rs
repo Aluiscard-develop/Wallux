@@ -186,6 +186,31 @@ impl wallux::desinstalar::Sistema for SistemaFalso {
         Ok(self.1.borrow_mut().take())
     }
 
+    fn elegir_carpeta(&self, _titulo: &str) -> nucleo::Resultado<Option<std::path::PathBuf>> {
+        Ok(self.1.borrow_mut().take())
+    }
+
+    /// Lo último que se pidió con `poner_rotador_con_sesion` (al principio, no).
+    fn rotador_con_sesion(&self) -> Option<bool> {
+        let ultimo = self
+            .0
+            .borrow()
+            .iter()
+            .rev()
+            .find_map(|s| s.strip_prefix("rotador-con-sesion:").map(|v| v == "true"));
+        Some(ultimo.unwrap_or(false))
+    }
+
+    fn poner_rotador_con_sesion(&self, si: bool) -> nucleo::Resultado<()> {
+        self.0.borrow_mut().push(format!("rotador-con-sesion:{si}"));
+        Ok(())
+    }
+
+    fn reiniciar_rotador(&self) -> nucleo::Resultado<()> {
+        self.0.borrow_mut().push("reiniciar-rotador".to_owned());
+        Ok(())
+    }
+
     fn bajador(&self) -> wallux::enlace::Bajador {
         |rutas, enlace| {
             if enlace.contains("roto") {
@@ -435,6 +460,50 @@ fn recorrido_por_la_ventana() {
     .unwrap();
     ui.window().set_size(slint::LogicalSize::new(1180.0, 760.0));
     ui.show().unwrap();
+
+    // Bienvenida de la primera vez: encuentra la biblioteca de prueba y su atajo.
+    assert!(ui.get_bienvenida());
+    assert!(ui.get_bienvenida_steam_ok());
+    assert_eq!(ui.get_bienvenida_fondos(), 3);
+    assert_ne!(
+        ui.get_atajo(),
+        "",
+        "la bienvenida enseña el atajo sin abrir «Ajustes»"
+    );
+    assert!(ui.get_bienvenida_rotador_sabido() && !ui.get_bienvenida_rotador());
+    ui.invoke_bienvenida_rotador_con_sesion(true);
+    assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
+    assert!(
+        sistema
+            .0
+            .borrow()
+            .contains(&"rotador-con-sesion:true".to_owned())
+    );
+    assert!(ui.get_bienvenida_rotador());
+    // Una carpeta sin Wallpaper Engine se rechaza; una de dentro de la biblioteca vale.
+    *sistema.1.borrow_mut() = Some(rutas.steam.parent().unwrap().to_path_buf());
+    ui.invoke_bienvenida_elegir_steam();
+    assert!(ui.get_mensaje_error());
+    assert!(
+        ui.get_mensaje()
+            .contains("steamapps/common/wallpaper_engine")
+    );
+    assert!(!rutas.config.join("config.toml").exists());
+    *sistema.1.borrow_mut() = Some(rutas.steam.join("steamapps/common/wallpaper_engine"));
+    ui.invoke_bienvenida_elegir_steam();
+    assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
+    let config = std::fs::read_to_string(rutas.config.join("config.toml")).unwrap();
+    assert!(config.contains(&*rutas.steam.to_string_lossy()), "{config}");
+    assert!(sistema.0.borrow().contains(&"reiniciar-rotador".to_owned()));
+    assert!(ui.get_bienvenida_steam_ok());
+    ui.invoke_bienvenida_terminar();
+    assert!(!ui.get_bienvenida());
+    assert!(rutas.config.join("bienvenida").exists());
+    ui.invoke_ver_bienvenida();
+    assert!(ui.get_bienvenida());
+    ui.invoke_bienvenida_terminar();
+    // Lo que viene después cuenta solo sus propias llamadas al sistema.
+    sistema.0.borrow_mut().clear();
 
     // Biblioteca, ordenada por título; selector de pantallas con las dos que usan el plugin.
     assert_eq!(titulos(&ui), ["Bosque", "Ciudad de noche", "Reloj web"]);

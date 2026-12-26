@@ -25,6 +25,22 @@ pub trait Sistema {
     fn bajador(&self) -> crate::enlace::Bajador {
         crate::enlace::bajar
     }
+    /// Diálogo para elegir una carpeta; `None` si se cancela.
+    fn elegir_carpeta(&self, _titulo: &str) -> Resultado<Option<PathBuf>> {
+        Ok(None)
+    }
+    /// ¿Arranca el rotador con la sesión? `None` si no se sabe (sin systemd de usuario).
+    fn rotador_con_sesion(&self) -> Option<bool> {
+        None
+    }
+    /// Que arranque (y arrancarlo ya) o que deje de arrancar con la sesión (sin pararlo).
+    fn poner_rotador_con_sesion(&self, _si: bool) -> Resultado<()> {
+        Ok(())
+    }
+    /// Si el rotador está en marcha, que vuelva a arrancar (p. ej. con otra carpeta de Steam).
+    fn reiniciar_rotador(&self) -> Resultado<()> {
+        Ok(())
+    }
 }
 
 /// Página del Workshop de Wallpaper Engine en el cliente de Steam: al suscribirte, Steam descarga
@@ -111,6 +127,56 @@ impl Sistema for SistemaReal {
     fn elegir_archivo(&self, filtro: &str) -> Resultado<Option<PathBuf>> {
         let orden = "wallux propiedades <id> <clave> <ruta>";
         elegir("Elegir archivo", "Archivos", filtro, orden)
+    }
+
+    fn elegir_carpeta(&self, titulo: &str) -> Resultado<Option<PathBuf>> {
+        if hay("kdialog") {
+            let inicio = std::env::var("HOME").unwrap_or_else(|_| "/".into());
+            return dialogo(
+                "kdialog",
+                &["--title", titulo, "--getexistingdirectory", &inicio],
+            );
+        }
+        if hay("zenity") {
+            let titulo = format!("--title={titulo}");
+            return dialogo("zenity", &["--file-selection", "--directory", &titulo]);
+        }
+        Err(Error::usuario(
+            "no encuentro kdialog ni zenity para elegir la carpeta; escribe la ruta en \
+             ~/.config/wallux/config.toml (steam = \"…\")",
+        ))
+    }
+
+    fn rotador_con_sesion(&self) -> Option<bool> {
+        let salida = Command::new("systemctl")
+            .args(["--user", "is-enabled", "wallux.service"])
+            .stderr(Stdio::null())
+            .output()
+            .ok()?;
+        match String::from_utf8_lossy(&salida.stdout).trim() {
+            "enabled" => Some(true),
+            "disabled" => Some(false),
+            _ => None,
+        }
+    }
+
+    fn poner_rotador_con_sesion(&self, si: bool) -> Resultado<()> {
+        let args: &[&str] = if si {
+            &["--user", "enable", "--now", "wallux.service"]
+        } else {
+            &["--user", "disable", "wallux.service"]
+        };
+        if lanzar("systemctl", args)? {
+            return Ok(());
+        }
+        Err(Error::sistema(format!(
+            "systemctl {} no funcionó (¿está instalado wallux.service?)",
+            args.join(" ")
+        )))
+    }
+
+    fn reiniciar_rotador(&self) -> Resultado<()> {
+        lanzar("systemctl", &["--user", "try-restart", "wallux.service"]).map(drop)
     }
 }
 

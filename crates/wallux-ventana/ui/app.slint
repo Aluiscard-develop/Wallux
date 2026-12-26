@@ -606,6 +606,13 @@ export component Ventana inherits Window {
     in property <bool> reproduciendo;
     in property <bool> hay-respaldo;
     in property <bool> puede-deshacer;
+    // Bienvenida de la primera vez (Rust la abre si no se ha visto).
+    in-out property <bool> bienvenida;
+    in property <string> bienvenida-steam;
+    in property <bool> bienvenida-steam-ok;
+    in property <int> bienvenida-fondos;
+    in property <bool> bienvenida-rotador-sabido;
+    in-out property <bool> bienvenida-rotador;
     in-out property <string> seleccion;
     in property <[ItemPantalla]> lista-pantallas;
     in property <bool> extendido;
@@ -702,6 +709,10 @@ export component Ventana inherits Window {
     callback detener();
     callback restaurar();
     callback deshacer();
+    callback bienvenida-elegir-steam();
+    callback bienvenida-rotador-con-sesion(bool);
+    callback bienvenida-terminar();
+    callback ver-bienvenida();
     callback iniciar-rotador();
     callback crear-playlist(string);
     callback renombrar-playlist(string);
@@ -1660,6 +1671,10 @@ export component Ventana inherits Window {
                                 text: @tr("Reiniciar renderizador");
                                 clicked => { root.reiniciar-render(); }
                             }
+                            Button {
+                                text: @tr("Ver la bienvenida");
+                                clicked => { root.ver-bienvenida(); }
+                            }
                             Rectangle { horizontal-stretch: 1; }
                         }
                         if root.salud != "": Text {
@@ -2489,6 +2504,91 @@ export component Ventana inherits Window {
                     text: @tr("Poner");
                     primary: true;
                     clicked => { root.poner(root.seleccion); }
+                }
+            }
+        }
+    }
+
+    // --- Bienvenida: encima de todo, la primera vez ----------------------------------------
+    if root.bienvenida: Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        background: #000000b8;
+        // Tapa la ventana: los clics no llegan a lo de debajo.
+        TouchArea { }
+        Rectangle {
+            width: min(620px, root.width - 48px);
+            height: pasos.preferred-height;
+            x: (parent.width - self.width) / 2;
+            y: max(24px, (parent.height - self.height) / 2);
+            border-radius: 12px;
+            background: Palette.background;
+            border-width: 1px;
+            border-color: Palette.border;
+            pasos := VerticalLayout {
+                padding: 24px;
+                spacing: 16px;
+                Text {
+                    text: @tr("Te damos la bienvenida a Wallux");
+                    font-size: 20px;
+                    font-weight: 700;
+                    color: Palette.foreground;
+                }
+                VerticalLayout {
+                    spacing: 6px;
+                    TituloGrupo { text: @tr("1. Tus fondos de Wallpaper Engine"); }
+                    Apoyo {
+                        text: root.bienvenida-steam-ok
+                            ? @tr("✔ {} fondos en {}.", root.bienvenida-fondos, root.bienvenida-steam)
+                            : @tr("No encuentro Wallpaper Engine en {}. Instálalo en Steam o elige la carpeta de tu biblioteca de Steam (la que tiene «steamapps»).", root.bienvenida-steam);
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        Button {
+                            text: root.bienvenida-steam-ok ? @tr("Usar otra carpeta…") : @tr("Elegir carpeta…");
+                            clicked => { root.bienvenida-elegir-steam(); }
+                        }
+                    }
+                }
+                VerticalLayout {
+                    spacing: 6px;
+                    TituloGrupo { text: @tr("2. El selector"); }
+                    Apoyo {
+                        text: root.atajo != ""
+                            ? @tr("Pulsa {} en cualquier momento para elegir fondo a pantalla completa, con las flechas y Enter. El atajo se cambia en «Ajustes».", root.atajo)
+                            : @tr("El selector no tiene atajo: ponle uno en «Ajustes» (por ejemplo Meta+F9).");
+                    }
+                }
+                VerticalLayout {
+                    spacing: 6px;
+                    TituloGrupo { text: @tr("3. Playlists que avanzan solas"); }
+                    Apoyo {
+                        text: @tr("Las playlists las mueve el rotador, un proceso pequeño (unos 7 MB) que sigue con la ventana cerrada.");
+                    }
+                    CheckBox {
+                        text: @tr("Arrancar el rotador con la sesión");
+                        enabled: root.bienvenida-rotador-sabido;
+                        checked <=> root.bienvenida-rotador;
+                        toggled => { root.bienvenida-rotador-con-sesion(self.checked); }
+                    }
+                    if !root.bienvenida-rotador-sabido: Apoyo {
+                        text: @tr("No se pudo preguntar a systemd: arráncalo con «systemctl --user enable --now wallux».");
+                    }
+                }
+                if root.mensaje != "": Text {
+                    text: root.mensaje;
+                    color: root.mensaje-error ? root.rojo : Palette.foreground;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    Button {
+                        text: @tr("Empezar");
+                        primary: true;
+                        clicked => { root.bienvenida-terminar(); }
+                    }
                 }
             }
         }

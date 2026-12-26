@@ -181,6 +181,36 @@ struct ConfigSteam {
     steam: Option<String>,
 }
 
+/// Escribe `steam = "<carpeta>"` en `config.toml`: cambia la línea que ya hubiera o la pone antes
+/// de la primera tabla (`[…]`), para que siga siendo una clave de arriba. El resto del archivo,
+/// comentarios incluidos, queda igual.
+pub fn guardar_steam(archivo: &Path, carpeta: &Path) -> crate::Resultado<()> {
+    let texto = match std::fs::read_to_string(archivo) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(crate::Error::io(archivo, &e)),
+    };
+    let linea = format!(
+        "steam = {}",
+        toml::Value::String(carpeta.to_string_lossy().into_owned())
+    );
+    let es_steam = |l: &str| {
+        l.trim_start()
+            .strip_prefix("steam")
+            .is_some_and(|resto| resto.trim_start().starts_with('='))
+    };
+    let mut lineas: Vec<String> = texto.lines().map(str::to_owned).collect();
+    let primera_tabla = lineas.iter().position(|l| l.trim_start().starts_with('['));
+    let arriba = primera_tabla.unwrap_or(lineas.len());
+    match lineas[..arriba].iter().position(|l| es_steam(l)) {
+        Some(i) => lineas[i] = linea,
+        None => lineas.insert(arriba, linea),
+    }
+    let mut nuevo = lineas.join("\n");
+    nuevo.push('\n');
+    crate::escribir_atomico(archivo, nuevo.as_bytes())
+}
+
 fn steam_de_config(archivo: &Path, home: &Path) -> Option<PathBuf> {
     let texto = std::fs::read_to_string(archivo).ok()?;
     let config: ConfigSteam = toml::from_str(&texto).ok()?;
@@ -190,6 +220,42 @@ fn steam_de_config(archivo: &Path, home: &Path) -> Option<PathBuf> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn guardar_steam_respeta_el_resto_del_archivo() {
+        let dir = std::env::temp_dir().join(format!("wallux-guardar-steam-{}", std::process::id()));
+        let archivo = dir.join("config.toml");
+        let home = Path::new("/h");
+        guardar_steam(&archivo, Path::new("/juegos/Steam")).unwrap();
+        assert_eq!(
+            steam_de_config(&archivo, home),
+            Some(PathBuf::from("/juegos/Steam"))
+        );
+        std::fs::write(
+            &archivo,
+            "# mío\nsteam = \"~/Viejo\"\notra = 1\n[tabla]\nsteam = \"no es esta\"\n",
+        )
+        .unwrap();
+        guardar_steam(&archivo, Path::new("/otra \"rara\"/Steam")).unwrap();
+        let texto = std::fs::read_to_string(&archivo).unwrap();
+        assert!(texto.starts_with("# mío\nsteam = "), "{texto}");
+        assert!(
+            texto.contains("otra = 1\n[tabla]\nsteam = \"no es esta\"\n"),
+            "{texto}"
+        );
+        assert_eq!(
+            steam_de_config(&archivo, home),
+            Some(PathBuf::from("/otra \"rara\"/Steam"))
+        );
+        // Sin clave arriba: va antes de la primera tabla.
+        std::fs::write(&archivo, "[tabla]\nx = 1\n").unwrap();
+        guardar_steam(&archivo, Path::new("/s")).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&archivo).unwrap(),
+            "steam = \"/s\"\n[tabla]\nx = 1\n"
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn expande_la_carpeta_personal() {

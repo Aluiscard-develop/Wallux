@@ -7,6 +7,9 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### Español
 
+- **Bienvenida**: la primera vez, la ventana enseña cuántos fondos encontró y dónde (o deja
+  elegir la carpeta de Steam), el atajo del selector y una casilla para arrancar el rotador con
+  la sesión. Se vuelve a ver en Ajustes → Estado.
 - **«Resolución de las texturas» ahorra memoria de vídeo de verdad**: en «mitad» y «cuarto» los
   efectos de las escenas también se calculan a esa resolución (antes seguían a tamaño completo).
   En dos escenas reales: de 1164 a 644 MiB en «mitad» y de 1100 a 380 MiB en «cuarto»; «completa»
@@ -210,6 +213,9 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### English
 
+- **Welcome**: the first time, the window shows how many wallpapers it found and where (or lets
+  you choose the Steam folder), the picker shortcut and a checkbox to start the rotator with the
+  session. Show it again in Settings → Status.
 - **"Texture resolution" really saves video memory**: at "half" and "quarter" scene effects are
   also computed at that resolution (they stayed at full size). With two real scenes: from 1164 to
   644 MiB at "half" and from 1100 to 380 MiB at "quarter"; "full" looks the same as before.

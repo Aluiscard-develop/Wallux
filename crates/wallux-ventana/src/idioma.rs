@@ -426,6 +426,26 @@ const INGLES_DE: &[(&str, &str)] = &[
         "Back to the previous wallpaper.",
     ),
     (
+        "En {} no está Wallpaper Engine (falta steamapps/common/wallpaper_engine).",
+        "Wallpaper Engine isn't in {} (steamapps/common/wallpaper_engine is missing).",
+    ),
+    (
+        "Biblioteca de Steam guardada: {}.",
+        "Steam library saved: {}.",
+    ),
+    (
+        "Carpeta de tu biblioteca de Steam",
+        "Your Steam library folder",
+    ),
+    (
+        "El rotador arranca con la sesión.",
+        "The rotator starts with the session.",
+    ),
+    (
+        "El rotador ya no arranca con la sesión.",
+        "The rotator no longer starts with the session.",
+    ),
+    (
         "Playlist «{}» creada: añade fondos desde la biblioteca.",
         "Playlist “{}” created: add wallpapers from the library.",
     ),
