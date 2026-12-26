@@ -32,6 +32,15 @@ fn tiene_we(biblioteca: &Path) -> bool {
 }
 
 /// La biblioteca de Steam que tiene Wallpaper Engine, o `None` si no aparece en ninguna.
+/// La biblioteca de Steam con Wallpaper Engine que contiene `ruta`: vale la propia biblioteca o
+/// cualquier carpeta de dentro (`steamapps`, `steamapps/common/wallpaper_engine`…), por si se
+/// elige una de más adentro.
+pub fn biblioteca_de(ruta: &Path) -> Option<PathBuf> {
+    ruta.ancestors()
+        .find(|r| tiene_we(r))
+        .map(Path::to_path_buf)
+}
+
 pub fn buscar_biblioteca(home: &Path) -> Option<PathBuf> {
     let raices: Vec<PathBuf> = raices_probables(home)
         .into_iter()
@@ -137,6 +146,22 @@ pub fn bibliotecas_con_app(vdf: &str, app: &str) -> Vec<PathBuf> {
 
 #[cfg(test)]
 mod pruebas {
+    #[test]
+    fn biblioteca_de_una_carpeta_de_dentro() {
+        let dir = std::env::temp_dir().join(format!("wallux-steam-de-{}", std::process::id()));
+        let we = dir.join("Steam/steamapps/common/wallpaper_engine");
+        std::fs::create_dir_all(&we).unwrap();
+        let raiz = dir.join("Steam");
+        assert_eq!(super::biblioteca_de(&raiz), Some(raiz.clone()));
+        assert_eq!(super::biblioteca_de(&we), Some(raiz.clone()));
+        assert_eq!(
+            super::biblioteca_de(&dir.join("Steam/steamapps")),
+            Some(raiz)
+        );
+        assert_eq!(super::biblioteca_de(&dir), None);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     use super::*;
 
     const VDF: &str = r#"
