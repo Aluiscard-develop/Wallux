@@ -6,7 +6,7 @@ pkgver=0.3.0
 pkgrel=1
 pkgdesc='Wallpaper Engine wallpapers on KDE Plasma: library, playlists, picker and its own Vulkan renderer'
 arch=('x86_64')
-url='https://github.com/Aluiscard-develop/wallpaper-temas-kde'
+url='https://github.com/Aluiscard-develop/Wallux'
 license=('MIT')
 depends=(
   'libgcc'

@@ -45,7 +45,7 @@ jobs:
           mkdir -p "$dir"
           cp empaquetado/aur/PKGBUILD empaquetado/aur/wallux.install empaquetado/aur/.SRCINFO "$dir/"
           # Mismo nombre y misma carpeta interior que el archivo de la etiqueta en GitHub.
-          git archive --format=tar.gz --prefix="wallpaper-temas-kde-$ver/" \
+          git archive --format=tar.gz --prefix="Wallux-$ver/" \
             -o "$dir/wallux-$ver.tar.gz" HEAD
           chown -R constructor: "$dir"
       - name: .SRCINFO al día

@@ -8,7 +8,7 @@
         "Id": "com.github.aluiscard.wallux",
         "License": "MIT",
         "Name": "Wallux",
-        "Website": "https://github.com/Aluiscard-develop/wallpaper-temas-kde"
+        "Website": "https://github.com/Aluiscard-develop/Wallux"
     },
     "X-KDE-ParentApp": "org.kde.plasmashell"
 }
