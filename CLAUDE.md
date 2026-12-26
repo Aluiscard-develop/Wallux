@@ -9,6 +9,7 @@ Español en código, commits y docs.
 @../Normas/estandares/10-estandares-generales.md
 @../Normas/estandares/11-git-y-commits.md
 @../Normas/estandares/12-calidad-y-verificacion.md
+@../Normas/flujo/01-compuertas-de-decision.md
 @../Normas/estandares/16-canario.md
 
 No hay guía de Rust en `Normas/practicas/` (P-07); mientras tanto rigen las reglas de abajo.
