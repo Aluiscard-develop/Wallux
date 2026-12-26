@@ -178,7 +178,7 @@ component FilaPropiedad inherits Rectangle {
                 accepted(t) => { if (t != "") { root.cambiar(t); } }
             }
             Button {
-                text: @tr("Bajar");
+                text: @tr("Descargar");
                 enabled: !root.bajando && enlace.text != "";
                 accessible-label: @tr("Bajar enlace: {}", root.datos.texto);
                 clicked => { root.cambiar(enlace.text); }

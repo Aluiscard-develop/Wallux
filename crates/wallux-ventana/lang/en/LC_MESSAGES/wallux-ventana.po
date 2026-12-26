@@ -771,7 +771,7 @@ msgstr "Downloading…"
 msgid "Enlace: {}"
 msgstr "Link: {}"
 
-msgid "Bajar"
+msgid "Descargar"
 msgstr "Download"
 
 msgid "Bajar enlace: {}"
