@@ -90,6 +90,42 @@ fn veces(lado: u32, pedidas: u32) -> u32 {
         .unwrap_or(0)
 }
 
+/// Imagen RGBA sobre la que trabajan los efectos: la ya subida o, si se subió comprimida, una
+/// copia RGBA (los pases «copy» necesitan RGBA), reducida igual que la subida.
+fn base_de_efectos(gpu: &Gpu, subida: &wgpu::TextureView, t: &Textura) -> wgpu::TextureView {
+    if subida.texture().format() == FORMATO {
+        return subida.clone();
+    }
+    match veces(t.ancho.max(t.alto), gpu.reduccion.get()) {
+        0 => gpu.subir_rgba(t.ancho, t.alto, &t.rgba),
+        n => {
+            let (w, h, menor) = reducir_rgba(t.ancho, t.alto, &t.rgba, n);
+            gpu.subir_rgba(w, h, &menor)
+        }
+    }
+}
+
+/// La textura con las medidas de lo que se subió (`tam`), si se subió reducida: la parte con
+/// imagen encoge en la misma proporción. `None` si se subió entera.
+fn medida_subida(t: &Textura, tam: [u32; 2]) -> Option<Textura> {
+    if tam == [t.ancho, t.alto] || t.ancho == 0 || t.alto == 0 {
+        return None;
+    }
+    let escalar = |imagen: u32, original: u32, subido: u32| {
+        let v = (u64::from(imagen) * u64::from(subido)).div_ceil(u64::from(original));
+        u32::try_from(v).unwrap_or(subido).clamp(1, subido)
+    };
+    Some(Textura {
+        formato: t.formato,
+        banderas: t.banderas,
+        ancho: tam[0],
+        alto: tam[1],
+        ancho_imagen: escalar(t.ancho_imagen, t.ancho, tam[0]),
+        alto_imagen: escalar(t.alto_imagen, t.alto, tam[1]),
+        ..Textura::default()
+    })
+}
+
 /// Reduce una imagen RGBA a la mitad `veces` veces (promedio de 2×2).
 fn reducir_rgba(ancho: u32, alto: u32, rgba: &[u8], veces: u32) -> (u32, u32, Vec<u8>) {
     let (mut ancho, mut alto, mut datos) = (ancho, alto, rgba.to_vec());
@@ -867,12 +903,7 @@ fn capa_gpu(
     } else {
         // Los pases «copy» copian la imagen de la capa a texturas RGBA: si se subió comprimida,
         // los efectos trabajan sobre una copia RGBA.
-        let base = if vista[0].texture().format() == FORMATO {
-            vista[0].clone()
-        } else {
-            let t = &capa.textura;
-            gpu.subir_rgba(t.ancho, t.alto, &t.rgba)
-        };
+        let base = base_de_efectos(gpu, &vista[0], &capa.textura);
         let fotograma;
         let textura = if previo.is_some() {
             fotograma = Textura {
@@ -884,7 +915,16 @@ fn capa_gpu(
             };
             &fotograma
         } else {
-            &*capa.textura
+            // Medidas de lo subido: con las originales, las texturas de ida y vuelta quedaban
+            // enteras aunque la imagen fuera la mitad o un cuarto.
+            let t = base.texture().size();
+            match medida_subida(&capa.textura, [t.width, t.height]) {
+                Some(m) => {
+                    fotograma = m;
+                    &fotograma
+                }
+                None => &*capa.textura,
+            }
         };
         let e = EfectosGpu::nuevos(gpu, textura, &base, &capa.efectos, vistas, salidas);
         vista = vec![e.salida().clone()];
@@ -1889,6 +1929,30 @@ mod pruebas {
         assert_eq!(veces(512, 2), 1);
         assert_eq!(veces(500, 1), 0);
         assert_eq!(veces(4096, 0), 0);
+    }
+
+    #[test]
+    fn medida_subida_encoge_la_imagen_en_proporcion() {
+        let t = Textura {
+            ancho: 2048,
+            alto: 1024,
+            ancho_imagen: 1920,
+            alto_imagen: 1000,
+            banderas: 7,
+            ..Textura::default()
+        };
+        assert_eq!(
+            medida_subida(&t, [2048, 1024]),
+            None,
+            "entera: la de siempre"
+        );
+        let m = medida_subida(&t, [512, 256]).unwrap();
+        assert_eq!(
+            (m.ancho, m.alto, m.ancho_imagen, m.alto_imagen, m.banderas),
+            (512, 256, 480, 250, 7)
+        );
+        let m = medida_subida(&t, [1023, 511]).unwrap();
+        assert!(m.ancho_imagen <= 1023 && m.alto_imagen <= 511);
     }
 
     #[test]

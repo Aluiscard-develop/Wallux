@@ -7,6 +7,10 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### Español
 
+- **«Resolución de las texturas» ahorra memoria de vídeo de verdad**: en «mitad» y «cuarto» los
+  efectos de las escenas también se calculan a esa resolución (antes seguían a tamaño completo).
+  En dos escenas reales: de 1164 a 644 MiB en «mitad» y de 1100 a 380 MiB en «cuarto»; «completa»
+  se ve igual que antes.
 - **Deshacer el último fondo**: `wallux deshacer [--pantalla N]` o «↶ Deshacer fondo» en la
   ventana devuelven cada pantalla al fondo que tenía antes del último cambio (puesto a mano, por
   una playlist o por una regla). `wallux historial` enseña los últimos 50 cambios; se recuerdan
@@ -206,6 +210,9 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### English
 
+- **"Texture resolution" really saves video memory**: at "half" and "quarter" scene effects are
+  also computed at that resolution (they stayed at full size). With two real scenes: from 1164 to
+  644 MiB at "half" and from 1100 to 380 MiB at "quarter"; "full" looks the same as before.
 - **Undo the last wallpaper**: `wallux deshacer [--pantalla N]` or "↶ Undo wallpaper" in the
   window put each screen back to the wallpaper it had before the last change (by hand, by a
   playlist or by a rule). `wallux historial` shows the last 50 changes; they survive a rotator
