@@ -4,7 +4,8 @@
 //! y `WALLUX_FONDO=<id>` para elegir el fondo (de tu biblioteca real, solo lectura), o
 //! `WALLUX_FONDO=pantallas` para la sección «Pantallas», `WALLUX_FONDO=preferencias` para los
 //! Ajustes de Wallux (lee la configuración de Plasma, no la cambia), o `WALLUX_FONDO=estudio:<id>`
-//! para el estudio de efectos.
+//! para el estudio de efectos, o `WALLUX_FONDO=bienvenida` para la bienvenida (pregunta a systemd si
+//! el rotador arranca con la sesión, sin cambiarlo).
 
 use std::rc::Rc;
 
@@ -75,6 +76,8 @@ fn captura_de_los_ajustes() {
     ui.show().unwrap();
     if id == "pantallas" {
         ui.invoke_abrir_pantallas();
+    } else if id == "bienvenida" {
+        ui.invoke_ver_bienvenida();
     } else if id == "preferencias" {
         ui.invoke_abrir_preferencias();
     } else if let Some(id) = id.strip_prefix("estudio:") {

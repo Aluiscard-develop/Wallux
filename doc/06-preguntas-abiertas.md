@@ -9,6 +9,6 @@
 | P-05 | ¿Animar las vistas previas gif al pasar el ratón? | No en el MVP (Slint no anima gifs; cuesta memoria). Hecho después: vista previa en vivo en el selector (R19) y al pasar el ratón en la ventana (R29) | cerrada |
 | P-06 | ¿Icono en la bandeja? | No: el selector con atajo cubre el acceso rápido | abierta |
 | P-07 | Guía de prácticas de Rust en `Normas/practicas/` | Mientras tanto, reglas en el `CLAUDE.md` del proyecto | abierta |
-| P-08 | ¿Arrancar el rotador con la sesión? | `instalar.sh` lo instala sin activarlo; se activa con `systemctl --user enable --now wallux` | abierta |
+| P-08 | ¿Arrancar el rotador con la sesión? | `instalar.sh` lo instala sin activarlo; la bienvenida de la ventana lo ofrece con una casilla «Arrancar el rotador con la sesión» (R65, elegido por el usuario el 2026-12-26) | cerrada |
 | P-09 | Selector con más estilos (rejilla, hexágonos) | Solo carrusel de tarjetas inclinadas en el MVP. Hecho después: rejilla (R16) y más modos (R19, R22) | cerrada |
 | P-10 | ¿Qué ideas de waywallen se hacen? (`09-ideas-de-waywallen.md`) | Las cuatro (W1–W4), decidido el 2026-12-12; W2 con el ADR 0005 | cerrada |

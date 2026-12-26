@@ -7,6 +7,9 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### Español
 
+- **Bienvenida**: la primera vez, la ventana enseña cuántos fondos encontró y dónde (o deja
+  elegir la carpeta de Steam), el atajo del selector y una casilla para arrancar el rotador con
+  la sesión. Se vuelve a ver en Ajustes → Estado.
 - **Deshacer el último fondo**: `wallux deshacer [--pantalla N]` o «↶ Deshacer fondo» en la
   ventana devuelven cada pantalla al fondo que tenía antes del último cambio (puesto a mano, por
   una playlist o por una regla). `wallux historial` enseña los últimos 50 cambios; se recuerdan
@@ -206,6 +209,9 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### English
 
+- **Welcome**: the first time, the window shows how many wallpapers it found and where (or lets
+  you choose the Steam folder), the picker shortcut and a checkbox to start the rotator with the
+  session. Show it again in Settings → Status.
 - **Undo the last wallpaper**: `wallux deshacer [--pantalla N]` or "↶ Undo wallpaper" in the
   window put each screen back to the wallpaper it had before the last change (by hand, by a
   playlist or by a rule). `wallux historial` shows the last 50 changes; they survive a rotator

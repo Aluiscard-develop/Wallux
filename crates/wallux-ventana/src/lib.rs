@@ -3,6 +3,7 @@
 
 mod abanico;
 mod ajustes;
+mod bienvenida;
 mod escritorio;
 mod estudio;
 pub mod idioma;
@@ -1275,6 +1276,7 @@ fn conectar(ui: &Ventana) {
     conectar_fijar(ui);
     conectar_estudio(ui);
     ajustes::conectar_ajustes(ui);
+    bienvenida::conectar(ui);
     opciones::conectar_opciones(ui);
     conectar_salud(ui);
     conectar_workshop(ui);
@@ -1839,6 +1841,10 @@ pub fn montar(opciones: Opciones) -> Result<(Ventana, slint::Timer), slint::Plat
     pintar_apariencia(&ui, &rutas);
     ui.set_estudio_efectos(estudio::nombres());
     app.pintar(&ui);
+    if !bienvenida::vista(&rutas) {
+        bienvenida::pintar(&ui, &app);
+        ui.set_bienvenida(true);
+    }
     if let Some(aviso) = aviso {
         mostrar(&ui, Err(Error::usuario(aviso)));
     } else if app.biblioteca.is_empty() {

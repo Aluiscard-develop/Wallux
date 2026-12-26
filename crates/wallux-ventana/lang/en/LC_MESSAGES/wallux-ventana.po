@@ -782,3 +782,48 @@ msgstr "Choose file: {}"
 
 msgid "Ninguno"
 msgstr "None"
+
+msgid "Ver la bienvenida"
+msgstr "Show the welcome"
+
+msgid "Te damos la bienvenida a Wallux"
+msgstr "Welcome to Wallux"
+
+msgid "1. Tus fondos de Wallpaper Engine"
+msgstr "1. Your Wallpaper Engine wallpapers"
+
+msgid "✔ {} fondos en {}."
+msgstr "✔ {} wallpapers in {}."
+
+msgid "No encuentro Wallpaper Engine en {}. Instálalo en Steam o elige la carpeta de tu biblioteca de Steam (la que tiene «steamapps»)."
+msgstr "Wallpaper Engine isn't in {}. Install it in Steam or choose your Steam library folder (the one with \"steamapps\")."
+
+msgid "Usar otra carpeta…"
+msgstr "Use another folder…"
+
+msgid "Elegir carpeta…"
+msgstr "Choose folder…"
+
+msgid "2. El selector"
+msgstr "2. The picker"
+
+msgid "Pulsa {} en cualquier momento para elegir fondo a pantalla completa, con las flechas y Enter. El atajo se cambia en «Ajustes»."
+msgstr "Press {} at any time to pick a wallpaper full screen, with the arrows and Enter. Change the shortcut in \"Settings\"."
+
+msgid "El selector no tiene atajo: ponle uno en «Ajustes» (por ejemplo Meta+F9)."
+msgstr "The picker has no shortcut: set one in \"Settings\" (for example Meta+F9)."
+
+msgid "3. Playlists que avanzan solas"
+msgstr "3. Playlists that move on by themselves"
+
+msgid "Las playlists las mueve el rotador, un proceso pequeño (unos 7 MB) que sigue con la ventana cerrada."
+msgstr "Playlists are moved by the rotator, a small process (about 7 MB) that keeps going with the window closed."
+
+msgid "Arrancar el rotador con la sesión"
+msgstr "Start the rotator with the session"
+
+msgid "No se pudo preguntar a systemd: arráncalo con «systemctl --user enable --now wallux»."
+msgstr "Couldn't ask systemd: start it with \"systemctl --user enable --now wallux\"."
+
+msgid "Empezar"
+msgstr "Get started"
