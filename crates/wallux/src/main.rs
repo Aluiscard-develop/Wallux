@@ -26,6 +26,9 @@ Biblioteca:
                                            convierte en ASCII una imagen, un GIF o un vídeo tuyo o
                                              de un enlace (YouTube y otros, con yt-dlp) y lo pone
   wallux restaurar                         vuelve al fondo, ajustes y colores de antes de wallux
+  wallux deshacer [--pantalla N]           vuelve a poner el fondo de antes del último cambio
+                                             (de esa pantalla, o el último de todos)
+  wallux historial [--json]                los últimos cambios de fondo, el más reciente primero
   wallux pantallas [--json]                resolución, fondo y ajustes de cada pantalla
   wallux captura [--pantalla N] [archivo.png]
                                            guarda como imagen el fondo de esa pantalla (por
@@ -318,6 +321,8 @@ fn ejecutar() -> Resultado<()> {
         "poner" => poner(&rutas, &mut args),
         "ascii" => ascii(&rutas, &mut args),
         "restaurar" => sin_argumentos(&mut args, || restaurar(&rutas)),
+        "deshacer" => deshacer(&rutas, &mut args),
+        "historial" => historial(&rutas, solo_json(&mut args)?),
         "tema" => tema(&rutas, &mut args),
         "bloqueo" => bloqueo(&rutas, &mut args),
         "inicio" => inicio(&rutas, &mut args),
@@ -1540,6 +1545,65 @@ fn poner(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
             pantalla: en,
         },
     )?);
+    Ok(())
+}
+
+fn deshacer(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
+    let mut en = None;
+    while let Some(arg) = args.next().map_err(error_args)? {
+        match arg {
+            Long("pantalla") => en = Some(pantalla(args.value().map_err(error_args)?)?),
+            otro => return Err(error_args(otro.unexpected())),
+        }
+    }
+    describir(&pedir_o_local(rutas, Peticion::Deshacer { pantalla: en })?);
+    Ok(())
+}
+
+/// Lee `estado.json` (el rotador lo guarda tras cada cambio), sin pedir nada al rotador.
+fn historial(rutas: &Rutas, json: bool) -> Resultado<()> {
+    let (estado, aviso) = nucleo::estado::Estado::cargar(&rutas.archivo_estado());
+    if let Some(e) = aviso {
+        return Err(e);
+    }
+    let biblioteca = nucleo::desinstalar::biblioteca_visible(rutas);
+    let titulo = |id: &str| {
+        biblioteca
+            .por_id(id)
+            .map_or_else(|| id.to_owned(), |f| f.titulo.clone())
+    };
+    if json {
+        let pasos: Vec<serde_json::Value> = (estado.historial.pasos())
+            .map(|p| {
+                serde_json::json!({
+                    "cuando": p.cuando,
+                    "fondo": p.fondo,
+                    "titulo": titulo(&p.fondo),
+                    "antes": p.antes.iter().map(|(n, id)| serde_json::json!({
+                        "pantalla": n, "fondo": id, "titulo": titulo(id)
+                    })).collect::<Vec<_>>(),
+                })
+            })
+            .collect();
+        imprimir_json(&serde_json::Value::Array(pasos));
+        return Ok(());
+    }
+    if estado.historial.es_vacio() {
+        println!("Aún no hay cambios de fondo que deshacer.");
+        return Ok(());
+    }
+    for (i, p) in estado.historial.pasos().enumerate() {
+        let antes: Vec<String> = (p.antes.iter())
+            .map(|(n, id)| format!("pantalla {n}: {}", titulo(id)))
+            .collect();
+        println!(
+            "{:>2}. {}  (antes: {})",
+            i + 1,
+            titulo(&p.fondo),
+            antes.join(" · ")
+        );
+    }
+    println!("«wallux deshacer» vuelve al de antes del 1.");
     Ok(())
 }
 

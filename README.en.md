@@ -138,6 +138,8 @@ wallux desinstalar 2799397646                  # Workshop: hides it and opens St
 wallux mostrar 2799397646                      # if you didn't unsubscribe after all
 wallux agregar ~/Pictures/beach.jpg --etiqueta Beach   # image, video or web folder to Wallux
 wallux workshop                                # opens the Workshop in Steam to subscribe
+wallux deshacer                                # back to the wallpaper before the last change
+wallux historial                               # the latest wallpaper changes
 wallux restaurar
 wallux bloqueo --igual                         # lock screen, like the main screen
 wallux bloqueo --por-pantalla                  # each lock screen with its last wallpaper
@@ -155,6 +157,7 @@ wallux pantallas --json                        # fondos, playlists, pantallas an
 | A web wallpaper shows up blank | Wallux needs `qt6-webengine`. If you use the Wallpaper Engine plugin, it's a bug of its own with Qt 6.14: apply `sudo parches/plugin-web.sh` (`sudo parches/plugin-web.sh deshacer` reverts it) and restart Plasma. |
 | The playlist doesn't advance on its own | The rotator isn't running: `systemctl --user enable --now wallux`; `wallux estado` confirms it. |
 | The shortcut doesn't open the picker | Another action uses it: choose another one with `wallux atajo Meta+F9` or under "Settings". |
+| I liked the previous wallpaper better | `wallux deshacer` (or "↶ Undo wallpaper" in the window); `--pantalla N` for that screen only. `wallux historial` shows the last 50. |
 | I want everything back as it was | `wallux restaurar` (or "Restore desktop" in the window). |
 | I want to report a bug | Open an issue with what you did, your distribution and your GPU, and attach today's log: `journalctl --user -u wallux -u wallux-render --since today > wallux.log`. Wallux keeps no logs of its own: everything goes to journald. |
 

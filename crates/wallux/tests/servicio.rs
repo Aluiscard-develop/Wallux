@@ -1163,3 +1163,40 @@ fn bloqueo_con_un_fondo_fijo_en_una_pantalla() {
     poner(&mut s, "333", 1);
     assert_eq!(en_bloqueo(&bloqueo), [par(0, "111"), par(1, "333")]);
 }
+
+#[test]
+fn deshacer_vuelve_al_fondo_de_antes_y_sobrevive_a_reiniciar() {
+    let e = Entorno::nuevo();
+    let mut s = e.servicio();
+    let poner = |fondo: &str| Peticion::Poner {
+        fondo: fondo.into(),
+        pantalla: None,
+    };
+    assert!(!s.atender(Peticion::Estado, 0).unwrap().puede_deshacer);
+    s.atender(poner("222"), 0).unwrap();
+    let estado = s.atender(poner("333"), 0).unwrap();
+    assert!(estado.puede_deshacer);
+    // Poner otra vez el mismo no deja un paso que no hace nada.
+    s.atender(poner("333"), 0).unwrap();
+
+    // El historial está en estado.json: un rotador nuevo lo sigue teniendo.
+    drop(s);
+    let mut s = e.servicio();
+    let estado = s.atender(Peticion::Deshacer { pantalla: None }, 0).unwrap();
+    assert_eq!(fondo(&estado), "222");
+    assert_eq!(e.plasma.clave(500, "workshop"), "222");
+    // Deshacer no apunta un paso nuevo: el siguiente vuelve más atrás, no a 333.
+    let error = s
+        .atender(Peticion::Deshacer { pantalla: None }, 0)
+        .unwrap_err();
+    assert!(
+        error.texto().contains('1'),
+        "el de antes de Wallux (1) no está en la biblioteca: {}",
+        error.texto()
+    );
+    let error = s
+        .atender(Peticion::Deshacer { pantalla: Some(0) }, 0)
+        .unwrap_err();
+    assert!(error.texto().contains("pantalla 0"), "{}", error.texto());
+    assert!(!s.atender(Peticion::Estado, 0).unwrap().puede_deshacer);
+}

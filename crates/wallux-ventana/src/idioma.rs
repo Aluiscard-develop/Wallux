@@ -422,6 +422,10 @@ const INGLES_DE: &[(&str, &str)] = &[
         "Desktop restored as it was.",
     ),
     (
+        "Vuelto al fondo de antes.",
+        "Back to the previous wallpaper.",
+    ),
+    (
         "Playlist «{}» creada: añade fondos desde la biblioteca.",
         "Playlist “{}” created: add wallpapers from the library.",
     ),

@@ -7,6 +7,10 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### Español
 
+- **Deshacer el último fondo**: `wallux deshacer [--pantalla N]` o «↶ Deshacer fondo» en la
+  ventana devuelven cada pantalla al fondo que tenía antes del último cambio (puesto a mano, por
+  una playlist o por una regla). `wallux historial` enseña los últimos 50 cambios; se recuerdan
+  aunque se reinicie el rotador.
 - **Opciones como las de Wallpaper Engine** (Ajustes → Reproducción, Calidad y Avanzado;
   `wallux opciones`, `wallux calidad`):
   - **Reproducción**: una acción para cada caso (otra app a pantalla completa, maximizada, con el
@@ -202,6 +206,10 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ### English
 
+- **Undo the last wallpaper**: `wallux deshacer [--pantalla N]` or "↶ Undo wallpaper" in the
+  window put each screen back to the wallpaper it had before the last change (by hand, by a
+  playlist or by a rule). `wallux historial` shows the last 50 changes; they survive a rotator
+  restart.
 - **Options like Wallpaper Engine's** (Settings → Playback, Quality and Advanced;
   `wallux opciones`, `wallux calidad`):
   - **Playback**: one action per case (another app fullscreen, maximized, focused, any window,

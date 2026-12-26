@@ -477,6 +477,19 @@ fn recorrido_por_la_ventana() {
     assert!(ui.get_hay_respaldo());
     assert!(ui.get_tarjetas().iter().any(|t| t.id == "222" && t.actual));
 
+    // Deshacer: «Reloj web» encima de «Bosque» en la pantalla 1, y el botón lo devuelve.
+    assert!(
+        !ui.get_puede_deshacer(),
+        "la pantalla 1 no tenía un fondo que volver a poner"
+    );
+    ui.invoke_poner("333".into());
+    assert!(ui.get_puede_deshacer());
+    ui.invoke_deshacer();
+    assert!(!ui.get_mensaje_error(), "{}", ui.get_mensaje());
+    assert_eq!(ui.get_mensaje(), "Vuelto al fondo de antes.");
+    assert_eq!(escritorios.lock().unwrap()[1]["workshop"], "222");
+    assert!(!ui.get_puede_deshacer());
+
     // Sin rotador, reproducir avisa en vez de fallar en silencio.
     ui.invoke_abrir_vista(0);
     assert_eq!(ui.get_vista_titulo(), "Fondoslinux");

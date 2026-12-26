@@ -194,8 +194,10 @@ mod pruebas {
             otras: Vec::new(),
             hay_respaldo: true,
             fijadas: Vec::new(),
+            puede_deshacer: true,
         };
         let v = estado(&e, false);
+        assert_eq!(v["puede_deshacer"], true);
         assert_eq!(v["rotador"], false);
         assert_eq!(v["fondo"]["id"], "5");
         assert_eq!(v["reproduccion"]["segundos_restantes"], 42);

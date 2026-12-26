@@ -399,6 +399,7 @@ impl App {
         ui.set_rotador_activo(self.rotador);
         ui.set_reproduciendo(self.estado.reproduccion.is_some());
         ui.set_hay_respaldo(self.estado.hay_respaldo);
+        ui.set_puede_deshacer(self.estado.puede_deshacer);
         let titulo = self
             .estado
             .fondo
@@ -471,6 +472,7 @@ impl App {
                 | Peticion::Ajustar { .. }
                 | Peticion::Motor { .. }
                 | Peticion::Fijar { .. }
+                | Peticion::Deshacer { .. }
         ) {
             return Err(Error::usuario(tr(
                 "el rotador no está en marcha: pulsa «Iniciar rotador»",
@@ -1542,6 +1544,11 @@ fn conectar_reproduccion(ui: &Ventana) {
             Ventana::on_restaurar as fn(&Ventana, _),
             Peticion::Restaurar,
             "Escritorio restaurado como estaba.",
+        ),
+        (
+            Ventana::on_deshacer as fn(&Ventana, _),
+            Peticion::Deshacer { pantalla: None },
+            "Vuelto al fondo de antes.",
         ),
     ] {
         let c = con_ui.clone();

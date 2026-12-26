@@ -49,6 +49,12 @@ pub enum Peticion {
         pantalla: i32,
         fijar: bool,
     },
+    /// Vuelve a poner el fondo que había antes del último cambio (de esa pantalla, o el último de
+    /// todos).
+    Deshacer {
+        #[serde(default)]
+        pantalla: Option<i32>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,6 +94,9 @@ pub struct EstadoRotador {
     /// Pantallas fijadas.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fijadas: Vec<i32>,
+    /// Hay algún cambio de fondo que deshacer.
+    #[serde(default)]
+    pub puede_deshacer: bool,
 }
 
 impl EstadoRotador {

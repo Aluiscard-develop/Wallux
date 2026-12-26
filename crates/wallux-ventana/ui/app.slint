@@ -605,6 +605,7 @@ export component Ventana inherits Window {
     in property <string> estado-detalle;
     in property <bool> reproduciendo;
     in property <bool> hay-respaldo;
+    in property <bool> puede-deshacer;
     in-out property <string> seleccion;
     in property <[ItemPantalla]> lista-pantallas;
     in property <bool> extendido;
@@ -700,6 +701,7 @@ export component Ventana inherits Window {
     callback anterior();
     callback detener();
     callback restaurar();
+    callback deshacer();
     callback iniciar-rotador();
     callback crear-playlist(string);
     callback renombrar-playlist(string);
@@ -932,6 +934,11 @@ export component Ventana inherits Window {
                         if !root.rotador-activo: Button {
                             text: @tr("Iniciar rotador");
                             clicked => { root.iniciar-rotador(); }
+                        }
+                        if root.puede-deshacer: Button {
+                            text: @tr("↶ Deshacer fondo");
+                            accessible-label: @tr("Volver al fondo de antes del último cambio");
+                            clicked => { root.deshacer(); }
                         }
                         if root.hay-respaldo: Button {
                             text: @tr("Restaurar escritorio");

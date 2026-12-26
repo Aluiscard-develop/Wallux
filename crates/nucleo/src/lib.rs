@@ -14,6 +14,7 @@ pub mod estado;
 pub mod estudio;
 pub mod etiquetas;
 pub mod filtro;
+pub mod historial;
 pub mod inicio;
 pub mod metadatos;
 pub mod opciones;

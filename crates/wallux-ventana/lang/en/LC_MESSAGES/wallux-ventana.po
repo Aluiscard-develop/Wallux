@@ -152,6 +152,12 @@ msgstr "Start rotator"
 msgid "Restaurar escritorio"
 msgstr "Restore desktop"
 
+msgid "↶ Deshacer fondo"
+msgstr "↶ Undo wallpaper"
+
+msgid "Volver al fondo de antes del último cambio"
+msgstr "Go back to the wallpaper before the last change"
+
 msgid "Reproduciendo"
 msgstr "Playing"
 

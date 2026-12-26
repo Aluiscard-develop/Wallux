@@ -319,6 +319,9 @@ pub struct Estado {
     /// Pantallas fijadas: lo que va a todas las pantallas no las cambia.
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub fijadas: std::collections::BTreeSet<i32>,
+    /// Cambios de fondo, para `wallux deshacer`.
+    #[serde(default, skip_serializing_if = "crate::historial::Historial::es_vacio")]
+    pub historial: crate::historial::Historial,
 }
 
 impl Estado {
@@ -431,6 +434,11 @@ mod pruebas {
                 posicion: None,
             }]),
             fijadas: [1].into(),
+            historial: {
+                let mut h = crate::historial::Historial::default();
+                h.anotar(9, "7", [(0, "6".to_owned())]);
+                h
+            },
         };
         estado.guardar(&ruta).unwrap();
         assert_eq!(Estado::cargar(&ruta), (estado, None));

@@ -143,6 +143,8 @@ wallux desinstalar 2799397646                  # Workshop: oculta y abre Steam; 
 wallux mostrar 2799397646                      # si al final no te desuscribiste
 wallux agregar ~/Imágenes/playa.jpg --etiqueta Playa   # imagen, vídeo o carpeta web a Wallux
 wallux workshop                                # abre el Workshop en Steam para suscribirte
+wallux deshacer                                # vuelve al fondo de antes del último cambio
+wallux historial                               # los últimos cambios de fondo
 wallux restaurar
 wallux bloqueo --igual                         # la pantalla de bloqueo, como la principal
 wallux bloqueo --por-pantalla                  # cada pantalla de bloqueo con su último fondo
@@ -191,6 +193,7 @@ prueban con parámetros, por ejemplo `index.html?paleta=rojo`.
 | Un fondo web se ve en blanco | Con Wallux hace falta `qt6-webengine`. Si usas el plugin de Wallpaper Engine, es un fallo suyo con Qt 6.14: aplica `sudo parches/plugin-web.sh` (`sudo parches/plugin-web.sh deshacer` lo revierte) y reinicia Plasma. |
 | La playlist no avanza sola | El rotador no está en marcha: `systemctl --user enable --now wallux`; `wallux estado` lo confirma. |
 | El atajo no abre el selector | Otra acción lo usa: elige otro con `wallux atajo Meta+F9` o en «Ajustes». |
+| Me gustaba más el fondo de antes | `wallux deshacer` (o «↶ Deshacer fondo» en la ventana); `--pantalla N` solo en esa. `wallux historial` enseña los últimos 50. |
 | Quiero dejarlo todo como antes | `wallux restaurar` (o «Restaurar escritorio» en la ventana). |
 | Quiero reportar un fallo | Abre un issue con lo que hiciste, tu distribución y tu gráfica, y adjunta el registro de hoy: `journalctl --user -u wallux -u wallux-render --since today > wallux.log`. Wallux no guarda registros propios: todo va a journald. |
 

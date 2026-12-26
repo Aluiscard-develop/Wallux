@@ -82,6 +82,8 @@ pub struct Servicio<S: Shell> {
     salva_hijo: Option<(u32, std::process::Child)>,
     /// Segundo (monótono) desde el que se puede volver a lanzar.
     salva_reintento: u64,
+    /// `false` mientras se deshace: lo que pone `deshacer` no es un paso nuevo.
+    anotar: bool,
 }
 
 impl<S: Shell> Drop for Servicio<S> {
@@ -118,6 +120,7 @@ impl<S: Shell> Servicio<S> {
             salvapantallas: nucleo::salvapantallas::Salvapantallas::default(),
             salva_hijo: None,
             salva_reintento: 0,
+            anotar: true,
         };
         servicio.recargar();
         servicio
@@ -669,6 +672,7 @@ impl<S: Shell> Servicio<S> {
             Peticion::Detener => self.detener()?,
             Peticion::Restaurar => self.restaurar()?,
             Peticion::Fijar { pantalla, fijar } => self.fijar(pantalla, fijar)?,
+            Peticion::Deshacer { pantalla } => self.deshacer(pantalla, ahora)?,
             Peticion::Recargar => {
                 self.recargar();
                 self.actualizar_intervalo(ahora);
@@ -753,6 +757,7 @@ impl<S: Shell> Servicio<S> {
             otras: infos.collect(),
             hay_respaldo: self.estado.respaldo.is_some() || self.rutas.respaldo_tema().is_file(),
             fijadas: self.estado.fijadas.iter().copied().collect(),
+            puede_deshacer: !self.estado.historial.es_vacio(),
         }
     }
 
@@ -844,7 +849,16 @@ impl<S: Shell> Servicio<S> {
             }
         }
         self.respaldar()?;
+        let antes: Vec<(i32, String)> = (destinos.iter())
+            .filter_map(|e| Some((e.pantalla, kde::id_de(e)?)))
+            .collect();
         self.plasma.poner(&fondo, &destinos)?;
+        if self.anotar
+            && self.estado.historial.anotar(unix_ahora(), &fondo.id, antes)
+            && let Err(e) = self.guardar()
+        {
+            self.avisos.push(format!("historial: {e}"));
+        }
         // La pantalla de bloqueo sigue a la principal. Si falla, el fondo ya está puesto.
         let principal = pantalla.unwrap_or(0) == 0 && destinos.iter().any(|e| e.pantalla == 0);
         if principal
@@ -859,6 +873,22 @@ impl<S: Shell> Servicio<S> {
         }
         self.ultimo = Some(fondo.id);
         Ok(())
+    }
+
+    /// Saca el último paso del historial y devuelve cada pantalla a lo que tenía. Se trata como un
+    /// fondo puesto a mano: la playlist que suene sigue desde ahí.
+    fn deshacer(&mut self, pantalla: Option<i32>, ahora: u64) -> Resultado<()> {
+        let paso = self.estado.historial.deshacer(pantalla).ok_or_else(|| {
+            Error::usuario(match pantalla {
+                Some(p) => format!("no hay ningún cambio de fondo que deshacer en la pantalla {p}"),
+                None => "no hay ningún cambio de fondo que deshacer".to_owned(),
+            })
+        })?;
+        self.guardar()?;
+        self.anotar = false;
+        let resultado = (paso.antes.iter()).try_for_each(|(p, id)| self.poner(id, Some(*p), ahora));
+        self.anotar = true;
+        resultado
     }
 
     fn poner(&mut self, id: &str, pantalla: Option<i32>, ahora: u64) -> Resultado<()> {
@@ -1037,6 +1067,13 @@ impl<S: Shell> Servicio<S> {
     fn guardar(&self) -> Resultado<()> {
         self.estado.guardar(&self.rutas.archivo_estado())
     }
+}
+
+/// Segundos desde 1970, solo para enseñar cuándo fue cada paso del historial.
+fn unix_ahora() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
 }
 
 /// Llena las playlists filtradas. La caché de medidas solo se lee si alguna playlist es filtrada.
