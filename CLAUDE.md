@@ -11,8 +11,7 @@ Español en código, commits y docs.
 @../Normas/estandares/12-calidad-y-verificacion.md
 @../Normas/flujo/01-compuertas-de-decision.md
 @../Normas/estandares/16-canario.md
-
-No hay guía de Rust en `Normas/practicas/` (P-07); mientras tanto rigen las reglas de abajo.
+@../Normas/practicas/26-rust.md
 
 ## Fuente de verdad
 
