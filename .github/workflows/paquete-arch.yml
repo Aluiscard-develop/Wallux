@@ -55,7 +55,9 @@ jobs:
         working-directory: /home/constructor/paquete
         # -d: las dependencias de Plasma (plasma-workspace, kpipewire, qt6-multimedia) no hacen
         # falta para compilar y bajarlas tarda mucho; las de compilar ya están instaladas.
-        run: sudo -u constructor makepkg -d --noconfirm
+        # --skipchecksums: el archivo lo arma este job con el código del commit, así que no puede
+        # coincidir con la suma del archivo de la etiqueta que lleva el PKGBUILD.
+        run: sudo -u constructor makepkg -d --noconfirm --skipchecksums
       - name: namcap
         working-directory: /home/constructor/paquete
         run: |

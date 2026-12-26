@@ -36,7 +36,7 @@ install=wallux.install
 # que además quita los símbolos: sin paquete -debug, que saldría vacío.
 options=('!lto' '!debug')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('SKIP')
+sha256sums=('81cf8bad69f15bddeaaa4632e9587d22439cd71a0aa9af19e666735dce9a1c31')
 
 # GitHub nombra la carpeta del archivo como el repositorio: así sigue valiendo si se renombra.
 _raiz() {

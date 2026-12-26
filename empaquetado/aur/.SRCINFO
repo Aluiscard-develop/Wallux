@@ -28,6 +28,6 @@ pkgbase = wallux
 	options = !lto
 	options = !debug
 	source = wallux-0.4.0.tar.gz::https://github.com/Aluiscard-develop/Wallux/archive/refs/tags/v0.4.0.tar.gz
-	sha256sums = SKIP
+	sha256sums = 81cf8bad69f15bddeaaa4632e9587d22439cd71a0aa9af19e666735dce9a1c31
 
 pkgname = wallux
