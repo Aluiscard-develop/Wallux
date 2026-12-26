@@ -1,6 +1,6 @@
 pkgbase = wallux
 	pkgdesc = Wallpaper Engine wallpapers on KDE Plasma: library, playlists, picker and its own Vulkan renderer
-	pkgver = 0.3.0
+	pkgver = 0.4.0
 	pkgrel = 1
 	url = https://github.com/Aluiscard-develop/Wallux
 	install = wallux.install
@@ -27,7 +27,7 @@ pkgbase = wallux
 	optdepends = wallpaper-engine-kde-plugin: alternativa al motor propio / alternative to the built-in engine
 	options = !lto
 	options = !debug
-	source = wallux-0.3.0.tar.gz::https://github.com/Aluiscard-develop/Wallux/archive/refs/tags/v0.3.0.tar.gz
+	source = wallux-0.4.0.tar.gz::https://github.com/Aluiscard-develop/Wallux/archive/refs/tags/v0.4.0.tar.gz
 	sha256sums = SKIP
 
 pkgname = wallux

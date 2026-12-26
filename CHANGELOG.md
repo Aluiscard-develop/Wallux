@@ -5,6 +5,12 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ## Sin publicar / Unreleased
 
+## [0.4.0] — 2026-12-26
+
+Primera versión publicada de Wallux en Rust; trae también todo lo de 0.3.0, que no se llegó a
+publicar. / First published release of Wallux in Rust; it also includes everything in 0.3.0,
+which was never published.
+
 ### Español
 
 - **Bienvenida**: la primera vez, la ventana enseña cuántos fondos encontró y dónde (o deja
@@ -390,9 +396,9 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 - README with a **compatibility table** (what is tested and what isn't) and how to grab the log to
   **report a bug**.
 
-## [0.3.0] — sin publicar / unreleased
+## [0.3.0] — no se llegó a publicar / never released
 
-Primera versión publicada de Wallux en Rust. / First published release of Wallux in Rust.
+Sus cambios salen en 0.4.0. / Its changes ship in 0.4.0.
 
 ### Español
 
@@ -436,4 +442,4 @@ Primera versión publicada de Wallux en Rust. / First published release of Wallu
   to report issues.
 - Reversible: `wallux restaurar` puts the desktop back as it was.
 
-[0.3.0]: https://github.com/Aluiscard-develop/wallpaper-temas-kde/releases/tag/v0.3.0
+[0.4.0]: https://github.com/Aluiscard-develop/Wallux/releases/tag/v0.4.0
