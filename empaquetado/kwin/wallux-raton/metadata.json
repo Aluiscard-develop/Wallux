@@ -8,7 +8,7 @@
         "License": "MIT",
         "Name": "Wallux: ratón del fondo",
         "Version": "1",
-        "Website": "https://github.com/Aluiscard-develop/wallpaper-temas-kde"
+        "Website": "https://github.com/Aluiscard-develop/Wallux"
     },
     "X-Plasma-API": "javascript",
     "X-Plasma-MainScript": "code/main.js"
