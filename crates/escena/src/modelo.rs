@@ -313,8 +313,12 @@ impl Camara {
     pub fn matriz(&self, t: f32, aspecto: f32) -> (Mat4, Mirada) {
         let m = self.en(t);
         let vision = (self.vision.to_radians() / m.aumento).clamp(0.01, 3.0);
-        let proyeccion = Mat4::perspective_rh(vision, aspecto, 0.01, 1000.0);
-        (proyeccion * Mat4::look_at_rh(m.ojo, m.centro, m.arriba), m)
+        // Las de `Mat4::perspective_rh`/`look_at_rh` de antes (glam 0.34 las movió a `camera`):
+        // diestra, Y arriba y profundidad [0, 1].
+        let proyeccion =
+            glam::camera::rh::proj::directx::perspective(vision, aspecto, 0.01, 1000.0);
+        let vista = glam::camera::rh::view::look_at_mat4(m.ojo, m.centro, m.arriba);
+        (proyeccion * vista, m)
     }
 }
 

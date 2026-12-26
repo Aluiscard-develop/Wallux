@@ -562,7 +562,15 @@ pub fn cuadro(mundo: &Mundo, vista: &Vista, tam: [u32; 2], segundos: f32) -> Cua
     }
     let ([x, y], [mx, my]) = (vista.centro, vista.medio);
     Cuadro {
-        vista: Mat4::orthographic_rh(x - mx, x + mx, y - my, y + my, -10_000.0, 10_000.0),
+        // La `Mat4::orthographic_rh` de antes (glam 0.34 la movió a `camera`).
+        vista: escena::glam::camera::rh::proj::directx::orthographic(
+            x - mx,
+            x + mx,
+            y - my,
+            y + my,
+            -10_000.0,
+            10_000.0,
+        ),
         mirada: Mirada {
             ojo: Vec3::new(x, y, 1.0),
             centro: Vec3::new(x, y, 0.0),
