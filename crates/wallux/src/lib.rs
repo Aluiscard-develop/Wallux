@@ -1,5 +1,6 @@
 //! Lo que comparten la CLI, el rotador y la ventana.
 
+pub mod bandeja;
 pub mod captura;
 pub mod cliente;
 pub mod desinstalar;
@@ -16,6 +17,16 @@ pub mod servicio;
 pub mod workshop;
 
 pub use servicio::Servicio;
+
+/// El programa `nombre` (`wallux-ventana`, `wallux-bandeja`…) junto a este binario; si no está,
+/// el del `PATH`.
+pub fn ruta_de(nombre: &str) -> std::path::PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(|d| d.join(nombre)))
+        .filter(|r| r.exists())
+        .unwrap_or_else(|| nombre.into())
+}
 
 /// Segundos desde el arranque del proceso: reloj monótono para los temporizadores.
 pub fn segundos_monotonos() -> u64 {

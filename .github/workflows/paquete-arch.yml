@@ -74,6 +74,7 @@ jobs:
         run: |
           pacman -U --noconfirm -dd wallux-*.pkg.tar.zst
           wallux --version
+          test -x /usr/bin/wallux-bandeja
           test -f /usr/lib/systemd/user/wallux.service
           grep -q '^ExecStart=/usr/bin/wallux rotador' /usr/lib/systemd/user/wallux.service
           grep -q '^Exec=/usr/bin/wallux-ventana' /usr/share/applications/wallux-ventana.desktop

@@ -14,6 +14,11 @@ path = "src/lib.rs"
 name = "wallux"
 path = "src/main.rs"
 
+# Aparte del rotador (que es `wallux`) para no subirle la memoria: ver `src/bandeja.rs`.
+[[bin]]
+name = "wallux-bandeja"
+path = "src/bandeja_main.rs"
+
 [dependencies]
 nucleo.workspace = true
 kde.workspace = true
@@ -28,6 +33,9 @@ image = { version = "0.25.10", default-features = false, features = ["bmp", "jpe
 # que el rotador lanza si está configurado; el rotador no lo usa.
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+# Icono en la bandeja (StatusNotifierItem): solo el binario `wallux-bandeja`. Es la versión y las
+# funciones que ya compila Slint para la ventana, así que no añade crates nuevos al árbol.
+ksni = { version = "0.3.8", default-features = false, features = ["blocking", "async-io"] }
 
 [lints]
 workspace = true

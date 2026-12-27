@@ -112,7 +112,7 @@ Luis pidió «aplica todo» a las 8 ideas ofrecidas. Hechas en la rama `claude/p
 - **Fuentes en línea** (Wallhaven, Pixiv, Sketchfab; el Workshop sí, ver arriba): necesitan red; `nucleo` es puro y Wallux es
   un gestor de la biblioteca local. Wallhaven se probó y se retiró (ADR 0006): da imágenes quietas,
   no fondos animados.
-- **Bandeja**: descartada en P-06.
+- **Bandeja**: hecha después, a petición del usuario (P-06, R67).
 - **Registro a archivo con rotación** (`logging/`): los servicios de Wallux van a journald, que ya
   rota.
 - **Flatpak y AppImage**: el camino elegido es la Release y AUR (versión 0.3.0).

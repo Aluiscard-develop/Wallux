@@ -144,6 +144,11 @@ Selector:
   wallux atajo <teclas>                    lo cambia, p. ej. «Meta+F9» o «Ctrl+Alt+Mayús+W»
   wallux atajo --quitar | --original       sin atajo | vuelve a Ctrl+Alt+Mayús+W
 
+Bandeja del sistema:
+  wallux bandeja                           icono junto al reloj: abrir Wallux, el selector o
+                                             Pantallas, siguiente/anterior (también con la
+                                             rueda), pausar y arrancar con la sesión
+
 Pantalla de bloqueo (vídeo tal cual; escenas y web, con su vista previa):
   wallux bloqueo                           qué fondo tiene
   wallux bloqueo <id>                      le pone ese fondo
@@ -406,6 +411,7 @@ fn ejecutar() -> Resultado<()> {
         "salud" => salud(&mut args),
         "workshop" => workshop(&rutas, &mut args),
         "lienzo" => lienzo(&rutas, &mut args),
+        "bandeja" => bandeja(&mut args),
         "rotador" => sin_argumentos(&mut args, || {
             let escucha = rotador::abrir_socket(&rutas.socket())?;
             eprintln!("wallux rotador escuchando en {}", rutas.socket().display());
@@ -470,6 +476,20 @@ fn solo_json(args: &mut lexopt::Parser) -> Resultado<bool> {
 fn imprimir_json(v: &serde_json::Value) {
     use std::io::Write;
     let _ = writeln!(std::io::stdout().lock(), "{v:#}");
+}
+
+/// `wallux bandeja`: pasa a ser `wallux-bandeja`, que va aparte para que el rotador (este mismo
+/// binario) no cargue `ksni` ni su D-Bus.
+fn bandeja(args: &mut lexopt::Parser) -> Resultado<()> {
+    use std::os::unix::process::CommandExt;
+    sin_argumentos(args, || {
+        let programa = wallux::ruta_de("wallux-bandeja");
+        let e = std::process::Command::new(&programa).exec();
+        Err(Error::sistema(format!(
+            "no se pudo ejecutar {}: {e}",
+            programa.display()
+        )))
+    })
 }
 
 fn sin_argumentos(
@@ -827,11 +847,7 @@ fn tema(rutas: &Rutas, args: &mut lexopt::Parser) -> Resultado<()> {
             Ok(())
         }
         (Some(id), false) => {
-            let ventana = std::env::current_exe()
-                .ok()
-                .and_then(|e| e.parent().map(|d| d.join("wallux-ventana")))
-                .filter(|r| r.exists())
-                .unwrap_or_else(|| "wallux-ventana".into());
+            let ventana = wallux::ruta_de("wallux-ventana");
             let mut orden = std::process::Command::new(&ventana);
             orden.args(["--tema", &id]);
             if claro {

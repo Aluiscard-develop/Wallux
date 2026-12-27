@@ -5,6 +5,20 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versione
 
 ## Sin publicar / Unreleased
 
+### Español
+
+- **Icono en la bandeja del sistema**: `wallux bandeja` (o «Icono en la bandeja» en el menú de
+  Wallux) pone el icono de Wallux junto al reloj. Clic: abre Wallux; rueda: fondo siguiente o
+  anterior; menú: selector, Pantallas, siguiente/anterior, pausar o reanudar, arrancar con la
+  sesión y quitar de la bandeja. Es un proceso aparte: el rotador no cambia.
+
+### English
+
+- **System tray icon**: `wallux bandeja` (or "Tray icon" in Wallux's menu entry) puts the Wallux
+  icon next to the clock. Click: opens Wallux; wheel: next or previous wallpaper; menu: picker,
+  Screens, next/previous, pause or resume, start with the session and remove from the tray. It is
+  a separate process: the rotator doesn't change.
+
 ## [0.4.0] — 2026-12-26
 
 Primera versión publicada de Wallux en Rust; trae también todo lo de 0.3.0, que no se llegó a

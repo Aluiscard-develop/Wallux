@@ -65,13 +65,16 @@ if command -v busctl >/dev/null 2>&1; then
   busctl --user call org.kde.kglobalaccel /kglobalaccel org.kde.KGlobalAccel unregister ss \
     wallux-selector.desktop _launch >/dev/null 2>&1 || true
 fi
+# Bandeja: se cierra y deja de arrancar con la sesión.
+pkill -x wallux-bandeja >/dev/null 2>&1 || true
+rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/wallux-bandeja.desktop"
 # cargo uninstall también lo borra de su registro de ~/.local; si no hay cargo, a mano.
 if command -v cargo >/dev/null 2>&1; then
   cargo uninstall --quiet --root "$HOME/.local" wallux >/dev/null 2>&1 || true
   cargo uninstall --quiet --root "$HOME/.local" wallux-ventana >/dev/null 2>&1 || true
   cargo uninstall --quiet --root "$HOME/.local" wallux-render >/dev/null 2>&1 || true
 fi
-rm -f "$BIN/wallux" "$BIN/wallux-ventana" "$BIN/wallux-render" "$APPS/wallux-ventana.desktop" \
+rm -f "$BIN/wallux" "$BIN/wallux-bandeja" "$BIN/wallux-ventana" "$BIN/wallux-render" "$APPS/wallux-ventana.desktop" \
   "$APPS/wallux-selector.desktop" "$ICONOS/wallux.svg"
 
 # 3. Datos.
