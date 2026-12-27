@@ -5225,6 +5225,7 @@ dependencies = [
  "chrono",
  "image",
  "kde",
+ "ksni",
  "lexopt",
  "nucleo",
  "serde",

@@ -58,7 +58,7 @@ jobs:
         run: |
           dir="wallux-$VER"
           mkdir -p "$dir/bin" "$dir/media"
-          for p in wallux wallux-ventana wallux-render; do
+          for p in wallux wallux-bandeja wallux-ventana wallux-render; do
             install -m 755 "target/release/$p" "$dir/bin/$p"
           done
           cp -r empaquetado systemd "$dir/"
@@ -87,6 +87,7 @@ jobs:
           sh "$prueba/wallux-$VER/empaquetado/instalar.sh"
           "$HOME/.local/bin/wallux" --version | grep -F "$VER"
           test -x "$HOME/.local/bin/wallux-ventana"
+          test -x "$HOME/.local/bin/wallux-bandeja"
           test -x "$HOME/.local/bin/wallux-render"
           test -f "$HOME/.local/share/applications/wallux-ventana.desktop"
           test -f "$HOME/.config/systemd/user/wallux.service"

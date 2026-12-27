@@ -12,7 +12,7 @@ Categories=Utility;Settings;DesktopSettings;
 Keywords=wallpaper;wallpaper engine;playlist;wallux;
 Keywords[es]=wallpaper;fondo;wallpaper engine;playlist;wallux;
 StartupWMClass=wallux-ventana
-Actions=pantallas;selector;
+Actions=pantallas;selector;bandeja;
 
 [Desktop Action pantallas]
 Name=Screens
@@ -23,3 +23,8 @@ Exec=@BIN@/wallux-ventana --pantallas
 Name=Wallpaper picker
 Name[es]=Selector de fondos
 Exec=@BIN@/wallux-ventana --selector
+
+[Desktop Action bandeja]
+Name=Tray icon
+Name[es]=Icono en la bandeja
+Exec=@BIN@/wallux-bandeja

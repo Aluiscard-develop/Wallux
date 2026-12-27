@@ -64,7 +64,7 @@ package() {
   cd "$(_raiz)"
 
   local p
-  for p in wallux wallux-ventana wallux-render; do
+  for p in wallux wallux-bandeja wallux-ventana wallux-render; do
     install -Dm755 "target/release/$p" "$pkgdir/usr/bin/$p"
   done
 

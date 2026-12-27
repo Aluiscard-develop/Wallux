@@ -26,6 +26,10 @@ pinta con su propio renderizador (Vulkan) y los gestiona, sin instalar ningún o
   tipo, Alt+← → cambia el orden, R salta a uno al azar, F marca favorito, Mayús+F muestra solo
   favoritos, Espacio da la vuelta a la tarjeta para ver sus datos y T pone los colores del fondo
   elegido en todo Plasma (Mayús+T, en claro).
+- **Icono en la bandeja** (junto al reloj y el volumen): `wallux bandeja`, o «Icono en la
+  bandeja» con clic derecho en Wallux del menú. Clic: abre Wallux; rueda: fondo siguiente o
+  anterior; menú: el selector, Pantallas, siguiente/anterior, pausar o reanudar, «Arrancar con la
+  sesión» y «Quitar de la bandeja».
 - **Temas de color** sacados del fondo: `wallux tema <id> [--claro]`; `wallux tema --quitar` o
   `wallux restaurar` devuelven tu esquema de antes.
 - **Playlists** de Wallpaper Engine reproducidas **con su orden e intervalo**, y **playlists propias** creadas desde la ventana. Cuánto dura cada fondo
@@ -138,6 +142,7 @@ wallux reproducir Fondoslinux [--we|--propia] [--pantalla N]
 wallux siguiente | anterior | detener | estado
 wallux intervalo Fondoslinux 10 [--orden secuencial]   # --original vuelve al de Wallpaper Engine
 wallux atajo Meta+F9                             # atajo del selector; --quitar, --original
+wallux bandeja                                 # icono en la bandeja del sistema
 wallux propia crear Noches && wallux propia anadir Noches 2799397646 1616446193
 wallux desinstalar 2799397646                  # Workshop: oculta y abre Steam; propio: --si
 wallux mostrar 2799397646                      # si al final no te desuscribiste

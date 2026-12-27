@@ -22,6 +22,10 @@ them with its own Vulkan renderer and manages them, with no other plugin to inst
   R jumps to a random one, F marks a favorite, Shift+F shows only favorites, Space flips the card
   to show its details, and T applies the wallpaper's colors to all of Plasma (Shift+T for a light
   scheme).
+- **A tray icon** (next to the clock and the volume): `wallux bandeja` (bandeja = tray), or
+  "Tray icon" when you right-click Wallux in the menu. Click: opens Wallux; wheel: next or previous
+  wallpaper; menu: the picker, Screens, next/previous, pause or resume, "Arrancar con la sesión"
+  (start with the session) and "Quitar de la bandeja" (remove from the tray).
 - **Color themes** taken from the wallpaper: `wallux tema <id> [--claro]`; `wallux tema --quitar`
   or `wallux restaurar` bring back your previous scheme.
 - **Wallpaper Engine playlists** played **with their order and interval**, plus **your own playlists** made in the window. How long each
@@ -133,6 +137,7 @@ wallux reproducir Fondoslinux [--we|--propia] [--pantalla N]
 wallux siguiente | anterior | detener | estado
 wallux intervalo Fondoslinux 10 [--orden secuencial]   # --original goes back to Wallpaper Engine's
 wallux atajo Meta+F9                             # picker shortcut; --quitar, --original
+wallux bandeja                                 # system tray icon
 wallux propia crear Noches && wallux propia anadir Noches 2799397646 1616446193
 wallux desinstalar 2799397646                  # Workshop: hides it and opens Steam; own: --si
 wallux mostrar 2799397646                      # if you didn't unsubscribe after all

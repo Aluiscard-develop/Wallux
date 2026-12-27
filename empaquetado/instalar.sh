@@ -36,7 +36,7 @@ if [ "$PRECOMPILADO" = si ]; then
   echo "Copiando los programas ya compilados…"
   mkdir -p "$BIN"
   # Se copia a un temporal y se renombra: así no falla si el rotador está usando el binario viejo.
-  for p in wallux wallux-ventana wallux-render; do
+  for p in wallux wallux-bandeja wallux-ventana wallux-render; do
     [ -x "$RAIZ/bin/$p" ] || continue
     cp "$RAIZ/bin/$p" "$BIN/.$p.nuevo" && mv -f "$BIN/.$p.nuevo" "$BIN/$p"
   done
